@@ -5,7 +5,7 @@ import { pose, person } from '../src/web/three/people';
 import { toPitch } from '../src/web/three/heading';
 import { hairStyle } from '../src/web/three/hair';
 import { clean, defaults, HAIR } from '../src/web/three/look';
-import { createState, FIELD } from '../src/game/sim';
+import { createState, goalY, FIELD } from '../src/game/sim';
 import { hdrSky } from '../src/web/three/sky';
 import { subdivide } from '../src/web/three/subdivide';
 import { rainAt } from '../src/web/three/weather';
@@ -102,6 +102,27 @@ it('lays a fallen player down and stands them up again', () => {
   p.root.rotation.x = 0;
   pose(p, { fall: 0.99 });
   expect(p.root.rotation.x).toBeLessThan(0.2);
+});
+
+it('keeps your player clear of the foot of the screen and brings the goal into view', () => {
+  const world = buildScene(false);
+  world.setAspect(2.1);
+  const s = createState();
+  const me = s.players[s.active], project = (x: number, y: number, h = 0) => new THREE.Vector3((x - FIELD.w / 2) * 0.3, h, (y - FIELD.h / 2) * 0.3).project(world.camera);
+  for (const [x, y, ballX] of [[72, 75, 10], [10, 75, 70], [38, 36, 38], [60, 30, 20]]) {
+    me.pos = { x, y }; s.ball.pos = { x: ballX, y }; s.ball.owner = null;
+    world.update(s, 0.016, true); world.camera.updateMatrixWorld(true);
+    const feet = project(x, y);
+    expect(feet.y).toBeGreaterThan(-0.75);
+    expect(Math.abs(feet.x)).toBeLessThan(0.8);
+  }
+  me.pos = { x: 38, y: 40 }; s.ball.pos = { x: 38, y: 34 };
+  world.update(s, 0.016, true); world.camera.updateMatrixWorld(true);
+  expect(Math.abs(project(38, goalY(1), 0.4).x)).toBeLessThan(0.95); // the stones are in view
+  expect(world.goalOff()).toBeNull();
+  me.pos = { x: 38, y: 110 }; s.ball.pos = { x: 38, y: 108 };
+  world.update(s, 0.016, true);
+  expect(world.goalOff()?.side).toBe('right');
 });
 
 it('switches park and time of day, and shows only the players in the match', () => {

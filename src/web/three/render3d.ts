@@ -1,6 +1,6 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
 import * as THREE from 'three';
-import { FIELD, PLAYER_R, stones, type State } from '../../game/sim';
+import { FIELD, PLAYER_R, goalY, stones, type State } from '../../game/sim';
 import { squads } from '../../game/squad';
 import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
@@ -144,12 +144,13 @@ export function buildScene(mirrors = true) {
   const setReplay = (on: boolean) => { replaying = on; };
   let cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
 
+  let framing = 0;
   let lift = 4.6, reach = 2.5; // camera height, and how far past your player it looks
   function setAspect(aspect: number) {
     const tall = aspect < 1;
-    const fov = tall ? 52 : 36;
-    distance = tall ? 10.2 : 9.6;
-    lift = tall ? 4.5 : 3.3; reach = tall ? 2.6 : 1.8;
+    const fov = tall ? 52 : 38;
+    distance = tall ? 10.2 : 10.4;
+    lift = tall ? 4.5 : 4.1; reach = tall ? 2.6 : 2;
     half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
   }
@@ -177,8 +178,11 @@ export function buildScene(mirrors = true) {
       // lean into bends, as a runner does
       const bend = clamp((-d * gait[i]) * 0.09, -0.2, 0.2);
       m.root.rotation.z += (bend - m.root.rotation.z) * Math.min(1, dt * 8);
-      if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0) kicking[i] = 0.3;
-      kicking[i] = Math.min(1, kicking[i] + dt * 2.6);
+      const swinging = s.swing && s.players[s.swing.p] === p;
+      if (swinging && kicking[i] >= 1) kicking[i] = 0.25;
+      // if the frame with the wind-up was missed (a replay), join at the moment of contact
+      if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0 && kicking[i] >= 1) kicking[i] = 0.6;
+      kicking[i] = Math.min(1, kicking[i] + dt * (kicking[i] < 0.6 ? 3.8 : 2.6));
       const lunging = p.lunge > 0;
       // moving against the way they face: backwards, or across
       const v = Math.hypot(p.vel.x, p.vel.y);
@@ -206,7 +210,7 @@ export function buildScene(mirrors = true) {
     const b = s.ball.pos;
     ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
     const owner = s.ball.owner; // at the right foot when dribbled, so it shows past the legs
-    if (owner) { ball.position.x -= owner.face.y * 0.2; ball.position.z += owner.face.x * 0.2; }
+    if (owner) { ball.position.x -= owner.face.y * 0.12; ball.position.z += owner.face.x * 0.12; }
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
     if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
 
@@ -267,12 +271,28 @@ export function buildScene(mirrors = true) {
     const you = s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * k;
-    const room = half * near * 0.6;
-    look.z += (clamp((you.z + at.z) / 2 - 1, you.z - room, you.z + room) - look.z) * k; // a little ahead
-    look.x += ((you.x + at.x) / 2 - look.x) * k;
-    const back = distance * near;
-    camera.position.set(look.x + back, lift * near, look.z);
+    // close to either goal, pull back and slide across until the stones are in the picture
+    const goalZ = wz(goalY(at.z < 0 ? 1 : 0)), gap = Math.abs(at.z - goalZ);
+    framing += ((1 - THREE.MathUtils.smoothstep(gap, 9, 17)) - framing) * (snap ? 1 : 1 - Math.exp(-dt * 3));
+    const need = Math.max(1, Math.min(1.5, (gap / 2 + 1.6) / (half * near)));
+    const pull = near * (1 + (need - 1) * framing), room = half * pull * 0.62;
+    let z = clamp((you.z + at.z) / 2 - 1, you.z - room, you.z + room); // a little ahead
+    z += (clamp((goalZ + at.z) / 2, you.z - room, you.z + room) - z) * framing;
+    look.z += (z - look.z) * k;
+    // never so far across that your own player drops under the thumbs at the foot of the screen
+    look.x += (Math.max((you.x + at.x) / 2, you.x - 0.4) - look.x) * k;
+    const back = distance * pull;
+    camera.position.set(look.x + back, lift * pull, look.z);
     camera.lookAt(look.x - reach, 0.9, look.z);
+  }
+
+  const seen = new THREE.Vector3();
+  /** When the goal you attack is out of the picture: which way it is, and how many metres. */
+  function goalOff(): { side: 'left' | 'right'; metres: number } | null {
+    camera.updateMatrixWorld();
+    seen.set(0, 0.4, wz(goalY(1))).project(camera);
+    if (Math.abs(seen.x) < 0.95 && seen.z < 1) return null;
+    return { side: wz(goalY(1)) < look.z ? 'right' : 'left', metres: Math.round(Math.abs(wz(goalY(1)) - look.z)) };
   }
 
   /** Replays are filmed low from the touchline, close on the ball. */
@@ -282,7 +302,7 @@ export function buildScene(mirrors = true) {
     tag.visible = marker.visible = false;
   }
 
-  return { scene, camera, customise, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, reflectors };
+  return { scene, camera, customise, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -334,6 +354,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     customise: world.customise,
     setWeather: world.setWeather,
     setPark: world.setPark,
+    goalOff: world.goalOff,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {
         w = canvas.clientWidth; h = canvas.clientHeight;

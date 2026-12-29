@@ -1,5 +1,5 @@
 // What every player you are not controlling does.
-import { FIELD, GOAL, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle } from './sim';
+import { FIELD, GOAL, PLAYER_R, BALL_R, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle } from './sim';
 import { difficulty } from './rules';
 import { v, add, sub, mul, len, dist, norm, rotate, clamp, type Vec } from './vec';
 
@@ -58,19 +58,27 @@ export function think(s: State, p: Player) {
   if (!owner) {
     if (chaser === p) return go(p, add(ball.pos, mul(ball.vel, 0.25)), 1);
   } else if (owner.team !== p.team) {
+    const lead = add(ball.pos, mul(owner.vel, 0.18));
     if (chaser === p) {
-      // Come at the carrier from the side of our own stones, not from behind.
-      const lead = add(ball.pos, mul(owner.vel, 0.18));
-      go(p, add(lead, mul(norm(sub(post, lead)), dist(p.pos, lead) > 12 ? 7 : 1)), 1);
-      if (p.team === 1 && dist(p.pos, ball.pos) < 10 && s.rand() < 0.4 * lvl.tackle) { p.face = norm(sub(ball.pos, p.pos)); tackle(s, p); }
+      // Shepherd: stay goal side and hold them up, and nip in when the touch runs long.
+      const loose = dist(owner.pos, ball.pos) > PLAYER_R + BALL_R + lvl.wait;
+      go(p, add(lead, mul(norm(sub(post, lead)), loose || dist(p.pos, lead) < 8 ? 0.5 : 7)), 1);
+      if (p.team === 1 && loose && dist(p.pos, ball.pos) < 10 && s.rand() < 0.4 * lvl.tackle) { p.face = norm(sub(ball.pos, p.pos)); tackle(s, p); }
       return;
     }
+    // Double up: the next man closes the straight road to goal, which leaves someone free to pass to.
+    const spare = s.players.filter((o) => o.team === p.team && o !== chaser && !isKeeper(s, o));
+    const cover = spare.sort((x, y) => dist(x.pos, ball.pos) - dist(y.pos, ball.pos))[0];
+    if (p === cover && lvl.double && dist(ball.pos, post) < 95) { p.think = Math.min(p.think, 0.15); return go(p, add(lead, mul(norm(sub(post, lead)), Math.min(15, dist(ball.pos, post) * 0.45))), 2); }
+    // everyone else picks up whoever is waiting for the ball
+    const free = s.players.filter((o) => o.team !== p.team && o !== owner).sort((x, y) => dist(x.pos, post) - dist(y.pos, post))[0];
+    if (free) return go(p, add(free.pos, mul(norm(sub(post, free.pos)), 8)));
     return go(p, add(post, mul(norm(sub(ball.pos, post)), Math.max(s.rules.noKeeperRadius + 14, dist(ball.pos, post) * 0.6))));
   }
 
   // Support: spread into space ahead of or behind the ball.
   const lane = (FIELD.w * (p.slot + 0.5)) / s.rules.teamSize;
-  const ahead = p.slot % 2 === 1 ? 26 : -16;
+  const ahead = owner?.team === p.team || p.slot % 2 === 1 ? 26 : -16; // with the ball, make a run
   const y = clamp(ball.pos.y + dir * ahead, GOAL.inset + 14, FIELD.h - GOAL.inset - 14);
   // offer a clear ball: not on top of the carrier, and away from the nearest marker
   let x = Math.abs(lane - ball.pos.x) < 18 ? ball.pos.x + (ball.pos.x > FIELD.w / 2 ? -22 : 22) : lane;

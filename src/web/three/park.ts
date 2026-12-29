@@ -51,7 +51,7 @@ export function parks(scene: THREE.Scene) {
   scene.add(cage, lamps, glows);
 
   const panes = mat('#1c252c'); // every house window shares this paint
-  return function apply(park: Park, night: boolean) {
+  function apply(park: Park, night: boolean) {
     let m = floors.get(park);
     if (!m) floors.set(park, (m = ground(52, 72, HX + 1.2, pitchLines(), 768, park)));
     floor.material = m;
@@ -61,5 +61,7 @@ export function parks(scene: THREE.Scene) {
     lens.emissiveIntensity = night ? 2.4 : 0;
     panes.emissive.set(night ? '#ffb45e' : '#000000'); // somebody is home
     panes.emissiveIntensity = night ? 0.7 : 0;
-  };
+  }
+  apply('sand', false);
+  return apply;
 }

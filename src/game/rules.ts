@@ -17,9 +17,9 @@ export const rules = {
 export type Rules = typeof rules;
 
 export type Difficulty = 'small' | 'normal' | 'senior' | 'expert';
-export const difficulty: Record<Difficulty, { label: string; speed: number; think: number; aim: number; tackle: number; block: number }> = {
-  small: { label: 'Small boys', speed: 0.82, think: 0.55, aim: 0.28, tackle: 0.55, block: 0.6 },
-  normal: { label: 'Area boys', speed: 0.93, think: 0.32, aim: 0.15, tackle: 0.9, block: 3.5 },
-  senior: { label: 'Big men', speed: 1.02, think: 0.18, aim: 0.07, tackle: 1.3, block: 6 },
-  expert: { label: 'Legends', speed: 1.08, think: 0.11, aim: 0.035, tackle: 1.65, block: 8 },
+export const difficulty: Record<Difficulty, { label: string; speed: number; think: number; aim: number; tackle: number; block: number; double: boolean; wait: number }> = {
+  small: { label: 'Small boys', speed: 0.82, think: 0.55, aim: 0.28, tackle: 0.55, block: 0.6, double: false, wait: 6 },
+  normal: { label: 'Area boys', speed: 0.93, think: 0.32, aim: 0.15, tackle: 0.9, block: 3.5, double: true, wait: 3.2 },
+  senior: { label: 'Big men', speed: 1.02, think: 0.18, aim: 0.07, tackle: 1.3, block: 6, double: true, wait: 2.4 },
+  expert: { label: 'Legends', speed: 1.08, think: 0.11, aim: 0.035, tackle: 1.65, block: 8, double: true, wait: 1.8 },
 };

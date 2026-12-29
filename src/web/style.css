@@ -51,7 +51,8 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 .middle { align-self: flex-end; text-align: center; min-width: 0; flex: 0 1 110px; }
 #map { width: 100%; max-width: 110px; background: rgba(16,26,51,.55); border-radius: 6px; }
 #who { font-size: 13px; font-weight: 800; text-shadow: 0 1px 3px #000; }
-@media (max-width: 420px) { .middle { position: absolute; left: 50%; bottom: 170px; width: 100px; transform: translateX(-50%); } }
+/* upright on a phone: the map goes under the scoreboard so it hides nobody */
+@media (max-width: 420px) and (orientation: portrait) { .middle { position: fixed; left: 8px; top: calc(52px + env(safe-area-inset-top)); width: 92px; display: flex; flex-direction: column-reverse; align-items: center; } }
 
 /* match setup */
 #menu { position: absolute; inset: 0; z-index: 3; background: rgba(16,26,51,.95); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 18px; overflow: auto; text-align: center; }
@@ -92,3 +93,34 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 .rows .row input { font: inherit; font-weight: 800; width: 11em; background: transparent; color: inherit; border: 0; border-bottom: 1px solid currentColor; text-align: right; }
 .rows b.swatch { display: inline-block; min-width: 44px; height: 18px; border-radius: 4px; border: 1px solid rgba(255,255,255,.6); color: transparent; vertical-align: middle; }
 #menu { overflow-y: auto; }
+
+/* which way the goal is, when it is out of the picture */
+#goal-arrow { position: absolute; top: 46%; padding: 5px 10px; border-radius: 18px; background: rgba(16,26,51,.82); border: 2px solid var(--gold); color: var(--gold); font-weight: 900; font-size: 13px; pointer-events: none; }
+#goal-arrow.right { right: 8px; } #goal-arrow.left { left: 8px; }
+#turn { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: rgba(16,26,51,.93); }
+#turn strong { font-size: 22px; } #turn p { font-size: 14px; color: var(--muted); max-width: 300px; }
+#turn .phone { width: 46px; height: 84px; border: 4px solid var(--gold); border-radius: 10px; animation: turn 2s ease-in-out infinite; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 65%, 100% { transform: rotate(-90deg); } }
+#stay { background: none; border: 2px solid var(--muted); border-radius: 20px; padding: 8px 18px; font-weight: 700; }
+
+/* sideways: the map sits at the top, so only the two bottom corners are under thumbs */
+@media (orientation: landscape) {
+  .middle { position: fixed; top: 6px; left: 50%; bottom: auto; width: 96px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; }
+  #map { max-width: 92px; opacity: .85; }
+  #controls { padding: 0 14px 8px; }
+  #pad { width: 124px; height: 124px; } #ring { width: 116px; height: 116px; }
+  .actions { width: 140px; height: 140px; }
+  #shoot { width: 76px; height: 76px; top: 12px; }
+  #pass { width: 60px; height: 60px; right: 30px; }
+  #through { width: 60px; height: 60px; top: 44px; }
+  #banner { top: 26%; }
+  #call { top: 100px; }
+  #menu { gap: 8px; padding: 12px 18px; }
+  #menu > * { width: min(100%, 640px); }
+  #menu h1 { font-size: 24px; }
+  .tabs { justify-content: center; }
+  .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .rows button { padding: 9px 12px; font-size: 14px; }
+  .rows p { grid-column: 1 / -1; }
+  #kickoff { padding: 11px; }
+}

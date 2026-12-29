@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createState, step, noControls, crossedGoal, goalY, FIELD, type State } from '../src/game/sim';
+import { createState, step, noControls, give, crossedGoal, goalY, FIELD, type State } from '../src/game/sim';
 import { rules } from '../src/game/rules';
 import { v, dist } from '../src/game/vec';
 
@@ -74,11 +74,14 @@ describe('set pieces and passing', () => {
   it('sends a through ball ahead of a teammate and records who scores', () => {
     const s = playing();
     const me = s.players[0];
-    s.ball.owner = me; s.active = 0;
+    give(s, me); s.active = 0;
     for (const o of s.players) if (o.team === 1) o.pos = v(70, 10 + o.slot * 8); // nobody in the way
     step(s, { ...noControls(), through: true }, 1 / 60);
+    expect(s.ball.owner).toBe(me); // the leg is still coming through
+    const heard: string[] = [];
+    for (let i = 0; i < 6; i++) { step(s, noControls(), 1 / 60); heard.push(...s.events); }
     expect(s.ball.owner).toBeNull();
-    expect(s.events).toContain('pass');
+    expect(heard).toContain('pass');
     expect(s.lastPlayer).toBe(0);
   });
 });
@@ -94,7 +97,7 @@ describe('ball and body', () => {
   it('lifts a hard shot, brings it down again and lets it bounce', () => {
     const s = playing();
     const me = s.players[0];
-    s.ball.owner = me; s.active = 0;
+    give(s, me); s.active = 0;
     for (const o of s.players) if (o !== me) o.pos = v(70, 10 + o.slot * 8);
     step(s, { ...noControls(), shoot: 1 }, 1 / 60);
     let high = 0;
@@ -117,7 +120,7 @@ describe('players and the keeper', () => {
     const s = playing();
     const victim = s.players[0], by = s.players[s.rules.teamSize];
     clear(s, [0, s.rules.teamSize]);
-    victim.pos = v(38, 70); victim.face = v(0, -1); victim.cooldown = 0; s.ball.owner = victim; s.active = 0;
+    victim.pos = v(38, 70); victim.face = v(0, -1); victim.cooldown = 0; give(s, victim); s.active = 0;
     by.pos = v(38, 75); by.face = v(0, -1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
     step(s, noControls(), 1 / 60);
     expect(s.phase).toBe('foul');
@@ -139,7 +142,7 @@ describe('players and the keeper', () => {
   });
   it('lofts a held pass into the air', () => {
     const s = playing();
-    s.ball.owner = s.players[0]; s.active = 0;
+    give(s, s.players[0]); s.active = 0;
     clear(s, [0, 1]); s.players[1].pos = v(70, 40);
     step(s, { ...noControls(), pass: true, loft: true }, 1 / 60);
     run(s, 0.2);
@@ -152,7 +155,7 @@ describe('contact', () => {
     const s = playing();
     const victim = s.players[0], by = s.players[s.rules.teamSize];
     s.players.forEach((o, i) => { if (i !== 0 && i !== s.rules.teamSize) o.pos = v(70, 20 + i * 12); });
-    victim.pos = v(38, 70); victim.face = v(0, -1); victim.vel = v(); victim.cooldown = 0; s.ball.owner = victim; s.ball.pos = v(38, 68); s.active = 0; s.phase = 'play';
+    victim.pos = v(38, 70); victim.face = v(0, -1); victim.vel = v(); victim.cooldown = 0; give(s, victim); s.active = 0; s.phase = 'play';
     by.pos = v(38, 63.5); by.face = v(0, 1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
     step(s, noControls(), 1 / 60);
     expect(victim.down).toBeGreaterThan(0.5);
@@ -181,7 +184,7 @@ describe('match settings', () => {
     const s = createState('normal', seeded(), { ...quiet, ...patch }); run(s, 4);
     const victim = s.players[0], by = s.players[s.rules.teamSize];
     s.players.forEach((o, i) => { if (o !== victim && o !== by) o.pos = v(70, 20 + i * 12); });
-    victim.pos = v(38, y); victim.face = v(0, -1); s.ball.owner = victim; s.active = 0;
+    victim.pos = v(38, y); victim.face = v(0, -1); give(s, victim); s.active = 0;
     by.pos = v(38, y + 6); by.face = v(0, -1); by.lunge = 0.2; by.think = 9; by.aiMove = v(0, -1); by.cooldown = 0;
     step(s, noControls(), 1 / 60);
     return s;
@@ -199,10 +202,28 @@ describe('match settings', () => {
   it('does not call a gutter ball while you dribble along the kerb', () => {
     const s = playing();
     const me = s.players[0];
-    s.ball.owner = me; s.active = 0; me.pos = v(3.2, 75); me.face = v(-1, 0);
+    give(s, me); s.active = 0; me.pos = v(3.2, 75); me.face = v(-1, 0);
     for (const o of s.players) if (o.team === 1) { o.pos = v(70, 10 + o.slot * 8); o.think = 9; }
     step(s, noControls(), 1 / 60);
     expect(s.phase).toBe('play');
+  });
+  it('dribbles with touches that run further at a sprint, and can lose the ball', () => {
+    const reach = (sprint: boolean) => {
+      const s = playing(), me = s.players[0];
+      me.pos = v(38, 120); me.face = v(0, -1); give(s, me); s.active = 0;
+      for (const o of s.players) if (o !== me) { o.pos = v(70, 10 + o.slot * 8); o.think = 99; o.aiMove = v(); }
+      let far = 0, near = 99;
+      for (let i = 0; i < 90; i++) { step(s, { ...noControls(), move: v(0, -1), sprint }, 1 / 60); const d = dist(me.pos, s.ball.pos); far = Math.max(far, d); if (i > 20) near = Math.min(near, d); }
+      expect(s.ball.owner).toBe(me);
+      return [far, near];
+    };
+    const [jog, jogNear] = reach(false), [fast] = reach(true);
+    expect(jog - jogNear).toBeGreaterThan(0.4); // the ball goes out and is caught up
+    expect(fast).toBeGreaterThan(jog);
+    const s = playing(), me = s.players[0];
+    give(s, me); s.ball.pos = v(me.pos.x + 20, me.pos.y);
+    step(s, noControls(), 1 / 60);
+    expect(s.ball.owner).not.toBe(me);
   });
   it('rolls a soft ball back off the kerb and lets a hard one into the gutter', () => {
     for (const [speed, phase] of [[-20, 'play'], [-60, 'gutter']] as const) {

@@ -122,3 +122,13 @@ steering; teammates offer a clear pass. Players lean as they speed up and brake,
 ball, stand on their toes watching it, and turn in wider arcs at full pace.
 
 Not built from the brief yet: half-time, substitutions, handball, dangerous play, referee.
+
+## Five fixes, first three (29 December 2026)
+
+1. Sideways play: landscape layout, a turn-your-phone screen (with "Play upright"), the camera
+   pulls back to show the stones near either goal, and an arrow points to the goal when off screen.
+2. Balance: defenders shepherd, double up and mark. Computer-bot win rates over 150 matches,
+   straight runner / passing player: Small boys 97 / 100, Area boys 41 / 82, Big men 8 / 35,
+   Legends 2 / 7.
+3. Ball: dribbling is touches on a rolling ball that can run away or be stolen; kicks leave the
+   boot after a 0.09 s swing.

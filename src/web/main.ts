@@ -200,7 +200,20 @@ function shout(e: GameEvent) {
   callText = lines[Math.floor(Math.random() * lines.length)]; callUntil = performance.now() + 1400;
 }
 
+// sideways shows twice as much of the pitch: ask once, and wait while they turn it
+const upright = window.matchMedia?.('(orientation: portrait) and (pointer: coarse)');
+let stayUpright = false;
+const mustTurn = () => !!view && !!upright?.matches && !stayUpright;
+$('stay').addEventListener('click', () => { stayUpright = true; });
+
 function hud() {
+  $('turn').hidden = !(running && !paused && mustTurn());
+  const off = view && running && !replay ? view.goalOff() : null;
+  $('goal-arrow').hidden = !off;
+  if (off) {
+    $('goal-arrow').className = off.side;
+    $('goal-arrow').textContent = off.side === 'right' ? `Goal ${off.metres} m ▶` : `◀ Goal ${off.metres} m`;
+  }
   $('score-you').textContent = String(state.score[0]);
   $('score-them').textContent = String(state.score[1]);
   const t = Math.ceil(state.time);
@@ -231,7 +244,7 @@ function end() {
 }
 
 function tick() {
-  if (!running || paused || picking) return;
+  if (!running || paused || picking || mustTurn()) return;
   if (replay) {
     replay.at += 0.6; // slow motion
     if (replay.at >= replay.frames.length - 1) replay = null;
