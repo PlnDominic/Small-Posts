@@ -132,3 +132,13 @@ Not built from the brief yet: half-time, substitutions, handball, dangerous play
    Legends 2 / 7.
 3. Ball: dribbling is touches on a rolling ball that can run away or be stolen; kicks leave the
    boot after a 0.09 s swing.
+
+## Five fixes, last two (29 December 2026)
+
+4. Players: idle, walk, jog, run and kick are CMU motion capture; builds differ; edges smoothed
+   (4 samples, resolution never below 1.25). Slide, fall and celebration are still animated in code.
+5. Goat and taxi modelled in code. Kick, pass, tackle and post are CC0 recordings; crowd, whistle,
+   goat and horn are still synthesised (no real recording with a clear free licence was reachable).
+
+Big men softened. Bot win rates over 150 matches (straight runner / passing player):
+Small boys 97 / 100, Area boys 41 / 82, Big men 15 / 48, Legends 2 / 7.

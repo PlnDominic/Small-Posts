@@ -1,5 +1,27 @@
-// Every sound is synthesised here; there are no audio files.
+// Ball, post and tackle are recordings (CC0, see audio-data.ts). The crowd, drum, whistle,
+// goat and horn are still synthesised here.
 import type { GameEvent } from '../game/sim';
+import { RECORDED } from './audio-data';
+
+type Hit = keyof typeof RECORDED;
+const hits: Partial<Record<Hit, AudioBuffer>> = {};
+let loading = false;
+function load() {
+  if (!ctx || loading) return;
+  loading = true;
+  // decoded from the bundle itself, so no request is made
+  for (const name of Object.keys(RECORDED) as Hit[])
+    ctx.decodeAudioData(Uint8Array.from(atob(RECORDED[name]), (c) => c.charCodeAt(0)).buffer, (b) => (hits[name] = b), () => {});
+}
+/** Play a recording, a little different each time. False until it is ready. */
+function hit(name: Hit, vol: number, rate = 1) {
+  const buffer = hits[name];
+  if (!ctx || !buffer) return false;
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buffer; src.playbackRate.value = rate * (0.94 + Math.random() * 0.12); g.gain.value = vol;
+  src.connect(g).connect(ctx.destination); src.start();
+  return true;
+}
 
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -26,7 +48,7 @@ export function ambience(on: boolean) {
   }
 }
 export function unlockAudio() {
-  try { ctx ??= new AudioContext(); void ctx.resume(); } catch { /* no sound on this device */ }
+  try { ctx ??= new AudioContext(); void ctx.resume(); load(); } catch { /* no sound on this device */ }
 }
 
 function tone(freq: number, to: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
@@ -49,10 +71,10 @@ function crowd(dur: number, vol: number) {
 export function play(e: GameEvent) {
   if (muted) return;
   switch (e) {
-    case 'kick': tone(180, 60, 0.12, 'sine', 0.5); break;
-    case 'pass': tone(240, 110, 0.08, 'sine', 0.3); break;
-    case 'tackle': tone(120, 50, 0.14, 'triangle', 0.4); break;
-    case 'stone': tone(900, 500, 0.06, 'square', 0.12); break;
+    case 'kick': if (!hit(Math.random() < 0.5 ? 'kick' : 'kick2', 1)) tone(180, 60, 0.12, 'sine', 0.5); break;
+    case 'pass': if (!hit('pass', 0.8)) tone(240, 110, 0.08, 'sine', 0.3); break;
+    case 'tackle': if (!hit('tackle', 0.7)) tone(120, 50, 0.14, 'triangle', 0.4); break;
+    case 'stone': if (!hit('stone', 0.6)) tone(900, 500, 0.06, 'square', 0.12); break;
     case 'goal': crowd(1.6, 0.8); [523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 'square', 0.08, i * 0.12)); break;
     case 'gutter': tone(300, 70, 0.4, 'sawtooth', 0.12); break;
     case 'car': [0, 0.35].forEach((d) => { tone(392, 392, 0.25, 'square', 0.1, d); tone(466, 466, 0.25, 'square', 0.1, d); }); break;
@@ -61,6 +83,6 @@ export function play(e: GameEvent) {
     case 'dark': tone(440, 220, 0.8, 'triangle', 0.2); break;
     case 'over': crowd(2.2, 0.6); break;
     case 'foul': [0, 0.2].forEach((d) => tone(1700, 1900, 0.14, 'sine', 0.14, d)); break;
-    case 'save': crowd(0.9, 0.5); tone(150, 60, 0.12, 'triangle', 0.4); break;
+    case 'save': crowd(0.9, 0.5); if (!hit('tackle', 0.6, 1.3)) tone(150, 60, 0.12, 'triangle', 0.4); break;
   }
 }
