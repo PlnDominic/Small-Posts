@@ -58,9 +58,9 @@ export function buildScene(mirrors = true) {
     setGround(park, dark);
     litter.visible = park !== 'astro'; // a swept pitch: no stones or grass on the turf
     // after dark the light comes from high floodlights, cool and even
-    sun.color.set(dark ? '#e4ecff' : '#ffdcab');
+    sun.color.set(dark ? '#f4f7ff' : '#ffdcab'); // white floodlight
     if (dark) sun.position.set(9, 30, 5); else sun.position.copy(SUNWARD).multiplyScalar(34);
-    sky.color.set(dark ? '#7d90c4' : '#c5d8f5'); sky.groundColor.set(dark ? '#2a3326' : '#a5845c');
+    sky.color.set(dark ? '#c3d0f0' : '#c5d8f5'); sky.groundColor.set(dark ? '#8a8f78' : '#a5845c');
   };
 
   const players: Person[] = [];
@@ -237,10 +237,10 @@ export function buildScene(mirrors = true) {
     const late = s.suddenDeath ? 1 : clamp((1 - s.time / s.rules.matchSeconds - 0.45) * 1.8, 0, 1);
     const floor = pitch.material as THREE.MeshStandardMaterial;
     const fade = night ? 0 : late; // floodlights do not go down with the sun
-    sun.intensity = night ? 2.5 : SUN - late * 2.4; sky.intensity = night ? 0.9 : FILL - late * 0.2;
+    sun.intensity = night ? 3.6 : SUN - late * 1.5; sky.intensity = night ? 1.6 : FILL - late * 0.1;
     scene.fog!.color.set(night ? '#0b1026' : HAZE).lerp(new THREE.Color('#38305f'), fade);
     if (scene.background instanceof THREE.Color) scene.background.copy(scene.fog!.color);
-    scene.environmentIntensity = night ? 0.12 : 0.4 - late * 0.25;
+    scene.environmentIntensity = night ? 0.45 : 0.4 - late * 0.15;
     scene.backgroundIntensity = night ? 0.05 : 1 - late * 0.82;
     // weather: clouds take the sun, the air thickens and the sand turns dark and shiny
     const wet = rainAt(weather, s.rules.matchSeconds - s.time);

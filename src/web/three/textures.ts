@@ -81,7 +81,7 @@ export function ground(W: number, D: number, redFrom: number, lines: Line[], res
     const x = (u - 0.5) * W, z = (0.5 - v) * D; // where this pixel lies in the world
     if (turf) {
       // mown stripes across the pitch, black rubber crumbs, crisp painted lines
-      let c = rgb(Math.floor((z + D) / 2.4) % 2 ? '#2f7d3a' : '#286c32');
+      let c = rgb(Math.floor((z + D) / 2.4) % 2 ? '#3b9144' : '#32803b');
       c = mix(c, rgb('#1f5427'), step(0.55, 0.85, fbm(u, v, 30, 61)) * 0.5);
       const g = (noise(u, v, 256, 7) - 0.5) * 22 + (hash(px, py, 1) - 0.5) * 34;
       c = hash(px, py, 62) > 0.985 ? rgb('#151b16') : [c[0] + g * 0.6, c[1] + g, c[2] + g * 0.5];
