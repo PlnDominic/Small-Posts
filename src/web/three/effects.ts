@@ -59,7 +59,7 @@ export function sunbeams(scene: THREE.Scene) {
   const material = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: tex ? 0.11 : 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
   for (let i = 0; i < 6; i++) {
     const beam = new THREE.Mesh(new THREE.PlaneGeometry(2 + (i % 3), 20), material);
-    beam.position.set(-10 + i * 4.4, 6, -HZ + 2 + i * 6.5); beam.rotation.z = -0.7;
+    beam.position.set(-HX - 3 + (i % 3), 6, -HZ + 4 + i * 7); beam.rotation.set(0.7, Math.PI / 2, 0, 'YXZ');
     scene.add(beam);
   }
   return material;

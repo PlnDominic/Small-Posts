@@ -35,3 +35,4 @@ header button { background: #362519; color: var(--cream); border: 0; border-radi
 #menu small { opacity: .75; max-width: 34ch; font-size: 13px; }
 #menu a { color: var(--sun); }
 button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (orientation: landscape) { #game { max-width: none; } #controls { padding-bottom: 10px; } #menu { justify-content: flex-start; } }

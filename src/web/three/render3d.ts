@@ -18,7 +18,7 @@ export function buildScene(teamSize: number, mirrors = true) {
   scene.fog = new THREE.Fog('#f3c98b', 40, 85);
 
   const sun = new THREE.DirectionalLight('#ffd9a0', 2.3);
-  sun.position.set(-16, 22, 10); sun.castShadow = true;
+  sun.position.set(14, 20, 12); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 30, bottom: -30, near: 1, far: 80 });
   const sky = new THREE.HemisphereLight('#ffe9c9', '#8a5230', 1.25);
@@ -83,10 +83,12 @@ export function buildScene(teamSize: number, mirrors = true) {
   const look = new THREE.Vector3(0, 0, 0);
   let cheerUntil = 0, clock = 0;
 
+  let distance = 17;
   function setAspect(aspect: number) {
-    // Keep at least 52 degrees of width on tall phones.
-    const wide = 2 * Math.atan(Math.tan((26 * Math.PI) / 180) / aspect) * (180 / Math.PI);
-    camera.aspect = aspect; camera.fov = clamp(wide, 42, 78); camera.updateProjectionMatrix();
+    // Keep a useful width on tall phones, and come closer when the phone is on its side.
+    const wide = 2 * Math.atan(Math.tan((24 * Math.PI) / 180) / aspect) * (180 / Math.PI);
+    distance = aspect < 1 ? 17 : 13.5;
+    camera.aspect = aspect; camera.fov = clamp(wide, 38, 68); camera.updateProjectionMatrix();
   }
 
   /** Move everything to match the game. `dt` is seconds since the last frame. */
@@ -150,11 +152,11 @@ export function buildScene(teamSize: number, mirrors = true) {
     beams.opacity = beams.map ? 0.11 * (1 - late) : 0;
     puff(s, dt);
 
-    // camera: behind your side, following the ball
-    const fx = clamp(wx(b.x) * 0.75, -9, 9), fz = clamp(wz(b.y), -17, 17);
+    // camera: on the touchline, following the ball, so you attack left to right
+    const fx = clamp(wx(b.x) * 0.7, -9, 9), fz = clamp(wz(b.y), -17, 17);
     const k = snap ? 1 : 1 - Math.exp(-dt * 4);
-    look.x += (fx - look.x) * k; look.z += (fz - 3.5 - look.z) * k;
-    camera.position.set(look.x * 0.8, 6.5, look.z + 11.6);
+    look.x += (fx - look.x) * k; look.z += (fz - look.z) * k;
+    camera.position.set(look.x + distance, distance * 0.48, look.z);
     camera.lookAt(look.x, 0.6, look.z);
   }
 

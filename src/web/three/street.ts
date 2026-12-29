@@ -113,11 +113,13 @@ export function street(scene: THREE.Scene): Street {
   // the two concrete blocks of each goal, taller than real so they read on a phone
   for (const st of stones()) scene.add(box(0.75, 0.65, 0.75, '#d9d3c6', wx(st.x), 0.33, wz(st.y)), box(0.8, 0.14, 0.8, '#f2b705', wx(st.x), 0.7, wz(st.y)));
 
-  // walls: gutter on the left, block walls elsewhere, the near one kept low for the camera
+  // The camera stands on the near (+x) side: only a low kerb there. Gutter, wall,
+  // signs and most onlookers are across the pitch; a wall closes each end.
   const wall = (w: number, d: number, x: number, z: number, h: number) => { const face = box(w, h, d, '#e6d3a3', x, h / 2, z); face.material = wallSkin; scene.add(face, box(w + 0.05, 0.35, d + 0.05, '#2f5e8c', x, 0.18, z), box(w + 0.05, 0.1, d + 0.05, '#8d7b55', x, h, z)); };
-  wall(HX * 2 + 8, 0.4, 0, -HZ - 1.4, 2.1);
-  wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 1.5);
-  wall(HX * 2 + 8, 0.4, 0, HZ + 1.4, 0.45);
+  const FAR = -HX - 3.6;
+  wall(0.4, HZ * 2 + 3, FAR, 0, 1.8);
+  for (const z of [-HZ - 1.4, HZ + 1.4]) wall(HX * 2 + 6.2, 0.4, -0.6, z, 2);
+  wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 0.3);
   scene.add(box(1.3, 0.06, HZ * 2 + 3, '#27301f', -HX - 1, 0.02, 0, false));
   for (const x of [-HX - 0.25, -HX - 1.75]) scene.add(box(0.22, 0.22, HZ * 2 + 3, '#8b857a', x, 0.11, 0));
   for (let z = -HZ; z <= HZ; z += 9) scene.add(box(1.8, 0.14, 1.1, '#9a948a', -HX - 1, 0.24, z));
@@ -127,21 +129,21 @@ export function street(scene: THREE.Scene): Street {
     ['GOD IS ABLE', 'Provisions & Cold Water', '#f2c21b', '#173f6b'],
     ['POST NO BILL', 'By order', '#e6d3a3', '#1c1c1c'],
   ];
-  signs.forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set((i - 1) * 9, 1.15, -HZ - 1.18); scene.add(s); });
-  const bar = sign('NO URINATE HERE', 'Fine!', '#e6d3a3', '#8c1d18', lit); bar.position.set(HX + 2.18, 0.85, -6); bar.rotation.y = -Math.PI / 2; scene.add(bar);
+  signs.forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set(FAR + 0.23, 1.05, (1 - i) * 11); s.rotation.y = Math.PI / 2; scene.add(s); });
+  const bar = sign('NO URINATE HERE', 'Fine!', '#e6d3a3', '#8c1d18', lit); bar.position.set(5, 0.95, -HZ - 1.17); scene.add(bar);
 
   const paints = ['#d9a066', '#c4d8d0', '#e8d9a8', '#cf7f6a', '#b8c6a0'];
-  for (let i = 0; i < 5; i++) scene.add(house((i - 2) * 7.6, -HZ - 6.5 - (i % 2), 6, paints[i], 0, roofs));
-  for (let i = 0; i < 6; i++) {
-    scene.add(house(HX + 7.5, -HZ + 3 + i * 8, 6, paints[(i + 2) % 5], -Math.PI / 2, roofs));
-    scene.add(house(-HX - 8, -HZ + 6 + i * 8, 6, paints[(i + 4) % 5], Math.PI / 2, roofs));
+  for (let i = 0; i < 6; i++) scene.add(house(-HX - 8 - (i % 2), -HZ + 3 + i * 8, 6, paints[(i + 4) % 5], Math.PI / 2, roofs));
+  for (let i = 0; i < 4; i++) {
+    scene.add(house((i - 1.7) * 7.6, -HZ - 6.5 - (i % 2), 6, paints[i], 0, roofs));
+    scene.add(house((i - 1.7) * 7.6, HZ + 6.5 + (i % 2), 6, paints[(i + 2) % 5], Math.PI, roofs));
   }
-  for (const [x, z] of [[-13, -HZ - 3], [6, -HZ - 10], [15, -HZ - 3], [-HX - 4, -8], [HX + 4.4, 9], [-HX - 4, 14]]) scene.add(palm(x, z, 5.5 + rand() * 2.5));
-  scene.add(laundry(HX + 4, -14, -Math.PI / 2), laundry(-HX - 4.2, 3, Math.PI / 2), motorbike(HX + 1.4, -HZ + 3), motorbike(-HX - 2.8, -HZ + 9));
+  for (const [x, z] of [[-13, -HZ - 3], [6, -HZ - 10], [-HX - 5, -8], [-HX - 5, 14], [-8, HZ + 3.5], [7, HZ + 10]]) scene.add(palm(x, z, 5.5 + rand() * 2.5));
+  scene.add(laundry(-HX - 5, 3, Math.PI / 2), laundry(-HX - 5, -17, Math.PI / 2), motorbike(FAR + 0.8, -HZ + 3), motorbike(FAR + 0.8, HZ - 5));
 
   // bare bulbs over the shop fronts, for when dark comes
   const bulb = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
-  for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', i * 5, 2.45, -HZ - 1.05); b.material = bulb; scene.add(b); }
+  for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', FAR + 0.3, 2.15, i * 8); b.material = bulb; scene.add(b); }
   lit.push(bulb);
   bake(scene);
 
@@ -165,9 +167,11 @@ export function street(scene: THREE.Scene): Street {
     p.root.userData.sitting = sitting;
     scene.add(p.root); crowd.push(p);
   };
-  for (let i = 0; i < 7; i++) stand(HX + 1.2 + rand() * 0.5, -HZ + 6 + i * 5.2 + rand() * 2, -Math.PI / 2);
-  for (let i = 0; i < 6; i++) stand(-HX - 2.4 - rand() * 0.5, -HZ + 3 + i * 6.3 + rand() * 2, Math.PI / 2);
-  for (let i = 0; i < 6; i++) stand(-9 + i * 3.6 + rand(), -HZ - 0.6, 0);
+  for (let i = 0; i < 13; i++) stand(-HX - 2.3 - rand() * 0.6, -HZ + 2 + i * 3.2 + rand(), Math.PI / 2);
+  for (let i = 0; i < 3; i++) {
+    stand(-9 + i * 5 + rand(), -HZ - 0.7, 0);
+    stand(-9 + i * 5 + rand(), HZ + 0.7, Math.PI);
+  }
 
   const seller = person({ shirt: '#f2b705', shorts: '#2e5fa8', skin: SKINS[1], shoes: '#5a3a22', shape: 'woman' });
   const basin = seller.height + 0.1;

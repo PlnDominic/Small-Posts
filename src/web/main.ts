@@ -4,6 +4,7 @@ import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import { createInput } from './input';
 import { play, toggleMute, unlockAudio } from './audio';
+import { sideOn } from './three/sideOn';
 import './style.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -61,6 +62,8 @@ function frame(now: number) {
     acc -= STEP;
     if (!running || paused) continue;
     const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active]) : (input.read(false), noControls());
+    // the 3D camera is on the touchline: screen right is up the pitch
+    if (view) controls.move = sideOn(controls.move);
     step(state, controls, STEP);
     state.events.forEach(play);
     pending.push(...state.events);

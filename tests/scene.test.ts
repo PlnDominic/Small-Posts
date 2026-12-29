@@ -2,6 +2,9 @@ import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { buildScene } from '../src/web/three/render3d';
 import { person } from '../src/web/three/people';
+import { sideOn } from '../src/web/three/sideOn';
+import { wz } from '../src/web/three/kit';
+import { createState } from '../src/game/sim';
 
 it('keeps its lights after the scenery is baked', () => {
   // no canvas in tests: textures fall back to flat colours
@@ -19,4 +22,16 @@ it('builds every body shape with full skin weights', () => {
       const index = mesh.geometry.index!;
       for (let i = 0; i < index.count; i++) expect(index.getX(i)).toBeLessThan(w.count);
     }
+});
+
+it('maps the stick to the side-on camera', () => {
+  const world = buildScene(3, false);
+  world.setAspect(1.8);
+  world.update(createState(), 0.016, true);
+  world.camera.updateMatrixWorld(true);
+  const screen = (y: number) => new THREE.Vector3(0, 0, wz(y)).project(world.camera).x;
+  // your side attacks toward y = 0, which must be to the right on screen
+  expect(screen(40)).toBeGreaterThan(screen(110));
+  expect(sideOn({ x: 1, y: 0 }).y).toBe(-1); // stick right runs that way
+  expect(sideOn({ x: 0, y: -1 }).x).toBe(-1); // stick up goes to the far side
 });

@@ -24,7 +24,7 @@ All of them live in `src/game/rules.ts`, so each can be changed in one line.
 Stick to run. Shoot (hold for power) and Pass with the ball; Tackle and Switch without it.
 
 ## Look and sound
-3D, camera behind your side, following the ball. All art is made in code with Three.js: laterite pitch, gutter, painted walls and signs, houses with rusted roofs, palms, washing lines, onlookers who cheer, a water seller, a goat and a taxi. No real players, clubs or brands. Sounds are synthesised.
+3D, camera on the touchline following the ball, you attacking left to right. All art is made in code with Three.js: laterite pitch, gutter, painted walls and signs, houses with rusted roofs, palms, washing lines, onlookers who cheer, a water seller, a goat and a taxi. No real players, clubs or brands. Sounds are synthesised.
 
 People are rigged meshes with true human proportions, built by `scripts/build-people.mjs` from MakeHuman's base mesh, body shapes and skeleton, all released as CC0 (public domain). Their kits are painted in code and their movement is animated in code.
 
