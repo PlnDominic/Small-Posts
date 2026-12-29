@@ -96,7 +96,7 @@ export function buildScene(mirrors = true) {
   /** A player's slot for a close-up, 'pitch' to frame the match on the right of a menu, or nothing. */
   const setShowcase = (on: number | 'pitch' | null) => {
     showcase = on;
-    if (on === 'pitch' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -250 * camera.aspect, -40, 1000 * camera.aspect, 1000);
+    if (on === 'pitch' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -330 * camera.aspect, -40, 1000 * camera.aspect, 1000);
     else camera.clearViewOffset();
   };
   const setNames = (on: boolean) => { names = on; };

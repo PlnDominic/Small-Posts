@@ -161,3 +161,11 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
   #menu[data-on="settings"] { background: rgba(8,12,26,.86); }
 }
 @media (prefers-reduced-motion: reduce) { .rows > .row, .p-sound i { animation: none; } }
+/* all seven display rows fit a short phone screen without scrolling */
+[data-screen="settings"] { gap: 5px; padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+[data-screen="settings"] .rows { gap: 3px; }
+[data-screen="settings"] .row { min-height: 35px; }
+[data-screen="settings"] .choices .choice { margin-block: 3px; }
+[data-screen="settings"] .quiet { min-height: 32px; }
+[data-screen="settings"] header h2 { font-size: 21px; }
+[data-screen="settings"] .back, [data-screen="settings"] .tabs button { min-height: 34px; }
