@@ -90,3 +90,4 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #stage:has(+ #menu:not([hidden])) > :not(#pitch) { visibility: hidden; }
 .tile { white-space: nowrap; }
 .tile small { white-space: normal; }
+.tabs { overflow: visible; padding: 0 6px; max-width: 100%; }
