@@ -69,17 +69,12 @@ function player(c: CanvasRenderingContext2D, p: Player, mine: boolean, k: Kit) {
   if (k.pattern !== 'plain') {
     c.save(); c.beginPath(); c.arc(x, y, PLAYER_R, 0, Math.PI * 2); c.clip(); c.fillStyle = k.second;
     const r = PLAYER_R;
-    if (k.pattern === 'stripes') for (let i = -r; i < r; i += 2.2) c.fillRect(x + i, y - r, 1.1, r * 2);
-    else if (k.pattern === 'hoops') for (let i = -r; i < r; i += 2.2) c.fillRect(x - r, y + i, r * 2, 1.1);
-    else if (k.pattern === 'halves') c.fillRect(x, y - r, r, r * 2);
+    if (k.pattern === 'halves') c.fillRect(x, y - r, r, r * 2);
     else if (k.pattern === 'quarters') { c.fillRect(x, y - r, r, r); c.fillRect(x - r, y, r, r); }
     else if (k.pattern === 'sleeves') { c.fillRect(x - r, y - r, 1.3, r * 2); c.fillRect(x + r - 1.3, y - r, 1.3, r * 2); }
     else if (k.pattern === 'yoke') c.fillRect(x - r, y - r, r * 2, r * 0.7);
-    else if (k.pattern === 'panels') { c.fillRect(x - r * 0.6, y - r, 1, r * 2); c.fillRect(x + r * 0.6 - 1, y - r, 1, r * 2); }
-    else if (k.pattern === 'band') c.fillRect(x - r, y - 0.8, r * 2, 1.6);
     else if (k.pattern === 'trim') { c.lineWidth = 1.2; c.strokeStyle = k.second; c.beginPath(); c.arc(x, y, r - 0.4, 0, Math.PI * 2); c.stroke(); }
-    else if (k.pattern === 'fade') { const g = c.createLinearGradient(x, y - r, x, y + r); g.addColorStop(0.35, k.main); g.addColorStop(0.95, k.second); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-    else { c.translate(x, y); c.rotate(-0.8); c.fillRect(-r, -0.8, r * 2, 1.6); }
+    else { const g = c.createLinearGradient(x, y - r, x, y + r); g.addColorStop(0.35, k.main); g.addColorStop(0.95, k.second); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
     c.restore();
   }
   circle(c, x + fx * 0.5, y + fy * 0.5, 1.9, SKIN[(p.slot + p.team * 2) % SKIN.length]);

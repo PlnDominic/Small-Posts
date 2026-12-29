@@ -78,17 +78,12 @@ skinMaterial.onBeforeCompile = (shader) => {
     .replace('#include <color_fragment>', `#include <color_fragment>
       // the second colour of the kit, cut crisp across the shirt whatever the mesh (only shirt cloth differs in vTrim)
       int cut = int(vTrim.w + 0.5);
-      float second = cut == 7 ? step(1.43, vBody.y)
-        : cut == 8 ? step(0.095, abs(vBody.x)) * step(abs(vBody.x), 0.19) * step(vBody.y, 1.4)
-        : cut == 9 ? step(abs(vBody.y - 1.3), 0.06)
-        : cut == 10 ? max(step(0.285, abs(vBody.x)), step(1.49, vBody.y) * step(abs(vBody.x), 0.1))
-        : cut == 11 ? smoothstep(1.4, 1.1, vBody.y)
-        : float(cut == 1 ? mod(floor((vBody.x + 5.0) / 0.055), 2.0) > 0.5
-        : cut == 2 ? mod(floor(vBody.y / 0.075), 2.0) > 0.5
-        : cut == 3 ? vBody.x > 0.0
-        : cut == 4 ? abs(vBody.y - 1.29 - vBody.x * 1.1) < 0.055
-        : cut == 5 ? abs(vBody.x) > 0.2
-        : cut == 6 ? (vBody.x > 0.0) != (vBody.y > 1.29) : false);
+      float second = cut == 1 ? step(0.0, vBody.x)
+        : cut == 2 ? step(0.2, abs(vBody.x))
+        : cut == 3 ? float((vBody.x > 0.0) != (vBody.y > 1.29))
+        : cut == 4 ? step(1.43, vBody.y)
+        : cut == 5 ? max(step(0.285, abs(vBody.x)), step(1.49, vBody.y) * step(abs(vBody.x), 0.1))
+        : cut == 6 ? smoothstep(1.4, 1.1, vBody.y) : 0.0;
       diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb, second);`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.93 + 0.14 * grain(vBody * mix(210.0, 90.0, vSurface.y));')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
