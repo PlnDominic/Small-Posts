@@ -5,7 +5,7 @@ import { v, dist } from '../src/game/vec';
 
 const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const run = (s: State, seconds: number) => { for (let i = 0; i < seconds * 60; i++) step(s, noControls(), 1 / 60); };
-const playing = () => { const s = createState('normal', seeded(), { ...rules, goat: false, carEvery: [999, 999] }); run(s, 4); return s; };
+const playing = () => { const s = createState('normal', seeded()); run(s, 4); return s; };
 
 describe('goals', () => {
   const y = goalY(1);
@@ -66,7 +66,7 @@ describe('a whole match', () => {
 
 describe('set pieces and passing', () => {
   it('lets your chosen player take the kickoff', () => {
-    const s = createState('normal', seeded(), { ...rules, goat: false, carEvery: [999, 999] });
+    const s = createState('normal', seeded());
     s.taker = 2;
     run(s, 1.7);
     expect(s.ball.owner?.slot).toBe(2);
@@ -76,6 +76,7 @@ describe('set pieces and passing', () => {
     const me = s.players[0];
     give(s, me); s.active = 0;
     for (const o of s.players) if (o.team === 1) o.pos = v(70, 10 + o.slot * 8); // nobody in the way
+    s.players[1].pos = v(10, me.pos.y - 30); // a runner well away, so the ball is seen to travel
     step(s, { ...noControls(), through: true }, 1 / 60);
     expect(s.ball.owner).toBe(me); // the leg is still coming through
     const heard: string[] = [];
@@ -129,7 +130,7 @@ describe('players and the keeper', () => {
     expect(s.phase).not.toBe('foul');
   });
   it('lets a keeper, when chosen, stand in goal and stop a shot', () => {
-    const s = createState('normal', seeded(), { ...rules, keeper: true, goat: false, carEvery: [999, 999] });
+    const s = createState('normal', seeded(), { ...rules, keeper: true });
     run(s, 4);
     const back = s.players[s.rules.teamSize * 2 - 1];
     clear(s, [s.rules.teamSize * 2 - 1]);
@@ -165,7 +166,7 @@ describe('contact', () => {
 });
 
 describe('match settings', () => {
-  const quiet = { ...rules, goat: false, carEvery: [999, 999] as [number, number] };
+  const quiet = { ...rules };
   it('plays a whole match at every team size, with and without a keeper', () => {
     for (const teamSize of [1, 2, 3, 4, 5])
       for (const keeper of [false, true]) {

@@ -6,7 +6,6 @@ import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, lookIndex, MA
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, paint } from './kit';
 import { person, pose, stride, setDetail, type Person } from './people';
-import { goat, taxi } from './props';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
 import { parks, type Park } from './park';
@@ -120,8 +119,6 @@ export function buildScene(mirrors = true) {
   };
   let missed = -1, sad = 0, shooter = -1;
 
-  const animal = goat(), cab = taxi();
-  scene.add(animal.root, cab);
 
   // side-on from the touchline, attacking left to right, as close as the reference video
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 130);
@@ -206,10 +203,6 @@ export function buildScene(mirrors = true) {
     tags.forEach((t, i) => (t.visible = i === me.slot));
     tag.position.set(wx(me.pos.x), 2.4, wz(me.pos.y));
 
-    animal.root.visible = !!s.goat;
-    if (s.goat) { animal.root.position.set(wx(s.goat.pos.x), 0, wz(s.goat.pos.y)); animal.root.rotation.y = s.goat.vel.x > 0 ? 0 : Math.PI; animal.walk(clock); }
-    cab.visible = !!s.car;
-    if (s.car) cab.position.set(wx(s.car.x), 0, 0);
 
     if (s.events.includes('goal')) cheerUntil = clock + 2.2;
     const excited = clock < cheerUntil;

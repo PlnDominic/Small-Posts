@@ -27,6 +27,6 @@ Capture Database (mocap.cs.cmu.edu), in cgspeed's BVH conversion, free for resea
 use; see `scripts/build-motion.mjs`. The database was created with funding from NSF EIA-0196217.
 
 Ball, post and tackle sounds are from [Kenney](https://www.kenney.nl) "Impact Sounds", released CC0.
-The crowd, drum, whistle, goat and taxi horn are synthesised in `src/web/audio.ts`.
+The crowd, drum and whistle are synthesised in `src/web/audio.ts`.
 
 Developed by: [Ecstasy Technologies](https://www.ecstasytechnologies.com)

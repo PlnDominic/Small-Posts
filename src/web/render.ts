@@ -60,28 +60,6 @@ function player(c: CanvasRenderingContext2D, p: Player, mine: boolean) {
   if (p.stun > 0) { c.fillStyle = '#fff'; c.font = '700 3px system-ui'; c.textAlign = 'center'; c.fillText('✶', x + 3, y - 3); }
 }
 
-function goat(c: CanvasRenderingContext2D, s: State) {
-  if (!s.goat) return;
-  const { x, y } = s.goat.pos, d = Math.sign(s.goat.vel.x);
-  c.save(); c.translate(x, y); c.scale(d, 1);
-  for (const lx of [-2.6, -1, 1.2, 2.8]) rect(c, lx, 1, 0.7, 2.6, '#3b2c22');
-  c.beginPath(); c.ellipse(0, 0, 4.2, 2.3, 0, 0, Math.PI * 2); c.fillStyle = '#e9dfcf'; c.fill();
-  circle(c, -1, -0.4, 1.5, '#4a362a');
-  circle(c, 4.3, -1.6, 1.6, '#e9dfcf'); rect(c, 4, -4, 0.5, 1.6, '#3b2c22'); circle(c, 4.9, -1.9, 0.3, '#111');
-  c.restore();
-}
-
-function car(c: CanvasRenderingContext2D, s: State) {
-  if (!s.car) return;
-  const x = s.car.x, y = FIELD.h / 2;
-  rect(c, x - 12, y - 6.2, 24, 12.4, 'rgba(0,0,0,.25)');
-  for (const wx of [-8, 6]) { rect(c, x + wx, y - 8, 4, 2, '#151515'); rect(c, x + wx, y + 5, 4, 2, '#151515'); }
-  rect(c, x - 12, y - 7, 24, 13, '#2d6cc0');
-  rect(c, x - 12, y - 7, 6, 4, '#f08c2e'); rect(c, x - 12, y + 2, 6, 4, '#f08c2e'); // painted fenders
-  rect(c, x - 3, y - 5.5, 9, 10, '#cfe6f5'); rect(c, x - 1, y - 5.5, 5, 10, '#245aa3');
-  circle(c, x + 11.4, y - 4.5, 1, '#fff6b0'); circle(c, x + 11.4, y + 3.5, 1, '#fff6b0');
-}
-
 export function draw(canvas: HTMLCanvasElement, s: State) {
   const c = canvas.getContext('2d')!;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -97,8 +75,6 @@ export function draw(canvas: HTMLCanvasElement, s: State) {
   const b = s.ball.pos;
   circle(c, b.x + 0.6, b.y + 0.9, BALL_R, 'rgba(0,0,0,.3)');
   circle(c, b.x, b.y, BALL_R, '#fbf7ee'); circle(c, b.x - 0.35, b.y - 0.3, 0.55, '#1a1a1a');
-  goat(c, s);
-  car(c, s);
 
   // evening falls as the match runs out
   const dusk = s.suddenDeath ? 0.5 : clamp((1 - s.time / s.rules.matchSeconds - 0.5) * 0.8, 0, 0.4);

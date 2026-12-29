@@ -34,7 +34,6 @@ const options = {
   penalty: [[0, 'Free kick only'], [15.2, '15 feet']],
   goalkick: [[1, 'Goal kick'], [0, 'Play on']],
   gutter: [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']],
-  life: [[1, 'Goat and taxi'], [0, 'Clear street']],
   camera: [[1, 'Close'], [1.45, 'Wide']],
   weather: WEATHERS.map((w) => [w, w]),
   sound: [[1, 'On'], [0, 'Off']],
@@ -44,8 +43,8 @@ const pick = Object.fromEntries(Object.keys(options).map((k) => [k, 0])) as Reco
 pick.level = 1; // start against the middle side, the area boys
 // what each ready-made set of rules chooses (as positions in the lists above)
 const PRESETS: Partial<Record<Key, number>>[] = [
-  { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0, life: 0 },
-  { width: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0, life: 1 },
+  { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0 },
+  { width: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0 },
 ];
 // settings are remembered on this device; anything odd that is read back is ignored
 const SAVED = 'small-poles-settings';
@@ -107,11 +106,10 @@ const STEP = 1 / 60;
 
 function start() {
   unlockAudio();
-  const keeper = num('keeper') === 1, life = num('life') === 1;
+  const keeper = num('keeper') === 1;
   const played: Rules = {
     ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'),
     keeper, noKeeper: !keeper, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
-    goat: life, carEvery: life ? rules.carEvery : [1e9, 1e9],
   };
   state = createState(value('level') as Difficulty, Math.random, played);
   [...$('kicker-list').children].forEach((b, slot) => ((b as HTMLElement).hidden = slot >= played.teamSize));
@@ -191,7 +189,6 @@ const CALLS: Partial<Record<GameEvent, string[]>> = {
   stone: ['Off the stone!', 'So close!'],
   save: ['What a save!', 'Keeper!', 'He catch am!'],
   foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
-  goat: ['Goat on the pitch!'],
 };
 let callText = '', callUntil = 0;
 function shout(e: GameEvent) {

@@ -1,5 +1,5 @@
-// Ball, post and tackle are recordings (CC0, see audio-data.ts). The crowd, drum, whistle,
-// goat and horn are still synthesised here.
+// Ball, post and tackle are recordings (CC0, see audio-data.ts). The crowd, drum and whistle
+// are still synthesised here.
 import type { GameEvent } from '../game/sim';
 import { RECORDED } from './audio-data';
 
@@ -77,8 +77,6 @@ export function play(e: GameEvent) {
     case 'stone': if (!hit('stone', 0.6)) tone(900, 500, 0.06, 'square', 0.12); break;
     case 'goal': crowd(1.6, 0.8); [523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 'square', 0.08, i * 0.12)); break;
     case 'gutter': tone(300, 70, 0.4, 'sawtooth', 0.12); break;
-    case 'car': [0, 0.35].forEach((d) => { tone(392, 392, 0.25, 'square', 0.1, d); tone(466, 466, 0.25, 'square', 0.1, d); }); break;
-    case 'goat': [0, 0.07, 0.14, 0.21, 0.28].forEach((d) => tone(430, 390, 0.08, 'sawtooth', 0.09, d)); break;
     case 'whistle': tone(1900, 2100, 0.16, 'sine', 0.12); break;
     case 'dark': tone(440, 220, 0.8, 'triangle', 0.2); break;
     case 'over': crowd(2.2, 0.6); break;

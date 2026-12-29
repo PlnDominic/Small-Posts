@@ -41,16 +41,14 @@ export interface Controls { move: Vec; shoot: number | null; pass: boolean; thro
 export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
 
 export type GameEvent =
-  | 'kick' | 'pass' | 'tackle' | 'stone' | 'goal' | 'gutter' | 'car' | 'goat' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
-export type Phase = 'ready' | 'play' | 'goal' | 'car' | 'gutter' | 'goalkick' | 'foul' | 'over';
+  | 'kick' | 'pass' | 'tackle' | 'stone' | 'goal' | 'gutter' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
+export type Phase = 'ready' | 'play' | 'goal' | 'gutter' | 'goalkick' | 'foul' | 'over';
 
 export interface State {
   rules: Rules; level: Difficulty;
   players: Player[]; ball: Ball; active: number; // index of the player you control
   score: [number, number]; time: number; phase: Phase; timer: number; kickoff: Team;
   suddenDeath: boolean; message: string;
-  car: { x: number } | null; nextCar: number;
-  goat: { pos: Vec; vel: Vec } | null; nextGoat: number;
   events: GameEvent[]; rand: () => number; swapLock: number;
   penalty: boolean; // the free kick being set up is a penalty
   swing: Swing | null;
@@ -65,14 +63,13 @@ export function createState(level: Difficulty = 'normal', rand: () => number = M
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,
     penalty: false, swing: null, score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
-    message: rules.goalsToWin === 1 ? 'Golden goal! First goal wins' : 'Small poles! First to ' + rules.goalsToWin, car: null,
-    nextCar: between(rand, rules.carEvery), goat: null, nextGoat: 12 + rand() * 25, events: [], rand, swapLock: 0, lastPlayer: 0, scorer: 0, taker: null,
+    message: rules.goalsToWin === 1 ? 'Golden goal! First goal wins' : 'Small poles! First to ' + rules.goalsToWin,
+    events: [], rand, swapLock: 0, lastPlayer: 0, scorer: 0, taker: null,
   };
   setKickoff(s, 0);
   return s;
 }
 
-const between = (rand: () => number, [a, b]: [number, number]) => a + rand() * (b - a);
 
 export function setKickoff(s: State, team: Team) {
   s.kickoff = team;
@@ -367,7 +364,6 @@ function moveBall(s: State, dt: number) {
 
   if (!b.owner) {
     for (const st of stones(s.rules.goalHalf)) if (bounceOff(b, st, GOAL.stoneR, 0.7)) s.events.push('stone');
-    if (s.goat && bounceOff(b, s.goat.pos, 3.6, 0.6)) s.events.push('goat');
   }
 
   // Left side is the gutter, the other three sides are compound walls.
@@ -446,24 +442,6 @@ function foul(s: State, by: Player, on: Player) {
   s.events.push('foul');
 }
 
-function neighbourhood(s: State, dt: number) {
-  s.nextCar -= dt;
-  if (s.nextCar <= 0 && !s.car) {
-    s.car = { x: -30 }; s.phase = 'car'; s.message = 'Car dey come!';
-    s.events.push('car');
-    s.nextCar = between(s.rand, s.rules.carEvery);
-  }
-  if (s.rules.goat && !s.goat) {
-    s.nextGoat -= dt;
-    if (s.nextGoat <= 0) {
-      const fromLeft = s.rand() < 0.5;
-      s.goat = { pos: v(fromLeft ? -6 : FIELD.w + 6, 35 + s.rand() * 80), vel: v(fromLeft ? 9 : -9, 0) };
-      s.events.push('goat');
-      s.nextGoat = 30 + s.rand() * 30;
-    }
-  }
-}
-
 function updateActive(s: State, c: Controls, dt: number) {
   s.swapLock -= dt;
   if (s.swing) return; // mid-kick: the choice of who you control is already made
@@ -479,11 +457,6 @@ function updateActive(s: State, c: Controls, dt: number) {
 export function step(s: State, c: Controls, dt: number) {
   s.events = [];
   if (s.phase === 'over') return;
-  if (s.goat) {
-    s.goat.pos = add(s.goat.pos, mul(s.goat.vel, dt));
-    if (s.goat.pos.x < -8 || s.goat.pos.x > FIELD.w + 8) s.goat = null;
-  }
-
   if (s.phase === 'ready') {
     s.timer -= dt;
     if (s.kickoff === 0 && (c.pass || c.through || c.shoot !== null || c.tackle || c.swap)) s.timer = Math.min(s.timer, 0);
@@ -502,11 +475,6 @@ export function step(s: State, c: Controls, dt: number) {
     if (s.suddenDeath || s.score.some((n) => n >= s.rules.goalsToWin)) return finish(s);
     setKickoff(s, s.kickoff);
     s.phase = 'ready'; s.timer = s.kickoff === 0 ? 3 : 1; s.message = 'Centre!';
-    return;
-  }
-  if (s.phase === 'car') {
-    s.car!.x += 62 * dt;
-    if (s.car!.x > FIELD.w + 30) { s.car = null; s.phase = 'play'; s.message = ''; s.events.push('whistle'); }
     return;
   }
   // your own restart starts as soon as you press something
@@ -597,7 +565,6 @@ export function step(s: State, c: Controls, dt: number) {
   moveBall(s, dt);
   if ((s.phase as Phase) !== 'play') return;
   contest(s, dt);
-  neighbourhood(s, dt);
 }
 
 function finish(s: State) {

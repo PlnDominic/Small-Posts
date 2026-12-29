@@ -18,17 +18,16 @@ All of them live in `src/game/rules.ts`, so each can be changed in one line.
 | Ball | Stays on the ground |
 | Gutter | Ball in the gutter: the other side kicks it back in |
 | Walls | Ball bounces off the other three sides |
-| Neighbourhood | A car passes and play stops; a goat wanders across |
 
 ## Controls
 Stick to run. Shoot (hold for power) and Pass with the ball; Tackle and Switch without it.
 
 ## Look and sound
-3D, camera on the touchline following the ball, you attacking left to right. All art is made in code with Three.js: laterite pitch, gutter, painted walls and signs, houses with rusted roofs, palms, washing lines, onlookers who cheer, a water seller, a goat and a taxi. No real players, clubs or brands. Sounds are synthesised.
+3D, camera on the touchline following the ball, you attacking left to right. All art is made in code with Three.js: laterite pitch, gutter, painted walls and signs, houses with rusted roofs, palms, washing lines, onlookers who cheer, a water seller. No real players, clubs or brands. Sounds are synthesised.
 
 People are rigged meshes with true human proportions, built by `scripts/build-people.mjs` from MakeHuman's base mesh, body shapes and skeleton, all released as CC0 (public domain). Their kits are painted in code and their movement is animated in code.
 
-Realism techniques (from the saved "7 prompts" 3D post): instanced clutter, PBR surfaces, clear-coat paint on the taxi, puddle reflections, bloom on signs and bulbs at dark, sunbeams (instead of rain shafts) and a colour grade. On slow phones reflections go first, then bloom and sharpness. Without WebGL the game draws flat.
+Realism techniques (from the saved "7 prompts" 3D post): instanced clutter, PBR surfaces, puddle reflections, bloom on signs and bulbs at dark, sunbeams (instead of rain shafts) and a colour grade. On slow phones reflections go first, then bloom and sharpness. Without WebGL the game draws flat.
 
 ## Levels
 Small boys, Area boys, Big men.
@@ -112,7 +111,7 @@ onlookers on the touchline; relaxed arms. All textures are computed in code, so 
 ## Match settings, parks and movement (29 December 2026)
 
 Rules tab: ready-made sets (traditional small poles, small-sided with keeper, or your own), goal
-width, keeper, fouls, 15 foot penalty, goal kick, gutter, goat and taxi. Match tab: park, time of
+width, keeper, fouls, 15 foot penalty, goal kick, gutter. Match tab: park, time of
 day, opponents (four levels), first-to or golden goal, length, 1 to 5 a side. Settings are kept on
 the device and checked when read back.
 
@@ -137,8 +136,9 @@ Not built from the brief yet: half-time, substitutions, handball, dangerous play
 
 4. Players: idle, walk, jog, run and kick are CMU motion capture; builds differ; edges smoothed
    (4 samples, resolution never below 1.25). Slide, fall and celebration are still animated in code.
-5. Goat and taxi modelled in code. Kick, pass, tackle and post are CC0 recordings; crowd, whistle,
-   goat and horn are still synthesised (no real recording with a clear free licence was reachable).
+5. Kick, pass, tackle and post are CC0 recordings; crowd and whistle
+   are still synthesised (no real recording with a clear free licence was reachable).
 
 Big men softened. Bot win rates over 150 matches (straight runner / passing player):
 Small boys 97 / 100, Area boys 41 / 82, Big men 15 / 48, Legends 2 / 7.
+

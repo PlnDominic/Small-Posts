@@ -11,8 +11,6 @@ export const rules = {
   penalty: 0, // 0: free kick only; else how far out a penalty is taken (15 feet is 15.2)
   keeper: false, // on: the back player of each side may stand in goal and dive
   gutter: true, // ball in the gutter: other side kicks it back in
-  carEvery: [35, 60] as [number, number], // seconds between passing cars
-  goat: true,
 };
 export type Rules = typeof rules;
 
