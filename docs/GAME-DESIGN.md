@@ -160,6 +160,6 @@ short top bars, sloping back legs and a ground frame. A goal counts only through
 posts and under the bar (1.5 m). Shots come off posts and bar, the net holds the ball, and neither ball
 nor players pass through the frame. Traditional mode still has no keeper.
 
-Twelve invented kits (src/web/kits.ts): you choose yours and theirs (or a surprise each match). A kit
+Twelve invented kits (src/web/kits.ts), only one striped and one hooped,: you choose yours and theirs (or a surprise each match). A kit
 that could be taken for yours, by day, at night or as a map dot, is never given to the other side.
 
