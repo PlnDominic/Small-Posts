@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FIELD, GOAL, stones } from '../../game/sim';
 import { rules } from '../../game/rules';
 import { S, wx, wz, box, cyl, ball3, mat, paint } from './kit';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { person, SKINS, type Person } from './people';
 import { laterite, plaster, rust } from './textures';
 
@@ -11,7 +12,7 @@ const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1
 
 function ground(scene: THREE.Scene) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 110), laterite());
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'ground';
   scene.add(floor);
 
   // lines scratched into the sand
@@ -81,6 +82,27 @@ function motorbike(x: number, z: number) {
 
 export interface Street { crowd: Person[]; seller: Person; lit: THREE.MeshStandardMaterial[] }
 
+/** Bake everything that never moves into one mesh per material, for slow phones. */
+function bake(scene: THREE.Scene) {
+  scene.updateMatrixWorld(true);
+  const groups = new Map<string, { material: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
+  const done = scene.children.filter((o) => !(o instanceof THREE.Light) && o.name !== 'ground'); // lights stay
+  for (const root of done)
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const material = o.material as THREE.Material, key = material.uuid + o.castShadow;
+      let g = groups.get(key);
+      if (!g) groups.set(key, (g = { material, cast: o.castShadow, parts: [] }));
+      g.parts.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+    });
+  scene.remove(...done);
+  for (const { material, cast, parts } of groups.values()) {
+    const m = new THREE.Mesh(mergeGeometries(parts), material);
+    m.castShadow = cast; m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+
 export function street(scene: THREE.Scene): Street {
   const rand = seeded(11);
   ground(scene);
@@ -117,6 +139,12 @@ export function street(scene: THREE.Scene): Street {
   for (const [x, z] of [[-13, -HZ - 3], [6, -HZ - 10], [15, -HZ - 3], [-HX - 4, -8], [HX + 4.4, 9], [-HX - 4, 14]]) scene.add(palm(x, z, 5.5 + rand() * 2.5));
   scene.add(laundry(HX + 4, -14, -Math.PI / 2), laundry(-HX - 4.2, 3, Math.PI / 2), motorbike(HX + 1.4, -HZ + 3), motorbike(-HX - 2.8, -HZ + 9));
 
+  // bare bulbs over the shop fronts, for when dark comes
+  const bulb = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
+  for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', i * 5, 2.45, -HZ - 1.05); b.material = bulb; scene.add(b); }
+  lit.push(bulb);
+  bake(scene);
+
   // onlookers along both sides and behind the far goal
   const crowd: Person[] = [];
   const colours = ['#d5483c', '#2e86c1', '#f2b705', '#7d3c98', '#e8e4da', '#1e8449', '#e67e22', '#f1948a'];
@@ -135,10 +163,7 @@ export function street(scene: THREE.Scene): Street {
   seller.arms[1].rotation.z = 2.7;
   scene.add(seller.root);
 
-  // bare bulbs over the shop fronts, for when dark comes
-  const bulb = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
-  for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', i * 5, 2.45, -HZ - 1.05); b.material = bulb; scene.add(b); }
-  lit.push(bulb);
+  for (const p of [...crowd, seller]) p.root.traverse((o) => (o.castShadow = false)); // too many to shade
 
   return { crowd, seller, lit };
 }
