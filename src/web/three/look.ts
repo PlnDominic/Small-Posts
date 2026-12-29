@@ -3,14 +3,11 @@ export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'D
 export type Hair = (typeof HAIR)[number];
 export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow'] as const;
 export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616'];
-export const SHIRTS = ['#1668d8', '#f2b705', '#1e8449', '#f4f4f0', '#6c2d91', '#111318'];
-export const SHORTS = ['#14213d', '#111111', '#f4f4f0', '#5b3a1e', '#0f5132'];
-export const SOCKS = ['#14213d', '#f4f4f0', '#f2b705', '#111111', '#1668d8'];
 export const BOOTS = ['#e8e4da', '#1d1d24', '#e2571e', '#d6f23a', '#c02a2a'];
 
 export interface Custom {
   name: string; number: number; hair: number; face: number; skin: number;
-  shirt: number; shorts: number; socks: number; boots: number;
+  boots: number;
 }
 
 const NAMES = ['Kofi', 'Ekow', 'Yaw', 'Fiifi', 'Kojo', 'Kwesi', 'Nii', 'Selorm', 'Ato', 'Ebo'];
@@ -20,10 +17,10 @@ export const lookIndex = (team: number, slot: number) => (slot < 4 ? team * 4 + 
 /** Ten different people to start with. */
 export const defaults = (i: number): Custom => ({
   name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [1, 5, 0, 4, 2, 6, 3, 0, 2, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
-  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], shirt: 0, shorts: 0, socks: 0, boots: i % 2 ? 0 : 1,
+  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], boots: i % 2 ? 0 : 1,
 });
 
-const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, shirt: SHIRTS.length, shorts: SHORTS.length, socks: SOCKS.length, boots: BOOTS.length };
+const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
 
 /** Anything read back from storage is checked before it is used. */
 export function clean(raw: unknown, i: number): Custom {

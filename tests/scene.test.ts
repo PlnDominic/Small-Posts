@@ -118,7 +118,7 @@ it('keeps your player clear of the foot of the screen and brings the goal into v
   }
   me.pos = { x: 38, y: 40 }; s.ball.pos = { x: 38, y: 34 };
   world.update(s, 0.016, true); world.camera.updateMatrixWorld(true);
-  expect(Math.abs(project(38, goalY(1), 0.4).x)).toBeLessThan(0.95); // the stones are in view
+  expect(Math.abs(project(38, goalY(1), 0.4).x)).toBeLessThan(0.95); // the goal is in view
   expect(world.goalOff()).toBeNull();
   me.pos = { x: 38, y: 110 }; s.ball.pos = { x: 38, y: 108 };
   world.update(s, 0.016, true);

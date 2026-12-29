@@ -7,11 +7,12 @@ import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
 import { hairStyle, shirtNumber } from './hair';
 import { FACES, type Hair } from './look';
+import { PATTERNS, type Pattern } from '../kits';
 
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
 export type Shape = 'player' | 'elder' | 'woman';
-export interface Look { shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number }
+export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number }
 
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -68,12 +69,22 @@ function parts(shape: Shape, lod: number): Parts {
 const skinMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
 skinMaterial.onBeforeCompile = (shader) => {
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 bodyKind; varying vec2 vSurface; varying vec3 vBody;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = bodyKind; vBody = position;');
+    .replace('#include <common>', '#include <common>\nattribute vec2 bodyKind; attribute vec4 kitTrim; varying vec2 vSurface; varying vec3 vBody; varying vec4 vTrim;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = bodyKind; vBody = position; vTrim = kitTrim;');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
-      varying vec2 vSurface; varying vec3 vBody;
+      varying vec2 vSurface; varying vec3 vBody; varying vec4 vTrim;
       float grain(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      // the second colour of the kit, cut crisp across the shirt whatever the mesh (only shirt cloth differs in vTrim)
+      int cut = int(vTrim.w + 0.5);
+      bool second = cut == 1 ? mod(floor((vBody.x + 5.0) / 0.055), 2.0) > 0.5
+        : cut == 2 ? mod(floor(vBody.y / 0.075), 2.0) > 0.5
+        : cut == 3 ? vBody.x > 0.0
+        : cut == 4 ? abs(vBody.y - 1.29 - vBody.x * 1.1) < 0.055
+        : cut == 5 ? abs(vBody.x) > 0.2
+        : cut == 6 ? (vBody.x > 0.0) != (vBody.y > 1.29) : false;
+      if (second) diffuseColor.rgb = vTrim.rgb;`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.93 + 0.14 * grain(vBody * mix(210.0, 90.0, vSurface.y));')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // cloth has a weave: tilt the normal by the slope of the grain
@@ -91,9 +102,11 @@ skinMaterial.customProgramCacheKey = () => 'small-posts-body';
 const SAND = new THREE.Color('#b9824f');
 
 /** Colour by body region, with a little cloth variation and sand low down. */
-function colours(p: Parts, look: Look): THREE.BufferAttribute {
+function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: THREE.BufferAttribute } {
   const list = [look.skin, look.shirt, look.shorts, look.socks ?? '#e9e4d8', look.shoes ?? '#23232a', look.hair ?? '#140d09', '#5a2e26', '#d9d2c6', '#1b0f09'].map((c) => new THREE.Color(c));
   const out = new Float32Array(p.region.length * 3), c = new THREE.Color();
+  const trim = new Float32Array(p.region.length * 4), second = new THREE.Color(look.trim ?? look.shirt);
+  const cut = Math.max(0, PATTERNS.indexOf(look.pattern ?? 'plain'));
   for (let i = 0; i < p.region.length; i++) {
     const r = p.region[i], x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
     const noise = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 63.1) * 43758.5) % 1;
@@ -104,8 +117,10 @@ function colours(p: Parts, look: Look): THREE.BufferAttribute {
     if (r === 5 && look.style === 'Waves') c.multiplyScalar(1 + 0.9 * Math.max(0, Math.sin((z * 1.6 + Math.abs(x)) * 260)));
     if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15)); // sand on socks and boots
     out.set([c.r, c.g, c.b], i * 3);
+    if (r === 1) c.copy(second).multiplyScalar((0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
+    trim.set([c.r, c.g, c.b, cut], i * 4);
   }
-  return new THREE.BufferAttribute(out, 3);
+  return { color: new THREE.BufferAttribute(out, 3), trim: new THREE.BufferAttribute(trim, 4) };
 }
 
 export interface Person {
@@ -122,7 +137,9 @@ export function person(look: Look): Person {
   const p = parts(shape.name as Shape, look.far && shape.lods.length > 1 ? 1 : 0);
   const geometry = new THREE.BufferGeometry();
   for (const key of ['position', 'normal', 'skinIndex', 'skinWeight'] as const) geometry.setAttribute(key, p[key]);
-  geometry.setAttribute('color', colours(p, look));
+  const paintwork = colours(p, look);
+  geometry.setAttribute('color', paintwork.color);
+  geometry.setAttribute('kitTrim', paintwork.trim);
   geometry.setAttribute('bodyKind', p.surface);
   geometry.setIndex(p.index);
 
@@ -394,6 +411,7 @@ export function freeze(p: Person): THREE.Mesh {
   }
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('color', source.attributes.color);
+  geometry.setAttribute('kitTrim', source.attributes.kitTrim);
   geometry.setAttribute('bodyKind', source.attributes.bodyKind);
   geometry.setIndex(source.index);
   geometry.computeVertexNormals();

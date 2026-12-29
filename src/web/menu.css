@@ -176,3 +176,5 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 /* the tabs sit over the darker side of the picture, so in light they carry their own panel */
 #menu[data-theme="light"] .tabs button:not([aria-selected="true"]) { background: rgba(246,243,234,.92); text-shadow: none; }
 #menu[data-theme="light"] .tabs button, #menu[data-theme="light"] header h2 { text-shadow: none; }
+/* a shirt beside the kit's name */
+.pick .shirt { flex: none; width: 24px; height: 24px; margin-left: auto; clip-path: polygon(22% 0, 38% 0, 50% 12%, 62% 0, 78% 0, 100% 22%, 86% 40%, 78% 34%, 78% 100%, 22% 100%, 22% 34%, 14% 40%, 0 22%); }

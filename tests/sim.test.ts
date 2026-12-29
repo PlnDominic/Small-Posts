@@ -1,17 +1,66 @@
 import { describe, it, expect } from 'vitest';
-import { createState, step, noControls, give, crossedGoal, goalY, FIELD, type State } from '../src/game/sim';
+import { createState, step, noControls, give, crossedGoal, goalY, FIELD, GOAL, type State } from '../src/game/sim';
 import { rules } from '../src/game/rules';
 import { v, dist } from '../src/game/vec';
 
 const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const run = (s: State, seconds: number) => { for (let i = 0; i < seconds * 60; i++) step(s, noControls(), 1 / 60); };
+const s0 = rules;
 const playing = () => { const s = createState('normal', seeded()); run(s, 4); return s; };
 
 describe('goals', () => {
   const y = goalY(1);
-  it('counts a ball between the stones from the front', () => expect(crossedGoal(v(38, y + 2), v(38, y - 2), 1)).toBe(true));
+  it('counts a ball between the posts from the front', () => expect(crossedGoal(v(38, y + 2), v(38, y - 2), 1)).toBe(true));
   it('ignores a ball from behind the posts', () => expect(crossedGoal(v(38, y - 2), v(38, y + 2), 1)).toBe(false));
-  it('ignores a ball wide of the stones', () => expect(crossedGoal(v(58, y + 2), v(58, y - 2), 1)).toBe(false));
+  it('ignores a ball wide of the posts', () => expect(crossedGoal(v(58, y + 2), v(58, y - 2), 1)).toBe(false));
+});
+
+describe('the goal frame', () => {
+  const y = goalY(1), mid = FIELD.w / 2;
+  /** A loose ball fired at the far goal, nobody near it. */
+  const fire = (x: number, z: number, vy = -70, from = y + 8) => {
+    const s = playing();
+    for (const p of s.players) { p.pos = v(p.team ? 6 : 70, 75); p.cooldown = 5; }
+    Object.assign(s.ball, { owner: null, lastTouch: 0, pos: v(x, from), vel: v(0, vy), z, vz: z ? 32.7 * 0.06 : 0, spin: 0 });
+    const seen: string[] = [];
+    for (let i = 0; i < 60; i++) { step(s, noControls(), 1 / 60); seen.push(...s.events); }
+    return { s, seen };
+  };
+  it('scores through the mouth and keeps the ball in the net', () => {
+    const { s, seen } = fire(mid, 0);
+    expect(s.score[0]).toBe(1);
+    expect(seen).toContain('net');
+    expect(s.ball.pos.y).toBeLessThan(y);
+    expect(s.ball.pos.y).toBeGreaterThan(y - GOAL.depth);
+  });
+  it('is no goal over the bar', () => expect(fire(mid, GOAL.height + 2).s.score[0]).toBe(0));
+  it('comes back off the bar', () => {
+    const { s, seen } = fire(mid, GOAL.height - 0.5);
+    expect(seen).toContain('post');
+    expect(s.score[0]).toBe(0);
+  });
+  it('comes back off a post', () => {
+    const { s, seen } = fire(mid + s0.goalHalf, 0);
+    expect(seen).toContain('post');
+    expect(s.score[0]).toBe(0);
+  });
+  it('does not let the ball in through the back or the side of the net', () => {
+    const back = fire(mid, 0, 40, y - 10);
+    expect(back.s.score[0]).toBe(0);
+    expect(back.s.ball.pos.y).toBeLessThanOrEqual(y - GOAL.depth);
+    const s = playing();
+    for (const p of s.players) { p.pos = v(p.team ? 6 : 70, 75); p.cooldown = 5; }
+    Object.assign(s.ball, { owner: null, lastTouch: 1, pos: v(mid - 12, y - 2), vel: v(40, 0), z: 0, vz: 0, spin: 0 });
+    run(s, 0.5);
+    expect(s.ball.pos.x).toBeLessThanOrEqual(mid - s.rules.goalHalf);
+  });
+  it('keeps players out of the frame', () => {
+    const s = playing();
+    s.players[1].pos = v(mid, y - 1.5);
+    run(s, 0.05);
+    const d = y - s.players[1].pos.y;
+    expect(d <= -0.99 || d >= GOAL.depth + 1.99).toBe(true);
+  });
 });
 
 describe('house rules', () => {

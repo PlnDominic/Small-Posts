@@ -13,7 +13,7 @@ All of them live in `src/game/rules.ts`, so each can be changed in one line.
 | Players | 3 a side |
 | Win | First to 3 |
 | Time | Until dark (2 min 30 s of play). Level at dark: next goal wins |
-| Keeper | None. Defenders cannot camp between their own stones |
+| Keeper | None. Defenders cannot camp in their own goal mouth |
 | Referee, offside, fouls | None |
 | Ball | Stays on the ground |
 | Gutter | Ball in the gutter: the other side kicks it back in |
@@ -89,7 +89,7 @@ Named Small Poles (the owner chose, 29 December 2026); the repository keeps its 
 
 | Stage | Done | Partial | Missing |
 |---|---|---|---|
-| 1 Core | pitch, teams, stones, movement, ball physics, passing, shooting, scoring | | |
+| 1 Core | pitch, teams, goals, movement, ball physics, passing, shooting, scoring | | |
 | 2 Characters | 7 hairstyles, face shapes, skin tones, builds, numbers, squad editor, falls, stumbles, side steps, running styles | faces are similar; feet placed by posing, not full inverse kinematics | photo-real faces, mocap, aerial control |
 | 3 AI and rules | positioning, pressing, shot blocking, 3 levels | fouls (free kick only) | rules presets, team sizes 1 to 5, goal width, penalty distance, kick-in, golden goal options, 4 levels |
 | 4 Environment | houses, walls, signs, crowd, weather, sounds | one location | 5 more locations, kiosks, poles and cables, children |
@@ -125,7 +125,7 @@ Not built from the brief yet: half-time, substitutions, handball, dangerous play
 ## Five fixes, first three (29 December 2026)
 
 1. Sideways play: landscape layout, a turn-your-phone screen (with "Play upright"), the camera
-   pulls back to show the stones near either goal, and an arrow points to the goal when off screen.
+   pulls back to show the goal near either end, and an arrow points to the goal when off screen.
 2. Balance: defenders shepherd, double up and mark. Computer-bot win rates over 150 matches,
    straight runner / passing player: Small boys 97 / 100, Area boys 41 / 82, Big men 8 / 35,
    Legends 2 / 7.
@@ -153,3 +153,13 @@ size for checking layouts on a computer.
 
 Menus come in a dark and a light theme (Settings, Display, Theme: Auto, Dark or Light; Auto follows
 the phone). The match HUD stays dark in both, so it reads over the pitch. The flag stripe was removed.
+
+## Goals and kits (29 December 2026)
+Goals are small portable pipe frames with string nets (from the owner's photo): uprights, a crossbar,
+short top bars, sloping back legs and a ground frame. A goal counts only through the mouth: between the
+posts and under the bar (1.5 m). Shots come off posts and bar, the net holds the ball, and neither ball
+nor players pass through the frame. Traditional mode still has no keeper.
+
+Twelve invented kits (src/web/kits.ts): you choose yours and theirs (or a surprise each match). A kit
+that could be taken for yours, by day, at night or as a map dot, is never given to the other side.
+

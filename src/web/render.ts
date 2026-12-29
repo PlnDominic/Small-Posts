@@ -1,9 +1,9 @@
 // Canvas drawing. All art is drawn here, so it is original.
-import { FIELD, GOAL, PLAYER_R, BALL_R, stones, type State, type Player } from '../game/sim';
+import { FIELD, GOAL, PLAYER_R, BALL_R, type State, type Player } from '../game/sim';
 import { clamp } from '../game/vec';
+import type { Kit } from './kits';
 
 export const VIEW = { x: -9, y: -5, w: 114, h: 160 };
-const KIT = [ { shirt: '#1668d8', trim: '#0b2f66' }, { shirt: '#d22f27', trim: '#6e120d' } ];
 const SKIN = ['#6b3f24', '#8a5433', '#4f2e1a', '#7a4a2c'];
 
 // Fixed scatter of pebbles so the ground does not flicker.
@@ -40,27 +40,49 @@ function ground(c: CanvasRenderingContext2D, s: State) {
   c.fillText('PROVISIONS', 25, FIELD.h + 2.5); c.fillText('NO URINATE HERE', 75, FIELD.h + 2.5);
 }
 
-function block(c: CanvasRenderingContext2D, x: number, y: number) {
-  c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x - 1.4, y - 0.6, 4.2, 3);
-  rect(c, x - 2, y - 2, 4, 3.6, '#cfc9bd'); rect(c, x - 2, y - 2, 4, 1.1, '#e8e3d8');
-  rect(c, x - 1, y - 0.4, 2, 1, '#8d877d');
+/** A netted goal seen from above: `back` is the way its net runs. */
+function goal(c: CanvasRenderingContext2D, y: number, half: number, back: number) {
+  const x = FIELD.w / 2 - half, w = half * 2, top = back * GOAL.top, deep = back * GOAL.depth;
+  rect(c, x + 0.8, Math.min(y, y + deep) + 1, w, GOAL.depth, 'rgba(0,0,0,.2)');
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 0.18; c.beginPath();
+  for (let i = 1.4; i < w; i += 1.4) { c.moveTo(x + i, y); c.lineTo(x + i, y + deep); }
+  for (let i = 1.2; i < GOAL.depth; i += 1.2) { c.moveTo(x, y + back * i); c.lineTo(x + w, y + back * i); }
+  c.stroke();
+  c.strokeStyle = '#f4f2ec'; c.lineWidth = 0.7; c.lineCap = 'round'; c.beginPath();
+  for (const at of [x, x + w]) { c.moveTo(at, y); c.lineTo(at, y + deep); }
+  c.moveTo(x, y + deep); c.lineTo(x + w, y + deep);
+  c.moveTo(x, y + top); c.lineTo(x + w, y + top);
+  c.stroke();
+  c.lineWidth = 1.3; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.stroke(); // the bar
+  for (const at of [x, x + w]) circle(c, at, y, 0.95, '#fff');
 }
 
-function player(c: CanvasRenderingContext2D, p: Player, mine: boolean) {
-  const { x, y } = p.pos, k = KIT[p.team];
+function player(c: CanvasRenderingContext2D, p: Player, mine: boolean, k: Kit) {
+  const { x, y } = p.pos;
   const swing = Math.sin(p.step * 0.55) * 1.6;
   const fx = p.face.x, fy = p.face.y, sx = -fy, sy = fx;
   circle(c, x + 1, y + 1.4, PLAYER_R, 'rgba(0,0,0,.25)');
   if (mine) { c.beginPath(); c.arc(x, y, PLAYER_R + 1.7, 0, Math.PI * 2); c.strokeStyle = '#fff'; c.lineWidth = 0.8; c.stroke(); }
   for (const [side, s] of [[1, swing], [-1, -swing]]) circle(c, x + sx * side * 1.5 + fx * s, y + sy * side * 1.5 + fy * s, 1.15, '#22170f'); // feet
-  circle(c, x, y, PLAYER_R, k.shirt);
-  c.beginPath(); c.arc(x, y, PLAYER_R, 0, Math.PI * 2); c.strokeStyle = k.trim; c.lineWidth = 0.6; c.stroke();
+  circle(c, x, y, PLAYER_R, k.main);
+  // the second colour, roughly as the shirt wears it
+  if (k.pattern !== 'plain') {
+    c.save(); c.beginPath(); c.arc(x, y, PLAYER_R, 0, Math.PI * 2); c.clip(); c.fillStyle = k.second;
+    const r = PLAYER_R;
+    if (k.pattern === 'stripes') for (let i = -r; i < r; i += 2.2) c.fillRect(x + i, y - r, 1.1, r * 2);
+    else if (k.pattern === 'hoops') for (let i = -r; i < r; i += 2.2) c.fillRect(x - r, y + i, r * 2, 1.1);
+    else if (k.pattern === 'halves') c.fillRect(x, y - r, r, r * 2);
+    else if (k.pattern === 'quarters') { c.fillRect(x, y - r, r, r); c.fillRect(x - r, y, r, r); }
+    else if (k.pattern === 'sleeves') { c.fillRect(x - r, y - r, 1.3, r * 2); c.fillRect(x + r - 1.3, y - r, 1.3, r * 2); }
+    else { c.translate(x, y); c.rotate(-0.8); c.fillRect(-r, -0.8, r * 2, 1.6); }
+    c.restore();
+  }
   circle(c, x + fx * 0.5, y + fy * 0.5, 1.9, SKIN[(p.slot + p.team * 2) % SKIN.length]);
   circle(c, x + fx * 0.1, y + fy * 0.1, 1.45, '#17100b'); // hair
   if (p.stun > 0) { c.fillStyle = '#fff'; c.font = '700 3px system-ui'; c.textAlign = 'center'; c.fillText('✶', x + 3, y - 3); }
 }
 
-export function draw(canvas: HTMLCanvasElement, s: State) {
+export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) {
   const c = canvas.getContext('2d')!;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -70,8 +92,9 @@ export function draw(canvas: HTMLCanvasElement, s: State) {
   c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ((cw - VIEW.w * scale) / 2 - VIEW.x * scale), dpr * ((ch - VIEW.h * scale) / 2 - VIEW.y * scale));
 
   ground(c, s);
-  for (const st of stones()) block(c, st.x, st.y);
-  s.players.forEach((p, i) => player(c, p, i === s.active));
+  goal(c, FIELD.h - GOAL.inset, s.rules.goalHalf, 1);
+  goal(c, GOAL.inset, s.rules.goalHalf, -1);
+  s.players.forEach((p, i) => player(c, p, i === s.active, kits[p.team]));
   const b = s.ball.pos;
   circle(c, b.x + 0.6, b.y + 0.9, BALL_R, 'rgba(0,0,0,.3)');
   circle(c, b.x, b.y, BALL_R, '#fbf7ee'); circle(c, b.x - 0.35, b.y - 0.3, 0.55, '#1a1a1a');

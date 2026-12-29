@@ -45,6 +45,8 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
 export function shirtNumber(person: Person, n: number, ink: string, back: { y: number; z: number }) {
   const tex = paint(128, 128, (c) => {
     c.font = '900 92px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    // edged, so it reads over stripes and hoops as well
+    c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = ink === '#111318' ? '#ffffff' : '#111318'; c.strokeText(String(n), 64, 68);
     c.fillStyle = ink; c.fillText(String(n), 64, 68);
   });
   if (!tex) return null;

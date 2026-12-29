@@ -4,7 +4,7 @@ import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
 import type { Park } from './three/park';
-import { HAIR, FACES, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, loadSquad, saveSquad, clean, type Custom } from './three/look';
+import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
@@ -12,6 +12,8 @@ import { createInput } from './input';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
+import { KITS, cloth, clash, theirKit, type Kit } from './kits';
+import { MAX_SIDE } from './three/look';
 import { squads } from '../game/squad';
 import './style.css';
 import './menu.css';
@@ -34,8 +36,23 @@ function theme() {
   $('menu').dataset.theme = num('theme') === 2 || (num('theme') === 0 && lightPhone.matches) ? 'light' : 'dark';
 }
 lightPhone.addEventListener('change', theme);
+// the two sides' kits; theirs is a fresh surprise each match unless you choose it
+let surprise = Math.random();
+let kits: [Kit, Kit] = [KITS[0], KITS[1]];
+const teamName = (team: number) => kits[team].name.toUpperCase();
+function dressSides() {
+  const mine = KITS[num('kit')];
+  kits = [mine, theirKit(mine, num('rival'), surprise)];
+  view?.setKits(...kits);
+  document.querySelector('.score .you')!.textContent = teamName(0);
+  document.querySelector('.score .them')!.textContent = teamName(1);
+  const bar = (kit: Kit) => `linear-gradient(90deg, ${kit.main} 50%, ${kit.second} 50%)`;
+  $('game').style.setProperty('--you', bar(kits[0]));
+  $('game').style.setProperty('--them', bar(kits[1]));
+}
 function apply() {
   theme();
+  dressSides();
   view?.setBall(num('ball'));
   view?.setZoom(num('camera'));
   view?.setWeather(value('weather') as Weather);
@@ -82,6 +99,8 @@ function lineUp() {
 
 function start() {
   unlockAudio();
+  surprise = Math.random();
+  dressSides();
   lineUp();
   running = true; goals = [];
   [...$('kicker-list').children].forEach((b, slot) => ((b as HTMLElement).hidden = slot >= state.rules.teamSize));
@@ -91,7 +110,7 @@ function start() {
 function pause() {
   if (!running || paused) return;
   paused = true;
-  $('pause-score').textContent = `BLUE ${state.score[0]} - ${state.score[1]} RED`;
+  $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
@@ -123,8 +142,8 @@ let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
   hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
 };
-const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, shirt: SHIRTS, shorts: SHORTS, socks: SOCKS, boots: BOOTS };
-const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, shirt: SHIRTS.length, shorts: SHORTS.length, socks: SOCKS.length, boots: BOOTS.length };
+const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, boots: BOOTS };
+const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
 function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
@@ -138,15 +157,16 @@ function showSquad() {
     out.style.background = key !== 'skin' && SWATCH[key] ? SWATCH[key]![value] : key === 'skin' ? SKIN_TONES[value] : '';
     out.classList.toggle('swatch', !!SWATCH[key]);
   }
+  const kit = KITS[num('kit')];
+  $('kit-name').textContent = kit.name;
+  $('kit-cloth').style.background = cloth(kit);
   [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
   [...$('roster').children].forEach((b, slot) => { b.textContent = mine[slot].name; b.setAttribute('aria-selected', String(slot === editing)); });
 }
 function change(next: Partial<Custom>) {
   mine[editing] = clean({ ...mine[editing], ...next }, editing);
-  // a kit is for the whole side
-  for (const key of ['shirt', 'shorts', 'socks'] as const) if (key in next) mine.forEach((c) => (c[key] = mine[editing][key]));
   saveSquad(mine);
-  mine.forEach((c, slot) => { if (slot === editing || 'shirt' in next || 'shorts' in next || 'socks' in next) view?.customise(slot, c); });
+  view?.customise(editing, mine[editing]);
   showSquad();
 }
 for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
@@ -161,6 +181,7 @@ for (let slot = 0; slot < mine.length; slot++) {
   b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(slot); });
   $('roster').append(b);
 }
+$('kit-row').addEventListener('click', () => { cycle('kit'); apply(); showSquad(); });
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
 for (let slot = 0; slot < mine.length; slot++) {
   const b = document.createElement('button');
@@ -177,6 +198,11 @@ const menu = createMenu(
     // a change to who plays or the goals shows at once behind the menu
     if (k && !running) lineUp();
     if (k === 'loud') { unlockAudio(); play('kick'); }
+    // the player in the picture is one of the side whose kit you are choosing
+    if (k === 'kit' || k === 'rival') view?.setShowcase(k === 'kit' ? 0 : MAX_SIDE);
+    const picked = KITS[num('rival')];
+    if ((k === 'kit' || k === 'rival') && picked && clash(kits[0], picked))
+      for (const e of document.querySelectorAll('[data-help]')) e.textContent = `${picked.name} looks too much like your ${kits[0].name}: they wear ${kits[1].name}.`;
   },
   // the menus show one of your players close up; the match and its pause show the pitch
   (screen) => view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null),
@@ -192,7 +218,7 @@ $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list
 const CALLS: Partial<Record<GameEvent, string[]>> = {
   kick: ['He shoots!', 'Hit am!', 'Chale, look shot!'],
   tackle: ['Clean tackle!', 'He take am!', 'Ei, strong man!'],
-  stone: ['Off the stone!', 'So close!'],
+  post: ['Off the post!', 'So close!', 'E hit the iron!'],
   save: ['What a save!', 'Keeper!', 'He catch am!'],
   foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
 };
@@ -243,7 +269,7 @@ function end() {
   running = false;
   const [a, b] = state.score;
   $('result').textContent = a > b ? 'You win' : 'You lose';
-  $('final').textContent = `BLUE ${a} - ${b} RED`;
+  $('final').textContent = `${teamName(0)} ${a} - ${b} ${teamName(1)}`;
   $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
   menu.go('full');
@@ -273,8 +299,8 @@ function tick() {
     const who = state.players[state.scorer];
     const elapsed = Math.max(0, Math.floor(state.rules.matchSeconds - state.time));
     $('scorer').textContent = `${NAMES[who.team][who.slot]} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-    $('scorer-team').textContent = who.team === 0 ? 'BLUE' : 'RED';
-    goals.push(`${who.team === 0 ? 'BLUE' : 'RED'} · ${$('scorer').textContent}`);
+    $('scorer-team').textContent = teamName(who.team);
+    goals.push(`${teamName(who.team)} · ${$('scorer').textContent}`);
     history = [];
   }
   if ((state.phase as string) === 'over' && !replay) end();
@@ -295,9 +321,9 @@ function frame(now: number) {
   }
   view?.setReplay(!!replay);
   ambience(running && !paused && !document.hidden);
-  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown);
+  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, kits);
   pending = [];
-  drawMap(map, shown);
+  drawMap(map, shown, kits);
   hud();
   requestAnimationFrame(frame);
 }

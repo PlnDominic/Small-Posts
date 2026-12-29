@@ -77,13 +77,24 @@ function crowd(dur: number, vol: number) {
   src.connect(f).connect(g).connect(master!); src.start();
 }
 
+/** The ball in the string: a short, soft rush of noise. */
+function swish() {
+  if (!ctx) return;
+  const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.35), ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = buf; f.type = 'highpass'; f.frequency.value = 1800; g.gain.value = 0.35;
+  src.connect(f).connect(g).connect(master!); src.start();
+}
+
 export function play(e: GameEvent) {
   if (muted) return;
   switch (e) {
     case 'kick': if (!hit(Math.random() < 0.5 ? 'kick' : 'kick2', 1)) tone(180, 60, 0.12, 'sine', 0.5); break;
     case 'pass': if (!hit('pass', 0.8)) tone(240, 110, 0.08, 'sine', 0.3); break;
     case 'tackle': if (!hit('tackle', 0.7)) tone(120, 50, 0.14, 'triangle', 0.4); break;
-    case 'stone': if (!hit('stone', 0.6)) tone(900, 500, 0.06, 'square', 0.12); break;
+    case 'post': if (!hit('stone', 0.8, 0.75)) tone(620, 540, 0.22, 'triangle', 0.3); tone(410, 396, 0.3, 'sine', 0.12); break; // a ring off the pipe
+    case 'net': swish(); break;
     case 'goal': crowd(1.6, 0.8); [523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 'square', 0.08, i * 0.12)); break;
     case 'gutter': tone(300, 70, 0.4, 'sawtooth', 0.12); break;
     case 'whistle': tone(1900, 2100, 0.16, 'sine', 0.12); break;

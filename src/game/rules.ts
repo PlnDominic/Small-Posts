@@ -3,9 +3,9 @@ export const rules = {
   teamSize: 3, // players per side (try 4)
   goalsToWin: 3,
   matchSeconds: 150, // until "darkness"; a draw then means next goal wins
-  noKeeper: true, // nobody may camp between their own two stones
+  noKeeper: true, // nobody may camp in their own goal mouth
   noKeeperRadius: 10,
-  goalHalf: 6.5, // half the gap between the two stones
+  goalHalf: 5.6, // half the width of the goal
   fouls: true,
   goalKick: true, // an attacker putting it past the goal line gives the defenders a kick
   penalty: 0, // 0: free kick only; else how far out a penalty is taken (15 feet is 15.2)

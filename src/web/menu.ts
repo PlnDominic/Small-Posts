@@ -1,5 +1,6 @@
 // The screens outside the match: which one is up, and their rows of choices.
 import { OPTIONS, SECTIONS, label, cycle, choose, at, value, type Key } from './settings';
+import { KITS, cloth } from './kits';
 
 export type Screen = 'home' | 'setup' | 'settings' | 'squad' | 'pause' | 'full';
 
@@ -18,6 +19,8 @@ export function createMenu(changed: (k: Key | null) => void, shown: (s: Screen |
       else if (as === 'choices') row.querySelectorAll('.choice').forEach((b, i) => b.setAttribute('aria-pressed', String(i === at(key))));
       else {
         row.querySelector('b')!.textContent = String(label(key));
+        const swatch = row.querySelector<HTMLElement>('.shirt');
+        if (swatch) { const kit = KITS[value(key) as number]; swatch.style.background = kit ? cloth(kit) : 'conic-gradient(#d22f27, #f2b705, #14804a, #1668d8, #6c2d91, #d22f27)'; }
         const range = row.querySelector('input');
         if (range) { range.value = String(at(key)); range.style.setProperty('--full', `${(at(key) / Number(range.max)) * 100}%`); }
       }
@@ -42,7 +45,7 @@ export function createMenu(changed: (k: Key | null) => void, shown: (s: Screen |
         const range = row.querySelector('input')!;
         range.addEventListener('input', () => { choose(key, Number(range.value)); done(); });
       } else {
-        row.innerHTML = `<button type="button" class="pick"><span>${name}</span><b></b></button><button type="button" class="step" aria-label="Previous ${name}">‹</button><button type="button" class="step" aria-label="Next ${name}">›</button>`;
+        row.innerHTML = `<button type="button" class="pick"><span>${name}</span>${key === 'kit' || key === 'rival' ? '<i class="shirt"></i>' : ''}<b></b></button><button type="button" class="step" aria-label="Previous ${name}">‹</button><button type="button" class="step" aria-label="Next ${name}">›</button>`;
         const [main, back, on] = [...row.querySelectorAll('button')];
         main.addEventListener('click', go(1)); back.addEventListener('click', go(-1)); on.addEventListener('click', go(1));
       }

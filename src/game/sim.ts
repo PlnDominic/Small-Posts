@@ -6,7 +6,11 @@ import { think } from './ai';
 import { squads, boost } from './squad';
 
 export const FIELD = { w: 76, h: 150 };
-export const GOAL = { half: 6.5, inset: 12, stoneR: 1.8 };
+// The goal is a small pipe frame with a net. In pitch units (0.3 m): posts `half` either side of the
+// middle, a crossbar at `height`, short bars running `top` back and legs sloping out to `depth`.
+export const GOAL = { half: 5.6, inset: 12, postR: 0.3, height: 5, top: 1.3, depth: 3.8 };
+const SEEN_R = 0.45; // the ball as it is drawn, for the bar and the net
+const FRAME_R = 0.6; // and as the pipes feel it
 export const PLAYER_R = 3.2;
 export const BALL_R = 1.6;
 const RUN = 23; // units per second, about a hard run on foot
@@ -19,7 +23,7 @@ const HEAD = 6.5; // a ball higher than this is out of reach
 
 export type Team = 0 | 1; // 0 = you (attacks up), 1 = them (attacks down)
 export const goalY = (team: Team) => (team === 0 ? FIELD.h - GOAL.inset : GOAL.inset); // the goal a team defends
-export const stones = (half: number = GOAL.half): Vec[] => ([0, 1] as Team[]).flatMap((t) => [v(FIELD.w / 2 - half, goalY(t)), v(FIELD.w / 2 + half, goalY(t))]);
+export const posts = (half: number = GOAL.half): Vec[] => ([0, 1] as Team[]).flatMap((t) => [v(FIELD.w / 2 - half, goalY(t)), v(FIELD.w / 2 + half, goalY(t))]);
 const KERB = 34; // a ball rolling slower than this comes back off the kerb, not into the gutter
 
 export interface Player {
@@ -41,7 +45,7 @@ export interface Controls { move: Vec; shoot: number | null; pass: boolean; thro
 export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
 
 export type GameEvent =
-  | 'kick' | 'pass' | 'tackle' | 'stone' | 'goal' | 'gutter' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
+  | 'kick' | 'pass' | 'tackle' | 'post' | 'net' | 'goal' | 'gutter' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
 export type Phase = 'ready' | 'play' | 'goal' | 'gutter' | 'goalkick' | 'foul' | 'over';
 
 export interface State {
@@ -259,15 +263,12 @@ function collide(s: State) {
         }
       }
     }
-    for (const st of stones(s.rules.goalHalf)) {
-      const d = dist(ps[i].pos, st), min = PLAYER_R + GOAL.stoneR;
-      if (d < min && d > 0.001) ps[i].pos = add(st, mul(norm(sub(ps[i].pos, st)), min));
-    }
+    for (const t of [0, 1] as Team[]) keepOffFrame(ps[i], t, s.rules.goalHalf);
   }
 }
 
-function bounceOff(ball: Ball, centre: Vec, radius: number, keep: number): boolean {
-  const d = dist(ball.pos, centre), min = radius + BALL_R;
+function bounceOff(ball: Ball, centre: Vec, radius: number, keep: number, size = BALL_R): boolean {
+  const d = dist(ball.pos, centre), min = radius + size;
   if (d >= min || d < 0.001) return false;
   const n = norm(sub(ball.pos, centre));
   ball.pos = add(centre, mul(n, min));
@@ -276,13 +277,83 @@ function bounceOff(ball: Ball, centre: Vec, radius: number, keep: number): boole
   return true;
 }
 
-/** Where the path meets the goal line: clear of both stones (a ball on a stone comes off it). */
-function crossesOutside(before: Vec, after: Vec, line: number, half: number) {
-  const x = before.x + (after.x - before.x) * ((line - before.y) / (after.y - before.y || 1));
-  return Math.abs(x - FIELD.w / 2) > half + GOAL.stoneR;
+/** Which way is back, out of the pitch, at the goal `t` defends. */
+const behind = (t: Team) => (t === 0 ? 1 : -1);
+/** How high the net is, `d` back from the goal line. */
+export const roofAt = (d: number) => (d <= GOAL.top ? GOAL.height : (GOAL.height * (GOAL.depth - d)) / (GOAL.depth - GOAL.top));
+
+/** Nobody walks through the frame or the net, or stands in the goal. */
+function keepOffFrame(p: Player, t: Team, half: number) {
+  const back = behind(t), d = (p.pos.y - goalY(t)) * back, u = p.pos.x - FIELD.w / 2;
+  const wide = half + 2, front = -1, rear = GOAL.depth + 2;
+  if (Math.abs(u) >= wide || d <= front || d >= rear) return;
+  const out = [d - front, rear - d, wide - Math.abs(u)], least = Math.min(...out);
+  if (least === out[2]) p.pos.x = FIELD.w / 2 + Math.sign(u || 1) * wide;
+  else p.pos.y = goalY(t) + back * (least === out[0] ? front : rear);
 }
 
-const GOAL_KICK = 14; // how far in front of the stones it is taken from
+/** A shot that meets an upright or the bar comes back off it. */
+function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
+  const b = s.ball, half = s.rules.goalHalf, line = goalY(t), back = behind(t);
+  const height = b.z + SEEN_R;
+  if (height < GOAL.height + FRAME_R) for (const x of [FIELD.w / 2 - half, FIELD.w / 2 + half]) {
+    const post = v(x, line), path = sub(b.pos, before), along = len(path) ** 2;
+    // the nearest the ball came to the post on its way, so a hard shot cannot slip past between steps
+    const k = along ? clamp(((post.x - before.x) * path.x + (post.y - before.y) * path.y) / along, 0, 1) : 1;
+    const at = add(before, mul(path, k));
+    if (dist(at, post) >= GOAL.postR + FRAME_R) continue;
+    b.pos = at;
+    if (bounceOff(b, post, GOAL.postR, 0.7, FRAME_R) && len(b.vel) > 8) s.events.push('post');
+    return;
+  }
+  const d0 = (before.y - line) * back, d1 = (b.pos.y - line) * back;
+  if ((d0 < 0) === (d1 < 0)) return;
+  const k = d0 / (d0 - d1), x = before.x + (b.pos.x - before.x) * k, z = beforeZ + (b.z - beforeZ) * k + SEEN_R;
+  if (Math.abs(x - FIELD.w / 2) > half + GOAL.postR || Math.abs(z - GOAL.height) > GOAL.postR + SEEN_R) return;
+  b.pos = v(x, line + back * (d0 < 0 ? -FRAME_R : FRAME_R));
+  b.vel.y *= -0.55;
+  // off the underside it dips; off the top it skips up and over
+  b.vz = z < GOAL.height ? -Math.abs(b.vz) * 0.5 - 4 : Math.abs(b.vz) * 0.4 + 6;
+  b.owner = null;
+  s.events.push('post');
+}
+
+/** A ball that did not come in through the mouth stays outside the net. */
+function outsideNet(s: State, before: Vec, beforeZ: number, t: Team) {
+  const b = s.ball, half = s.rules.goalHalf, line = goalY(t), back = behind(t), c = FIELD.w / 2;
+  const d = (b.pos.y - line) * back, u = b.pos.x - c;
+  if (d <= 0 || d >= GOAL.depth || Math.abs(u) >= half || b.z + SEEN_R >= roofAt(d)) return;
+  const u0 = before.x - c, d0 = (before.y - line) * back, hard = len(b.vel) > 10;
+  if (Math.abs(u0) >= half) { b.pos.x = c + Math.sign(u0) * (half + 0.1); b.vel.x *= -0.35; }
+  else if (beforeZ + SEEN_R >= roofAt(d0) - 0.3) { // lands on the net and rolls off the back
+    b.z = roofAt(d) - SEEN_R + 0.05; b.vz = Math.abs(b.vz) * 0.25 + 1; b.vel = v(b.vel.x * 0.7, back * Math.max(7, Math.abs(b.vel.y) * 0.4));
+  } else if (d0 >= GOAL.depth - 1.5) { b.pos.y = line + back * (GOAL.depth + 0.1); b.vel.y *= -0.35; }
+  else { b.pos.y = line - back * 0.1; b.vel.y *= -0.35; }
+  if (hard) s.events.push('net');
+}
+
+/** After a goal the ball carries on into the net, and stays there. */
+function netted(s: State, dt: number) {
+  const b = s.ball; // the side that conceded kicks off, so it is their goal
+  const half = s.rules.goalHalf, line = goalY(s.kickoff), back = behind(s.kickoff), c = FIELD.w / 2;
+  b.pos = add(b.pos, mul(b.vel, dt));
+  b.vz -= GRAVITY * dt; b.z += b.vz * dt;
+  if (b.z <= 0) { b.z = 0; b.vz = b.vz < -5 ? -b.vz * 0.4 : 0; b.vel = mul(b.vel, 0.8); }
+  b.vel = mul(b.vel, Math.exp(-2 * dt));
+  let touched = 0;
+  const side = half - SEEN_R - 0.2;
+  if (Math.abs(b.pos.x - c) > side) { touched = Math.abs(b.vel.x); b.pos.x = c + Math.sign(b.pos.x - c) * side; b.vel.x *= -0.15; }
+  const top = GOAL.height - SEEN_R - GOAL.postR;
+  if (b.z > top) { b.z = top; b.vz = Math.min(0, b.vz); }
+  const reach = GOAL.depth - ((GOAL.depth - GOAL.top) * (b.z + SEEN_R)) / GOAL.height - SEEN_R;
+  let d = (b.pos.y - line) * back;
+  if (d > reach) { touched = Math.max(touched, Math.abs(b.vel.y)); d = reach; b.vel.y *= -0.15; }
+  if (d < 0.3) { d = 0.3; b.vel.y = back * Math.abs(b.vel.y) * 0.3; }
+  b.pos.y = line + back * d;
+  if (touched > 8) s.events.push('net');
+}
+
+const GOAL_KICK = 14; // how far in front of the goal it is taken from
 function goalKick(s: State, team: Team) {
   s.ball.owner = null; s.ball.vel = v(); s.ball.z = s.ball.vz = s.ball.spin = 0;
   s.ball.pos = v(FIELD.w / 2, goalY(team) + (team === 0 ? -1 : 1) * GOAL_KICK);
@@ -291,14 +362,14 @@ function goalKick(s: State, team: Team) {
   s.events.push('whistle');
 }
 
-/** True when the ball went between the two stones from the front. */
-export function crossedGoal(before: Vec, after: Vec, defending: Team, half: number = GOAL.half): boolean {
+/** True when the ball went through the mouth of the goal from the front: between the posts, under the bar. */
+export function crossedGoal(before: Vec, after: Vec, defending: Team, half: number = GOAL.half, z = 0): boolean {
   const y = goalY(defending);
   const forward = defending === 1 ? before.y >= y && after.y < y : before.y <= y && after.y > y;
   if (!forward) return false;
   const t = (y - before.y) / (after.y - before.y);
   const x = before.x + (after.x - before.x) * t;
-  return Math.abs(x - FIELD.w / 2) < half - GOAL.stoneR;
+  return Math.abs(x - FIELD.w / 2) < half && z + SEEN_R < GOAL.height - GOAL.postR;
 }
 
 function scoreGoal(s: State, scorer: Team) {
@@ -336,7 +407,7 @@ function dribble(s: State, o: Player, dt: number) {
 
 function moveBall(s: State, dt: number) {
   const b = s.ball;
-  const before = { ...b.pos };
+  const before = { ...b.pos }, beforeZ = b.z;
   if (b.owner) {
     dribble(s, b.owner, dt);
   } else {
@@ -353,18 +424,19 @@ function moveBall(s: State, dt: number) {
     if (len(b.vel) < 1.5 && !air) b.vel = v();
   }
 
+  for (const t of [0, 1] as Team[]) woodwork(s, before, beforeZ, t);
   for (const t of [0, 1] as Team[])
-    if (crossedGoal(before, b.pos, t, s.rules.goalHalf)) { b.owner = null; scoreGoal(s, (1 - t) as Team); return; }
+    if (crossedGoal(before, b.pos, t, s.rules.goalHalf, b.z)) {
+      // a dribbled ball goes in with the pace it had
+      b.owner = null; scoreGoal(s, (1 - t) as Team); s.events.push('net'); return;
+    }
 
-  // past the goal line and not a goal: if the side attacking that end put it there, goal kick
+  // over the line but not through the mouth: if the side attacking that end put it there, goal kick
   if (s.rules.goalKick) for (const t of [0, 1] as Team[]) {
     const line = goalY(t), out = t === 1 ? before.y >= line && b.pos.y < line : before.y <= line && b.pos.y > line;
-    if (out && b.lastTouch !== t && crossesOutside(before, b.pos, line, s.rules.goalHalf)) return goalKick(s, t);
+    if (out && b.lastTouch !== t) return goalKick(s, t);
   }
-
-  if (!b.owner) {
-    for (const st of stones(s.rules.goalHalf)) if (bounceOff(b, st, GOAL.stoneR, 0.7)) s.events.push('stone');
-  }
+  for (const t of [0, 1] as Team[]) outsideNet(s, before, beforeZ, t);
 
   // Left side is the gutter, the other three sides are compound walls.
   if (b.pos.x < BALL_R) {
@@ -471,6 +543,7 @@ export function step(s: State, c: Controls, dt: number) {
   }
   if (s.phase === 'goal') {
     s.timer -= dt;
+    netted(s, dt);
     if (s.timer > 0) return;
     if (s.suddenDeath || s.score.some((n) => n >= s.rules.goalsToWin)) return finish(s);
     setKickoff(s, s.kickoff);

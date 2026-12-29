@@ -47,7 +47,7 @@ export function think(s: State, p: Player) {
     if (along > 0) { p.think = 0.05; return go(p, add(ball.pos, mul(path, along)), 1); }
   }
 
-  // One back player on each side stays home, between the ball and our two stones.
+  // One back player on each side stays home, between the ball and our goal.
   if (isBack && !(chaser === p && dist(ball.pos, post) < 34)) {
     const soon = add(ball.pos, mul(ball.vel, 0.12));
     const off = clamp(dist(soon, post) * 0.22, s.rules.noKeeperRadius + 1.5, 24);

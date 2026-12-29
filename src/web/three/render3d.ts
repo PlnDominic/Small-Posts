@@ -1,10 +1,10 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
 import * as THREE from 'three';
-import { FIELD, PLAYER_R, goalY, stones, type State } from '../../game/sim';
+import { FIELD, PLAYER_R, goalY, type State } from '../../game/sim';
 import { squads } from '../../game/squad';
-import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
+import { HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
-import { S, wx, wz, box, ball3, paint } from './kit';
+import { S, wx, wz, ball3, paint } from './kit';
 import { person, pose, stride, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
@@ -12,8 +12,9 @@ import { parks, type Park } from './park';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
 import { createPost } from './post';
+import { makeGoal } from './goal';
+import { KITS, type Kit } from '../kits';
 
-const KIT = [{ shirt: '#1668d8', shorts: '#14213d', socks: '#14213d' }, { shirt: '#d22f27', shorts: '#1b1b1b', socks: '#e9e4d8' }];
 export const NAMES = squads.map((team) => team.map((p) => p.name));
 
 export const BALLS = [
@@ -63,23 +64,39 @@ export function buildScene(mirrors = true) {
     sky.color.set(dark ? '#c3d0f0' : '#c5d8f5'); sky.groundColor.set(dark ? '#8a8f78' : '#a5845c');
   };
 
-  const players: Person[] = [];
+  const players: Person[] = [], looks: Custom[] = [];
+  let sides: [Kit, Kit] = [KITS[0], KITS[1]];
   /** Build (or rebuild) one player from how they are meant to look. */
   function dress(team: number, slot: number, c: Custom) {
     const i = team * MAX_SIDE + slot, old = players[i];
-    const kit = team === 0 ? { shirt: SHIRTS[c.shirt], shorts: SHORTS[c.shorts], socks: SOCKS[c.socks] } : KIT[1];
+    const side = sides[team];
+    const kit = { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
+    looks[i] = c;
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
     // no two builds alike: a little taller, shorter, broader or slighter
     const tall = [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5], broad = [0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5];
     const build = squads[team][slot]; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
-    if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); }
+    if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
 
-  // the two stones at each end, moved to whatever goal width is being played
-  const goals = stones().map(() => { const g = new THREE.Group(); g.add(box(0.6, 0.55, 0.6, '#cfc8ba', 0, 0.28, 0), box(0.64, 0.12, 0.64, '#e0a400', 0, 0.6, 0)); scene.add(g); return g; });
+  /** Both sides change shirts. */
+  const setKits = (mine: Kit, theirs: Kit) => {
+    if (mine === sides[0] && theirs === sides[1]) return;
+    sides = [mine, theirs];
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c));
+  };
+
+  // a netted pipe goal at each end, built to whatever width is being played
+  const goals = ([0, 1] as const).map((t) => {
+    const g = makeGoal();
+    g.group.position.set(0, 0, wz(goalY(t)));
+    if (wz(goalY(t)) < 0) g.group.rotation.y = Math.PI; // net always behind the line
+    scene.add(g.group);
+    return g;
+  });
   const kicking = players.map(() => 1); // 1 = not kicking
   const gait = players.map(() => 0), surge = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
 
@@ -149,7 +166,7 @@ export function buildScene(mirrors = true) {
   /** Move everything to match the game. `dt` is seconds since the last frame. */
   function update(s: State, dt: number, snap = false) {
     clock += dt;
-    stones(s.rules.goalHalf).forEach((st, i) => goals[i].position.set(wx(st.x), 0, wz(st.y)));
+    goals.forEach((g) => g.set(s.rules.goalHalf * S));
     players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < s.rules.teamSize));
     s.players.forEach((p) => {
       const i = p.team * MAX_SIDE + p.slot, m = players[i];
@@ -194,9 +211,9 @@ export function buildScene(mirrors = true) {
       if (lunging) m.root.rotation.x = -0.75;
     });
 
-    // a shot off the stones: the man who hit it holds his head
+    // a shot off the woodwork: the man who hit it holds his head
     if (s.events.includes('kick')) { const who = s.players[s.lastPlayer]; shooter = who.team * MAX_SIDE + who.slot; }
-    if (s.events.includes('stone') && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
+    if (s.events.includes('post') && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
 
     const b = s.ball.pos;
     ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
@@ -204,6 +221,10 @@ export function buildScene(mirrors = true) {
     if (owner) { ball.position.x -= owner.face.y * 0.12; ball.position.z += owner.face.x * 0.12; }
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
     if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
+
+    const end = goals[b.y > FIELD.h / 2 ? 0 : 1];
+    if (s.events.includes('net')) end.strike(ball.position, Math.max(4, Math.hypot(s.ball.vel.x, s.ball.vel.y) * S));
+    goals.forEach((g) => g.update(dt, ball.position));
 
     const me = s.players[s.active];
     marker.position.set(wx(me.pos.x), 0.03, wz(me.pos.y));
@@ -258,7 +279,7 @@ export function buildScene(mirrors = true) {
     const you = s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * (dt === 0 ? 1 : k); // a paused match still shows a camera change
-    // close to either goal, pull back and slide across until the stones are in the picture
+    // close to either goal, pull back and slide across until the goal is in the picture
     const goalZ = wz(goalY(at.z < 0 ? 1 : 0)), gap = Math.abs(at.z - goalZ);
     framing += ((1 - THREE.MathUtils.smoothstep(gap, 9, 17)) - framing) * (snap ? 1 : 1 - Math.exp(-dt * 3));
     const need = Math.max(1, Math.min(1.5, (gap / 2 + 1.6) / (half * near)));
@@ -303,7 +324,7 @@ export function buildScene(mirrors = true) {
     ground([{ x, z, r: 0.7 }, { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
   }
 
-  return { scene, camera, customise, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { scene, camera, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -370,6 +391,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setPark: world.setPark,
     goalOff: world.goalOff,
     setShowcase: world.setShowcase,
+    setKits: world.setKits,
     setNames: world.setNames,
     setQuality,
     draw(s: State, dt: number) {

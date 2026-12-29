@@ -3,6 +3,7 @@ import { difficulty } from '../game/rules';
 import { PARKS } from './three/park';
 import { WEATHERS } from './three/weather';
 import { BALLS } from './three/render3d';
+import { KITS } from './kits';
 
 type List = readonly (readonly [string | number, string])[];
 const onOff: List = [[1, 'On'], [0, 'Off']];
@@ -20,9 +21,11 @@ export const OPTIONS = {
   time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
   weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
   ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),
+  kit: o('Your kit', 'Your side’s shirts, shorts and socks.', KITS.map((k, i) => [i, k.name] as const)),
+  rival: o('Their kit', 'A kit that looks like yours is never worn against you.', [[-1, 'Surprise me'], ...KITS.map((k, i) => [i, k.name] as const)]),
   // rules
   preset: o('Rules', 'A ready-made set, or your own.', [['street', 'Traditional'], ['formal', 'Small-sided'], ['own', 'Your own']]),
-  width: o('Goal width', 'The gap between the two stones.', [[6.5, 'Normal'], [9, 'Wide'], [4.5, 'Narrow']]),
+  width: o('Goal width', 'The gap between the two posts.', [[5.6, 'Normal'], [7.8, 'Wide'], [4.2, 'Narrow']]),
   keeper: o('Goal', 'Traditional small poles has no keeper.', [[0, 'No keeper'], [1, 'Keeper in goal']]),
   fouls: o('Fouls', 'A tackle from behind gives a free kick.', onOff),
   penalty: o('Foul near goal', 'What a foul close to goal gives.', [[0, 'Free kick only'], [15.2, '15 feet']]),
@@ -47,7 +50,7 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball'],
+  match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'crowd', 'shouts'],
