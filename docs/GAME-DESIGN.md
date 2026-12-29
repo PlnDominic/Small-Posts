@@ -24,15 +24,18 @@ All of them live in `src/game/rules.ts`, so each can be changed in one line.
 Stick to run. Shoot (hold for power) and Pass with the ball; Tackle and Switch without it.
 
 ## Look and sound
-Original only: laterite ground, gutter and slabs, block walls with painted signs, two concrete blocks for each goal. Sounds are synthesised in code. No real players, clubs or brands.
+3D, camera behind your side, following the ball. All art is made in code with Three.js: laterite pitch, gutter, painted walls and signs, houses with rusted roofs, palms, washing lines, onlookers who cheer, a water seller, a goat and a taxi. No real players, clubs or brands. Sounds are synthesised.
+
+Realism techniques (from the saved "7 prompts" 3D post): instanced clutter, PBR surfaces, clear-coat paint on the taxi, puddle reflections, bloom on signs and bulbs at dark, sunbeams (instead of rain shafts) and a colour grade. On slow phones reflections go first, then bloom and sharpness. Without WebGL the game draws flat.
 
 ## Levels
 Small boys, Area boys, Big men.
 
 ## Next, in order
-1. Tune how hard it feels, from real play.
+1. Tune how hard it feels, and how it looks and runs, from real play.
+2a. Sculpted, motion-captured style characters need modelled 3D assets, not shapes made in code.
 2. Your own slang, neighbourhood names, house rules and recorded street voices.
-3. Two players on one phone, then the React Native app (`src/game` moves over unchanged; only drawing, touch and sound are rewritten).
+3. Two players on one phone, then the React Native app (`src/game` moves over unchanged; the 3D view can follow with expo-gl; drawing, touch and sound are adapted).
 4. The ball owner: the boy who owns the ball picks sides and can end the game.
 
 ## Security and store checks

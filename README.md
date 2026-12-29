@@ -17,7 +17,7 @@ No environment variables.
 
 ## Layout
 - `src/game/` the simulation and house rules, with no browser code (reusable in React Native)
-- `src/web/` canvas drawing, touch and keyboard controls, synthesised sound
+- `src/web/` 3D street (Three.js, in `three/`), flat fallback, touch and keyboard controls, synthesised sound
 - `docs/GAME-DESIGN.md` the design and what comes next
 
 Developed by: [Ecstasy Technologies](https://www.ecstasytechnologies.com)

@@ -3,7 +3,7 @@ import { FIELD, GOAL, PLAYER_R, BALL_R, stones, type State, type Player } from '
 import { clamp } from '../game/vec';
 
 export const VIEW = { x: -9, y: -5, w: 114, h: 160 };
-const KIT = [ { shirt: '#f2b705', trim: '#7a4f00' }, { shirt: '#1f7a5a', trim: '#0d3b2b' } ];
+const KIT = [ { shirt: '#1668d8', trim: '#0b2f66' }, { shirt: '#d22f27', trim: '#6e120d' } ];
 const SKIN = ['#6b3f24', '#8a5433', '#4f2e1a', '#7a4a2c'];
 
 // Fixed scatter of pebbles so the ground does not flicker.

@@ -7,18 +7,25 @@ body { background: var(--bg); color: var(--cream); font: 16px/1.4 system-ui, -ap
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; position: relative; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; }
 .score { font-weight: 800; font-size: 20px; font-variant-numeric: tabular-nums; }
-.score .you { color: var(--sun); } .score .them { color: #52c79a; }
+.score .you { color: #6fb0ff; } .score .them { color: #ff8a80; }
 #clock { font-size: 14px; opacity: .85; font-variant-numeric: tabular-nums; }
 header button { background: #362519; color: var(--cream); border: 0; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
-#pitch { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
-#controls { display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 10px; height: 132px; flex: none; }
-#pad { width: 150px; height: 118px; display: grid; place-items: center; touch-action: none; }
-#ring { width: 104px; height: 104px; border-radius: 50%; border: 2px solid #6b4a33; display: grid; place-items: center; pointer-events: none; }
+#stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+#pitch { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#banner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); max-width: 92%; white-space: nowrap; font-weight: 900; font-size: 22px; color: #ffd84d; background: rgba(20,12,6,.82); padding: 6px 14px; border-radius: 10px; pointer-events: none; }
+#banner:empty { display: none; }
+#who { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 13px; font-weight: 700; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 16px 24px; pointer-events: none; }
+#pad { width: 150px; height: 130px; display: grid; place-items: center; touch-action: none; pointer-events: auto; }
+#ring { width: 108px; height: 108px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(0,0,0,.22); display: grid; place-items: center; pointer-events: none; }
 #knob { width: 50px; height: 50px; border-radius: 50%; background: var(--cream); opacity: .85; }
-.actions { display: flex; gap: 12px; align-items: flex-end; }
-.actions button { width: 76px; height: 76px; border-radius: 50%; border: 0; font: 800 14px system-ui; color: var(--bg); touch-action: none; }
-#shoot { --charge: 0; background: var(--sun); box-shadow: 0 0 0 calc(var(--charge) * 10px) rgba(242,183,5,.45); }
-#pass { background: var(--cream); margin-bottom: 26px; }
+.actions { display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
+.actions button { width: 78px; height: 78px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); font: 800 14px system-ui; color: #fff; background: rgba(20,12,6,.45); touch-action: none; text-shadow: 0 1px 2px #000; }
+#shoot { --charge: 0; box-shadow: 0 0 0 calc(var(--charge) * 10px) rgba(242,183,5,.55); }
+#pass { margin-bottom: 30px; }
+.flat #controls { position: static; }
+.flat #stage { display: flex; flex-direction: column; }
+.flat #pitch { position: static; flex: 1; min-height: 0; }
 #menu { position: absolute; inset: 0; background: rgba(27,18,12,.93); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; text-align: center; overflow: auto; }
 #menu[hidden], #resume[hidden] { display: none; }
 #menu h1 { font-size: 44px; line-height: 1; font-weight: 900; color: var(--sun); letter-spacing: -.02em; }

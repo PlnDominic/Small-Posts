@@ -1,6 +1,7 @@
-import { createState, step, noControls, type State } from '../game/sim';
+import { createState, step, noControls, type State, type GameEvent } from '../game/sim';
 import { rules, type Difficulty } from '../game/rules';
 import { draw } from './render';
+import { createView3D, NAMES } from './three/render3d';
 import { createInput } from './input';
 import { play, toggleMute, unlockAudio } from './audio';
 import './style.css';
@@ -8,6 +9,8 @@ import './style.css';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('pitch');
 const menu = $('menu');
+const view = createView3D(canvas, rules.teamSize);
+if (!view) $('game').classList.add('flat');
 const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'));
 
 let state: State = createState('normal');
@@ -40,27 +43,36 @@ function hud() {
   $('score-them').textContent = String(state.score[1]);
   const t = Math.ceil(state.time);
   $('clock').textContent = state.suddenDeath ? 'Next goal wins' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  const banner = $('banner');
+  banner.textContent = view && running ? state.message : '';
+  $('who').textContent = NAMES[0][state.players[state.active].slot];
   const haveBall = state.ball.owner === state.players[state.active];
   $('shoot').textContent = haveBall ? 'Shoot' : 'Tackle';
   $('pass').textContent = haveBall ? 'Pass' : 'Switch';
   $('shoot').style.setProperty('--charge', String(input.charge()));
 }
 
+let pending: GameEvent[] = [];
+
 function frame(now: number) {
-  acc += Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000);
+  acc += dt; last = now;
   while (acc >= STEP) {
     acc -= STEP;
     if (!running || paused) continue;
     const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active]) : (input.read(false), noControls());
     step(state, controls, STEP);
     state.events.forEach(play);
+    pending.push(...state.events);
     if ((state.phase as string) === 'over') {
       running = false;
       const [a, b] = state.score;
       showMenu(a > b ? 'You win!' : 'You lose', `${a} - ${b}. ${a > b ? 'Winners stay.' : 'Loser fetches the ball.'} Play again?`);
     }
   }
-  draw(canvas, state);
+  // the view sees every event since its last frame, not just the last step's
+  if (view) { state.events = pending; view.draw(state, paused ? 0 : dt); } else draw(canvas, state);
+  state.events = []; pending = [];
   hud();
   requestAnimationFrame(frame);
 }
