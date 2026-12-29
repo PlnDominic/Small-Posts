@@ -20,4 +20,6 @@ No environment variables.
 - `src/web/` 3D street (Three.js, in `three/`), flat fallback, touch and keyboard controls, synthesised sound
 - `docs/GAME-DESIGN.md` the design and what comes next
 
+Human base mesh, body shapes and skin weights come from [MakeHuman](https://github.com/makehumancommunity/makehuman) assets, released as CC0.
+
 Developed by: [Ecstasy Technologies](https://www.ecstasytechnologies.com)

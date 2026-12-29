@@ -26,6 +26,8 @@ Stick to run. Shoot (hold for power) and Pass with the ball; Tackle and Switch w
 ## Look and sound
 3D, camera behind your side, following the ball. All art is made in code with Three.js: laterite pitch, gutter, painted walls and signs, houses with rusted roofs, palms, washing lines, onlookers who cheer, a water seller, a goat and a taxi. No real players, clubs or brands. Sounds are synthesised.
 
+People are rigged meshes with true human proportions, built by `scripts/build-people.mjs` from MakeHuman's base mesh, body shapes and skeleton, all released as CC0 (public domain). Their kits are painted in code and their movement is animated in code.
+
 Realism techniques (from the saved "7 prompts" 3D post): instanced clutter, PBR surfaces, clear-coat paint on the taxi, puddle reflections, bloom on signs and bulbs at dark, sunbeams (instead of rain shafts) and a colour grade. On slow phones reflections go first, then bloom and sharpness. Without WebGL the game draws flat.
 
 ## Levels
@@ -33,7 +35,7 @@ Small boys, Area boys, Big men.
 
 ## Next, in order
 1. Tune how hard it feels, and how it looks and runs, from real play.
-2a. Sculpted, motion-captured style characters need modelled 3D assets, not shapes made in code.
+2a. Motion-captured animation and textured faces and cloth, to get closer to console-style players.
 2. Your own slang, neighbourhood names, house rules and recorded street voices.
 3. Two players on one phone, then the React Native app (`src/game` moves over unchanged; the 3D view can follow with expo-gl; drawing, touch and sound are adapted).
 4. The ball owner: the boy who owns the ball picks sides and can end the game.

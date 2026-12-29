@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { FIELD, PLAYER_R, type State } from '../../game/sim';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, cyl, paint } from './kit';
-import { person, animate, cheer, SKINS, type Person } from './people';
+import { person, pose, SKINS, type Person } from './people';
 import { street } from './street';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { clutter, water, sunbeams, dust } from './effects';
 import { createPost } from './post';
 
-const KIT = [{ shirt: '#1668d8', shorts: '#14213d' }, { shirt: '#d22f27', shorts: '#1b1b1b' }];
+const KIT = [{ shirt: '#1668d8', shorts: '#14213d', socks: '#14213d' }, { shirt: '#d22f27', shorts: '#1b1b1b', socks: '#e9e4d8' }];
 export const NAMES = [['Kofi', 'Ekow', 'Yaw', 'Fiifi'], ['Kojo', 'Kwesi', 'Nii', 'Selorm']];
 
 export function buildScene(teamSize: number, mirrors = true) {
@@ -33,10 +33,12 @@ export function buildScene(teamSize: number, mirrors = true) {
   const players: Person[] = [];
   for (const team of [0, 1])
     for (let slot = 0; slot < teamSize; slot++) {
-      const p = person(KIT[team].shirt, KIT[team].shorts, SKINS[(slot + team * 2) % SKINS.length]);
-      p.root.scale.setScalar(1.12);
+      const p = person({ shirt: KIT[team].shirt, shorts: KIT[team].shorts, skin: SKINS[(slot + team * 2) % SKINS.length], shoes: slot % 2 ? '#e8e4da' : '#1d1d24', socks: KIT[team].socks });
+      p.root.scale.set(1.12 + (slot - 1) * 0.02, 1.12 + ((slot + team) % 3 - 1) * 0.025, 1.12);
       scene.add(p.root); players.push(p);
     }
+  const kicking = players.map(() => 1); // 1 = not kicking
+  const gait = players.map(() => 0);
 
   const ball = new THREE.Group();
   ball.add(ball3(0.27, '#fbf7ee', 0, 0, 0, 16));
@@ -97,9 +99,17 @@ export function buildScene(teamSize: number, mirrors = true) {
       const d = Math.atan2(Math.sin(turn - m.root.rotation.y), Math.cos(turn - m.root.rotation.y));
       m.root.rotation.y += snap ? d : d * Math.min(1, dt * 14);
       const moving = s.phase === 'play' ? clamp(Math.hypot(p.vel.x, p.vel.y) / 24, 0, 1) : 0;
-      animate(m, p.step * 0.55, moving);
-      if (p.lunge > 0) { m.body.rotation.x = -0.9; m.legs[1].rotation.x = -1.4; }
-      if (s.phase === 'goal' && p.team !== s.kickoff) cheer(m, clock + i, true); else { m.arms[0].rotation.z = -0.08; m.arms[1].rotation.z = 0.08; }
+      if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0) kicking[i] = 0.3;
+      kicking[i] = Math.min(1, kicking[i] + dt * 2.6);
+      const lunging = p.lunge > 0;
+      // ease the run in and out so the legs never snap
+      gait[i] += (moving - gait[i]) * (snap ? 1 : Math.min(1, dt * 10));
+      pose(m, {
+        stride: p.step * 0.72, run: gait[i], t: clock + i,
+        kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging,
+        cheer: s.phase === 'goal' && p.team !== s.kickoff,
+      });
+      m.root.rotation.x = lunging ? -0.75 : 0;
     });
 
     const b = s.ball.pos;
@@ -111,7 +121,7 @@ export function buildScene(teamSize: number, mirrors = true) {
     marker.position.set(wx(me.pos.x), 0.03, wz(me.pos.y));
     marker.scale.setScalar((PLAYER_R * S) / 0.9);
     tags.forEach((t, i) => (t.visible = i === me.slot));
-    tag.position.set(wx(me.pos.x), 2.75, wz(me.pos.y));
+    tag.position.set(wx(me.pos.x), 2.6, wz(me.pos.y));
 
     goat.visible = !!s.goat;
     if (s.goat) { goat.position.set(wx(s.goat.pos.x), 0, wz(s.goat.pos.y)); goat.rotation.y = s.goat.vel.x > 0 ? 0 : Math.PI; }
@@ -119,10 +129,16 @@ export function buildScene(teamSize: number, mirrors = true) {
     if (s.car) taxi.position.set(wx(s.car.x), 0, 0);
 
     if (s.events.includes('goal')) cheerUntil = clock + 2.2;
-    crowd.forEach((p, i) => cheer(p, clock + i * 0.7, clock < cheerUntil));
+    const excited = clock < cheerUntil;
+    crowd.forEach((p, i) => {
+      // at rest only every third onlooker fidgets, to spare slow phones
+      if (!excited && (i % 3 !== 1) && !snap && clock > cheerUntil + 0.2) return;
+      const sitting = !!p.root.userData.sitting;
+      pose(p, { t: clock * 0.9 + i * 1.7, sit: sitting, cheer: excited && !sitting });
+    });
     seller.root.position.set(-(FIELD.w / 2) * S - 2.6, 0, Math.sin(clock * 0.09) * 14);
     seller.root.rotation.y = Math.cos(clock * 0.09) > 0 ? 0 : Math.PI;
-    animate(seller, clock * 4, 0.35);
+    pose(seller, { stride: clock * 3.4, run: 0.3, carry: true, t: clock });
 
     // evening comes as time runs out
     const late = s.suddenDeath ? 1 : clamp((1 - s.time / s.rules.matchSeconds - 0.45) * 1.8, 0, 1);
@@ -138,7 +154,7 @@ export function buildScene(teamSize: number, mirrors = true) {
     const fx = clamp(wx(b.x) * 0.75, -9, 9), fz = clamp(wz(b.y), -17, 17);
     const k = snap ? 1 : 1 - Math.exp(-dt * 4);
     look.x += (fx - look.x) * k; look.z += (fz - 3.5 - look.z) * k;
-    camera.position.set(look.x * 0.8, 7.2, look.z + 12.6);
+    camera.position.set(look.x * 0.8, 6.5, look.z + 11.6);
     camera.lookAt(look.x, 0.6, look.z);
   }
 

@@ -4,7 +4,7 @@ import { FIELD, GOAL, stones } from '../../game/sim';
 import { rules } from '../../game/rules';
 import { S, wx, wz, box, cyl, ball3, mat, paint } from './kit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { person, SKINS, type Person } from './people';
+import { person, pose, SKINS, type Person } from './people';
 import { laterite, plaster, rust } from './textures';
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
@@ -148,22 +148,35 @@ export function street(scene: THREE.Scene): Street {
   // onlookers along both sides and behind the far goal
   const crowd: Person[] = [];
   const colours = ['#d5483c', '#2e86c1', '#f2b705', '#7d3c98', '#e8e4da', '#1e8449', '#e67e22', '#f1948a'];
+  const hairs = ['#140d09', '#140d09', '#2b2420', '#8d8880'];
   const stand = (x: number, z: number, face: number) => {
-    const p = person(colours[crowd.length % colours.length], crowd.length % 3 ? '#2c2c34' : '#8b7355', SKINS[crowd.length % 4], '#3a2a1c');
-    p.root.position.set(x, 0, z); p.root.rotation.y = face; p.root.scale.setScalar(0.92 + rand() * 0.14);
+    const n = crowd.length, shape = n % 5 === 2 ? 'elder' : n % 4 === 1 ? 'woman' : 'player';
+    const p = person({ shirt: colours[n % colours.length], shorts: n % 3 ? '#2c2c34' : '#8b7355', skin: SKINS[n % SKINS.length], shoes: n % 2 ? '#3a2a1c' : '#e8e4da', hair: shape === 'elder' ? hairs[3] : hairs[n % 3], shape, far: true });
+    p.root.position.set(x, 0, z); p.root.rotation.y = face; p.root.scale.setScalar(0.96 + rand() * 0.08);
+    const sitting = n % 3 === 0;
+    pose(p, { sit: sitting });
+    if (sitting) {
+      // white plastic chair
+      const chair = new THREE.Group();
+      chair.add(box(0.48, 0.06, 0.46, '#eceae4', 0, 0.45, -0.04), box(0.48, 0.5, 0.05, '#eceae4', 0, 0.74, -0.28));
+      for (const [cx, cz] of [[-0.2, -0.24], [0.2, -0.24], [-0.2, 0.16], [0.2, 0.16]]) chair.add(box(0.05, 0.45, 0.05, '#dcd9d0', cx, 0.22, cz));
+      chair.position.set(x, 0, z); chair.rotation.y = face; scene.add(chair);
+    }
+    p.root.userData.sitting = sitting;
     scene.add(p.root); crowd.push(p);
   };
   for (let i = 0; i < 7; i++) stand(HX + 1.2 + rand() * 0.5, -HZ + 6 + i * 5.2 + rand() * 2, -Math.PI / 2);
   for (let i = 0; i < 6; i++) stand(-HX - 2.4 - rand() * 0.5, -HZ + 3 + i * 6.3 + rand() * 2, Math.PI / 2);
   for (let i = 0; i < 6; i++) stand(-9 + i * 3.6 + rand(), -HZ - 0.6, 0);
 
-  const seller = person('#f2b705', '#2e5fa8', SKINS[1], '#5a3a22');
-  seller.root.add(cyl(0.42, 0.3, 0.22, '#2f7fc0', 0, 2.14, 0, 14));
-  for (let i = 0; i < 6; i++) seller.root.add(box(0.14, 0.14, 0.14, '#dff4ff', Math.cos(i) * 0.2, 2.28, Math.sin(i) * 0.2, false));
-  seller.arms[1].rotation.z = 2.7;
+  const seller = person({ shirt: '#f2b705', shorts: '#2e5fa8', skin: SKINS[1], shoes: '#5a3a22', shape: 'woman' });
+  const basin = seller.height + 0.1;
+  seller.root.add(cyl(0.3, 0.2, 0.16, '#2f7fc0', 0, basin, 0, 14));
+  for (let i = 0; i < 6; i++) seller.root.add(box(0.1, 0.1, 0.1, '#dff4ff', Math.cos(i) * 0.14, basin + 0.11, Math.sin(i) * 0.14, false));
+  pose(seller, { carry: true });
   scene.add(seller.root);
 
-  for (const p of [...crowd, seller]) p.root.traverse((o) => (o.castShadow = false)); // too many to shade
+  for (const p of crowd) p.root.traverse((o) => (o.castShadow = false)); // too many to shade
 
   return { crowd, seller, lit };
 }
