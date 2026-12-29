@@ -27,19 +27,20 @@ it('builds every body shape with full skin weights', () => {
     }
 });
 
-it('stands behind your player facing goal, and turns the stick with the camera', () => {
+it('watches from the side, close, attacking left to right', () => {
   const world = buildScene(3, false);
-  world.setAspect(1);
+  world.setAspect(1.8);
   const s = createState();
   world.update(s, 0.016, true);
   world.camera.updateMatrixWorld(true);
   const me = s.players[s.active];
   const you = new THREE.Vector3((me.pos.x - FIELD.w / 2) * 0.3, 1, (me.pos.y - FIELD.h / 2) * 0.3);
-  expect(world.camera.position.z).toBeGreaterThan(you.z + 4); // behind, toward your own goal
-  expect(world.camera.position.distanceTo(you)).toBeLessThan(9); // and close
-  expect(Math.abs(you.clone().project(world.camera).x)).toBeLessThan(0.7);
-  expect(toPitch({ x: 0, y: -1 }, 0).y).toBe(-1); // stick up attacks
-  expect(toPitch({ x: 0, y: -1 }, 0.5).x).toBeGreaterThan(0); // and follows the camera round
+  expect(world.camera.position.x).toBeGreaterThan(you.x + 4); // on the touchline
+  expect(world.camera.position.distanceTo(you)).toBeLessThan(12); // and close
+  expect(Math.abs(you.clone().project(world.camera).x)).toBeLessThan(0.8);
+  const ahead = you.clone().setZ(you.z - 3).project(world.camera).x; // toward the goal you attack
+  expect(ahead).toBeGreaterThan(you.clone().project(world.camera).x);
+  expect(toPitch({ x: 1, y: 0 }, -Math.PI / 2).y).toBeCloseTo(-1); // stick right attacks
 });
 
 it('keeps the planted foot on the ground while walking and running', () => {

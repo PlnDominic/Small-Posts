@@ -1,5 +1,5 @@
 // What every player you are not controlling does.
-import { FIELD, GOAL, type Player, type State, type Team, goalY, nearest, passTo, shoot, tackle } from './sim';
+import { FIELD, GOAL, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle } from './sim';
 import { difficulty } from './rules';
 import { v, add, sub, mul, len, dist, norm, rotate, clamp, type Vec } from './vec';
 
@@ -37,6 +37,7 @@ export function think(s: State, p: Player) {
   }
 
   const post = v(FIELD.w / 2, ownY);
+  if (isKeeper(s, p) && !(owner?.team === p.team)) return keep(s, p, post);
   const chaser = nearest(s, p.team, ball.pos);
   const isBack = p.slot === s.rules.teamSize - 1;
   // A shot coming our way: step into its path.
@@ -71,4 +72,23 @@ export function think(s: State, p: Player) {
   const lane = (FIELD.w * (p.slot + 0.5)) / s.rules.teamSize;
   const ahead = p.slot % 2 === 1 ? 26 : -16;
   go(p, v(lane, clamp(ball.pos.y + dir * ahead, GOAL.inset + 14, FIELD.h - GOAL.inset - 14)));
+}
+
+/** The keeper: narrow the angle, read the shot, then spring across to meet it. */
+function keep(s: State, p: Player, post: Vec) {
+  const ball = s.ball, out = p.team === 0 ? -1 : 1; // direction off their line, into the pitch
+  const coming = !ball.owner && len(ball.vel) > 30 && ball.vel.y * out < 0;
+  const hands = ratings(p).keeping;
+  if (coming && Math.abs(ball.pos.y - post.y) < 55) {
+    p.think = 0.03; p.react += 0.03;
+    if (p.react < 0.3 - hands * 0.0022) { p.aiMove = v(); return; } // the moment it takes to read it
+    const line = post.y + out * 4, t = (line - ball.pos.y) / ball.vel.y;
+    const x = clamp(ball.pos.x + ball.vel.x * t, post.x - GOAL.half - 2, post.x + GOAL.half + 2);
+    if (t < 0.3 && Math.abs(x - p.pos.x) > 2) { p.face = v(Math.sign(x - p.pos.x), 0); tackle(s, p); } // dive
+    return go(p, v(x, line), 1);
+  }
+  p.react = 0; p.think = 0.1;
+  // come off the line a little, more when an attacker is through alone
+  const near = dist(ball.pos, post) < 34 && ball.owner !== null;
+  go(p, add(post, mul(norm(sub(ball.pos, post)), near ? 9 : 5)), 3);
 }

@@ -7,7 +7,8 @@ import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput } from './input';
-import { play, toggleMute, unlockAudio } from './audio';
+import { play, toggleMute, unlockAudio, ambience } from './audio';
+import { squads } from '../game/squad';
 import './style.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -23,10 +24,11 @@ const options = {
   length: [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']],
   camera: [[1, 'Close'], [1.45, 'Wide']],
   weather: WEATHERS.map((w) => [w, w]),
+  keeper: [[0, 'No keeper'], [1, 'Keeper in goal']],
   sound: [[1, 'On'], [0, 'Off']],
 } as const;
 type Key = keyof typeof options;
-const pick: Record<Key, number> = { level: 1, goals: 0, length: 0, camera: 0, sound: 0, weather: 0 };
+const pick: Record<Key, number> = { level: 1, goals: 0, length: 0, camera: 0, sound: 0, weather: 0, keeper: 0 };
 let ballStyle = 0;
 const value = (k: Key) => options[k][pick[k]][0];
 const label = (k: Key) => options[k][pick[k]][1];
@@ -72,7 +74,7 @@ const STEP = 1 / 60;
 
 function start() {
   unlockAudio();
-  state = createState(value('level') as Difficulty, Math.random, { ...rules, goalsToWin: value('goals') as number, matchSeconds: value('length') as number });
+  state = createState(value('level') as Difficulty, Math.random, { ...rules, goalsToWin: value('goals') as number, matchSeconds: value('length') as number, keeper: value('keeper') === 1 });
   running = true; paused = false; picking = false; replay = null; history = [];
   previous = current = capture(state);
   $('menu').hidden = true; $('result').textContent = '';
@@ -91,12 +93,30 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 // ---- set pieces: choose who takes it ----
 const yourSetPiece = () => running && !replay && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter');
 const slotName = (slot: number) => `${slot + 7} ${NAMES[0][slot]}`;
+const card = (slot: number) => { const p = squads[0][slot]; return `${slotName(slot)} · ${p.role} · pace ${p.pace} shot ${p.shot} pass ${p.pass}`; };
+$('squad').textContent = squads[0].slice(0, rules.teamSize).map((_, slot) => card(slot)).join('\n');
 $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
 for (let slot = 0; slot < rules.teamSize; slot++) {
   const b = document.createElement('button');
-  b.type = 'button'; b.textContent = slotName(slot);
+  b.type = 'button'; b.textContent = card(slot);
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
   $('kicker-list').append(b);
+}
+
+// short shouts from the touchline
+const CALLS: Partial<Record<GameEvent, string[]>> = {
+  kick: ['He shoots!', 'Hit am!', 'Chale, look shot!'],
+  tackle: ['Clean tackle!', 'He take am!', 'Ei, strong man!'],
+  stone: ['Off the stone!', 'So close!'],
+  save: ['What a save!', 'Keeper!', 'He catch am!'],
+  foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
+  goat: ['Goat on the pitch!'],
+};
+let callText = '', callUntil = 0;
+function shout(e: GameEvent) {
+  const lines = CALLS[e];
+  if (!lines || (performance.now() < callUntil && e !== 'save' && e !== 'foul')) return;
+  callText = lines[Math.floor(Math.random() * lines.length)]; callUntil = performance.now() + 1400;
 }
 
 function hud() {
@@ -118,6 +138,8 @@ function hud() {
   if (!set && picking) { picking = false; $('kicker-list').hidden = true; }
   $('kicker-name').textContent = slotName(state.taker ?? 0);
   $('replay').hidden = !replay;
+  $('energy').style.setProperty('--left', String(state.players[state.active].energy));
+  $('call').textContent = running && !replay && performance.now() < callUntil ? callText : '';
 }
 
 function end() {
@@ -141,6 +163,7 @@ function tick() {
   const was = state.phase;
   step(state, controls, STEP);
   state.events.forEach(play);
+  state.events.forEach(shout);
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
@@ -169,6 +192,8 @@ function frame(now: number) {
     // draw part-way between the last two physics steps, so motion does not stutter
     shown = { ...blend(state, previous, current, acc / STEP), events: pending };
   }
+  view?.setReplay(!!replay);
+  ambience(running && !paused && !document.hidden);
   if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown);
   pending = [];
   drawMap(map, shown);

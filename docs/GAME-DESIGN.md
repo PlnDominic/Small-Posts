@@ -68,3 +68,17 @@ light and fog (beams and haze banks). Phones skip mirror reflections and mesh su
 - Feel, learnt from how current console football plays (our own code): momentum and turn rate,
   sprint with a full push of the stick, dribbling in touches that run further at a sprint, shot
   power lifts the ball, shots aimed just outside the posts curl back, the ball bounces.
+
+## Latest: side-on again, close (29 December 2026)
+
+Camera is back on the touchline, attacking left to right, at close zoom. This replaces the behind view.
+
+## Taken from the Ghana Football Simulator prompt
+
+In: ratings 1 to 99 that change pace, acceleration, shooting, passing, first touch, tackling,
+strength, stamina and keeping; different builds; energy that drains with sprinting; optional keeper
+who positions, reads shots, dives, holds or parries; lofted and ground passes; deflections off
+bodies; free kick for a foul from behind; drums, crowd murmur, shouts; low replay camera.
+
+Left out for now: Unreal Engine, 11-a-side and formations, referee, offside, cards, throw-ins and
+corners, career, manager and tournament modes, online play, voiced commentary, motion capture.

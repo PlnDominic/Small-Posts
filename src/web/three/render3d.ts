@@ -1,6 +1,7 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
 import * as THREE from 'three';
-import { FIELD, GOAL, PLAYER_R, type State } from '../../game/sim';
+import { FIELD, PLAYER_R, type State } from '../../game/sim';
+import { squads } from '../../game/squad';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, cyl, paint } from './kit';
 import { person, pose, setDetail, SKINS, type Person } from './people';
@@ -11,7 +12,7 @@ import { clutter, water, sunbeams, dust, motes, contactShadows, haze } from './e
 import { createPost } from './post';
 
 const KIT = [{ shirt: '#1668d8', shorts: '#14213d', socks: '#14213d' }, { shirt: '#d22f27', shorts: '#1b1b1b', socks: '#e9e4d8' }];
-export const NAMES = [['Kofi', 'Ekow', 'Yaw', 'Fiifi'], ['Kojo', 'Kwesi', 'Nii', 'Selorm']];
+export const NAMES = squads.map((team) => team.map((p) => p.name));
 
 export const BALLS = [
   { name: 'Classic', note: 'White leather with black patches.', base: '#fbf7ee', mark: '#1a1a1a' },
@@ -50,7 +51,8 @@ export function buildScene(teamSize: number, mirrors = true) {
   for (const team of [0, 1])
     for (let slot = 0; slot < teamSize; slot++) {
       const p = person({ shirt: KIT[team].shirt, shorts: KIT[team].shorts, skin: SKINS[(slot + team * 2) % SKINS.length], shoes: slot % 2 ? '#e8e4da' : '#1d1d24', socks: KIT[team].socks });
-      p.root.scale.set(1.12 + (slot - 1) * 0.02, 1.12 + ((slot + team) % 3 - 1) * 0.025, 1.12);
+      const build = squads[team][slot % squads[team].length]; // tall back, lean winger
+      p.root.scale.set(1.12 * build.width, 1.12 * build.height, 1.12 * build.width);
       scene.add(p.root); players.push(p);
     }
   const kicking = players.map(() => 1); // 1 = not kicking
@@ -103,15 +105,17 @@ export function buildScene(teamSize: number, mirrors = true) {
   });
   scene.add(taxi);
 
-  // close behind your player, facing the goal you attack, as in the reference video
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 130);
-  const look = new THREE.Vector3(0, 0, 0); // the spot on the ground the camera stands behind
-  let cheerUntil = 0, clock = 0, near = 1, yaw = 0, distance = 6.4, tilt = 0.2;
+  // side-on from the touchline, attacking left to right, as close as the reference video
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 130);
+  const look = new THREE.Vector3(0, 0, 0);
+  let replaying = false;
+  const setReplay = (on: boolean) => { replaying = on; };
+  let cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
 
   function setAspect(aspect: number) {
-    const fov = aspect < 1 ? 60 : 42; // tall phones need more height to keep some width
-    distance = aspect < 1 ? 5.6 : 6.4;
-    tilt = Math.atan(0.56 * Math.tan((fov * Math.PI) / 360)); // keeps the horizon near the top fifth
+    const fov = aspect < 1 ? 62 : 38; // held upright, a phone needs more height to keep some width
+    distance = aspect < 1 ? 11 : 9;
+    half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
   }
 
@@ -201,30 +205,27 @@ export function buildScene(teamSize: number, mirrors = true) {
     drift(dt, Math.max(late, wet));
     ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
 
-    // camera: behind your player, turned a little toward the ball and the goal
+    // camera: follows the play from the side, never letting your player leave the picture
     const you = { x: wx(me.pos.x), z: wz(me.pos.y) }, at = { x: ball.position.x, z: ball.position.z };
-    const hx = (FIELD.w / 2) * S;
-    const k = snap ? 1 : 1 - Math.exp(-dt * 6);
-    look.x += (clamp(you.x * 0.75 + at.x * 0.25, -hx, hx) - look.x) * k;
-    // if the ball is behind you, step back far enough to keep it in view
-    look.z += (clamp(at.z - 1, you.z, you.z + 16) - look.z) * k;
+    const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * k;
+    const room = half * near * 0.6;
+    look.z += (clamp((you.z + at.z) / 2 - 1, you.z - room, you.z + room) - look.z) * k; // a little ahead
+    look.x += ((you.x + at.x) / 2 - look.x) * k;
     const back = distance * near;
-    const toward = (x: number, z: number) => Math.atan2(x - look.x, look.z + back - z);
-    const aim = clamp(toward(0, -(FIELD.h / 2 - GOAL.inset) * S) * 0.5 + (at.z < look.z + 2 ? toward(at.x, at.z) * 0.6 : 0), -0.55, 0.55);
-    yaw += (aim - yaw) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
-    const fx = Math.sin(yaw), fz = -Math.cos(yaw);
-    camera.position.set(clamp(look.x - fx * back, -hx - 2.5, hx + 2.5), 3.25 * (0.4 + 0.6 * near), look.z - fz * back);
-    // anyone standing right between the camera and you would fill the screen: leave them out
-    const mine = (you.x - camera.position.x) * fx + (you.z - camera.position.z) * fz;
-    players.forEach((m, i) => {
-      const dx = m.root.position.x - camera.position.x, dz = m.root.position.z - camera.position.z;
-      m.root.visible = i === s.active || !(dx * fx + dz * fz < mine - 1.2 && Math.abs(dx * fz - dz * fx) < 1);
-    });
-    camera.lookAt(camera.position.x + fx * 10, camera.position.y - 10 * Math.tan(tilt), camera.position.z + fz * 10);
+    camera.position.set(look.x + back * 0.96, back * 0.3, look.z);
+    camera.lookAt(look.x, 0.9, look.z);
   }
 
-  return { scene, camera, update, heading: () => yaw, setAspect, setBall, setZoom, setWeather, reflectors };
+  /** Replays are filmed low from the touchline, close on the ball. */
+  function film() {
+    camera.position.set(clamp(ball.position.x + 6.5, -8, (FIELD.w / 2) * S + 2.5), 1.5, ball.position.z + (ball.position.z < 0 ? 4 : -4));
+    camera.lookAt(ball.position.x, 0.9, ball.position.z);
+    players.forEach((m) => (m.root.visible = true));
+    tag.visible = marker.visible = false;
+  }
+
+  return { scene, camera, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -272,6 +273,7 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
     setBall: world.setBall,
     setZoom: world.setZoom,
     heading: world.heading,
+    setReplay: world.setReplay,
     setWeather: world.setWeather,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {

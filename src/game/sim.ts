@@ -3,6 +3,7 @@
 import { rules as defaultRules, difficulty, type Difficulty, type Rules } from './rules';
 import { Vec, v, add, sub, mul, len, dist, norm, rotate, clamp } from './vec';
 import { think } from './ai';
+import { squads, boost } from './squad';
 
 export const FIELD = { w: 100, h: 150 };
 export const GOAL = { half: 6.5, inset: 12, stoneR: 1.8 };
@@ -24,15 +25,17 @@ export interface Player {
   team: Team; slot: number; pos: Vec; vel: Vec; face: Vec;
   cooldown: number; // cannot take the ball
   lunge: number; stun: number; think: number; aiMove: Vec; step: number;
+  energy: number; // 1 fresh .. 0 spent
+  react: number; // keeper: how long a shot has been coming
 }
 // z and vz are height; spin bends the path, in radians per second
 export interface Ball { pos: Vec; vel: Vec; owner: Player | null; lastTouch: Team; z: number; vz: number; spin: number }
-export interface Controls { move: Vec; shoot: number | null; pass: boolean; through?: boolean; sprint?: boolean; tackle: boolean; swap: boolean }
+export interface Controls { move: Vec; shoot: number | null; pass: boolean; through?: boolean; sprint?: boolean; loft?: boolean; tackle: boolean; swap: boolean }
 export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
 
 export type GameEvent =
-  | 'kick' | 'pass' | 'tackle' | 'stone' | 'goal' | 'gutter' | 'car' | 'goat' | 'whistle' | 'dark' | 'over';
-export type Phase = 'ready' | 'play' | 'goal' | 'car' | 'gutter' | 'over';
+  | 'kick' | 'pass' | 'tackle' | 'stone' | 'goal' | 'gutter' | 'car' | 'goat' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
+export type Phase = 'ready' | 'play' | 'goal' | 'car' | 'gutter' | 'foul' | 'over';
 
 export interface State {
   rules: Rules; level: Difficulty;
@@ -49,7 +52,7 @@ export function createState(level: Difficulty = 'normal', rand: () => number = M
   const players: Player[] = [];
   for (const team of [0, 1] as Team[])
     for (let slot = 0; slot < rules.teamSize; slot++)
-      players.push({ team, slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0 });
+      players.push({ team, slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0 });
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,
     score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
@@ -85,6 +88,11 @@ export function nearest(s: State, team: Team, to: Vec, skip?: Player): Player {
   return best ?? s.players[0];
 }
 
+export const ratings = (p: Player) => squads[p.team][p.slot % squads[p.team].length];
+export const isKeeper = (s: State, p: Player) => s.rules.keeper && p.slot === s.rules.teamSize - 1;
+/** A small random miss: the worse the rating, the wider. */
+const stray = (s: State, dir: Vec, rating: number) => rotate(dir, (s.rand() - 0.5) * ((99 - rating) / 99) * 0.16);
+
 export function kick(s: State, p: Player, dir: Vec, speed: number, lift = 0, spin = 0) {
   if (s.ball.owner !== p) return;
   s.lastPlayer = s.players.indexOf(p);
@@ -98,7 +106,7 @@ export function kick(s: State, p: Player, dir: Vec, speed: number, lift = 0, spi
   p.face = d;
 }
 
-export function passTo(s: State, from: Player, aim: Vec) {
+export function passTo(s: State, from: Player, aim: Vec, loft = false) {
   let best: Player | null = null, bestScore = -Infinity;
   for (const p of s.players) {
     if (p.team !== from.team || p === from) continue;
@@ -109,13 +117,16 @@ export function passTo(s: State, from: Player, aim: Vec) {
   }
   if (!best) return;
   const lead = add(best.pos, mul(best.vel, 0.25));
-  kick(s, from, sub(lead, from.pos), clamp(dist(lead, from.pos) * 1.5 + 22, 36, 80), dist(lead, from.pos) > 45 ? 9 : 0);
+  const far = dist(lead, from.pos), skill = ratings(from).pass;
+  // lofted: up and over whoever is in the way; on the floor: faster and flatter
+  if (loft) kick(s, from, stray(s, sub(lead, from.pos), skill), clamp(far * 0.95 + 6, 22, 70), 15);
+  else kick(s, from, stray(s, sub(lead, from.pos), skill), clamp(far * 1.5 + 22, 36, 80), far > 45 ? 9 : 0);
   s.events.push('pass');
   if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.6; }
 }
 
 /** Through ball: into the space ahead of the best-placed teammate, for them to run onto. */
-export function throughTo(s: State, from: Player, aim: Vec) {
+export function throughTo(s: State, from: Player, aim: Vec, loft = false) {
   const ahead = from.team === 0 ? -1 : 1;
   let best: Player | null = null, bestScore = -Infinity;
   for (const p of s.players) {
@@ -127,7 +138,7 @@ export function throughTo(s: State, from: Player, aim: Vec) {
   }
   if (!best) return;
   const spot = v(clamp(best.pos.x, 8, FIELD.w - 8), clamp(best.pos.y + ahead * 18, 8, FIELD.h - 8));
-  kick(s, from, sub(spot, from.pos), clamp(dist(spot, from.pos) * 1.1 + 18, 34, 76));
+  kick(s, from, stray(s, sub(spot, from.pos), ratings(from).pass), clamp(dist(spot, from.pos) * (loft ? 0.9 : 1.1) + (loft ? 6 : 18), loft ? 22 : 34, 76), loft ? 14 : 0);
   s.events.push('pass');
   if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.8; }
 }
@@ -143,7 +154,8 @@ export function shoot(s: State, p: Player, aim: Vec, power: number) {
   // a finesse shot: aim a little outside the posts and the ball curls back toward them
   else if (lined > 0.65) spin = Math.sign(dir.x * toGoal.y - dir.y * toGoal.x) * Math.acos(lined) * 1.1;
   const hit = clamp(power, 0, 1);
-  kick(s, p, dir, 52 + hit * 50, 3 + hit * hit * 15, spin); // more power, more height
+  const skill = ratings(p).shot;
+  kick(s, p, stray(s, dir, skill), (52 + hit * 50) * boost(skill, 0.2), 3 + hit * hit * 15, spin); // more power, more height
   s.events.push('kick');
 }
 
@@ -153,11 +165,16 @@ export function tackle(_s: State, p: Player) {
 }
 
 function movePlayer(s: State, p: Player, move: Vec, speed: number, dt: number) {
+  const who = ratings(p);
   if (p.stun > 0) { p.stun -= dt; move = v(); }
+  // hard running uses up energy, easy running and standing give it back
+  const pace = len(p.vel);
+  p.energy = clamp(p.energy + dt * (pace > RUN * 1.02 ? -0.09 / boost(who.stamina, 1) : pace > 8 ? 0.02 : 0.09), 0, 1);
+  speed *= boost(who.pace, 0.18) * (0.82 + 0.18 * Math.min(1, p.energy * 2.5));
   const m = len(move) > 1 ? norm(move) : move;
   const want = mul(m, speed * (s.ball.owner === p ? CARRY : 1));
   // momentum: velocity moves toward what the stick asks for, it does not jump there
-  const change = sub(want, p.vel), most = (len(want) < len(p.vel) ? BRAKE : ACCEL) * dt;
+  const change = sub(want, p.vel), most = (len(want) < len(p.vel) ? BRAKE : ACCEL * boost(who.accel, 0.5)) * dt;
   let vel = len(change) > most ? add(p.vel, mul(norm(change), most)) : want;
   if (p.lunge > 0) {
     p.lunge -= dt;
@@ -183,7 +200,7 @@ function keepOutOfOwnGoal(s: State, p: Player) {
   const c = v(FIELD.w / 2, goalY(p.team));
   const d = dist(p.pos, c);
   const carrying = s.ball.owner === p;
-  if (s.rules.noKeeper && !carrying && d < s.rules.noKeeperRadius && p.lunge <= 0)
+  if (s.rules.noKeeper && !isKeeper(s, p) && !carrying && d < s.rules.noKeeperRadius && p.lunge <= 0)
     p.pos = add(c, mul(d > 0.01 ? norm(sub(p.pos, c)) : v(0, p.team === 0 ? -1 : 1), s.rules.noKeeperRadius));
 }
 
@@ -193,9 +210,11 @@ function collide(s: State) {
     for (let j = i + 1; j < ps.length; j++) {
       const d = dist(ps[i].pos, ps[j].pos);
       if (d < PLAYER_R * 2 && d > 0.001) {
-        const push = mul(norm(sub(ps[j].pos, ps[i].pos)), (PLAYER_R * 2 - d) / 2);
-        ps[i].pos = sub(ps[i].pos, push);
-        ps[j].pos = add(ps[j].pos, push);
+        const apart = mul(norm(sub(ps[j].pos, ps[i].pos)), PLAYER_R * 2 - d);
+        // the stronger man holds his ground
+        const a = ratings(ps[i]).strength, share = a / (a + ratings(ps[j]).strength);
+        ps[i].pos = sub(ps[i].pos, mul(apart, 1 - share));
+        ps[j].pos = add(ps[j].pos, mul(apart, share));
       }
     }
     for (const st of stones()) {
@@ -288,24 +307,56 @@ function moveBall(s: State, dt: number) {
 function contest(s: State, dt: number) {
   const b = s.ball;
   const lvl = difficulty[s.level];
-  for (const p of s.players) {
-    if (p === b.owner || p.cooldown > 0 || p.stun > 0 || b.z > HEAD) continue;
+  for (let i = 0; i < s.players.length; i++) {
+    const p = s.players[i];
+    if (p === b.owner || b.z > HEAD) continue;
+    const who = ratings(p), keeper = isKeeper(s, p) && dist(p.pos, v(FIELD.w / 2, goalY(p.team))) < s.rules.noKeeperRadius + 4;
+    const gap = dist(p.pos, b.pos), loose = !b.owner, pace = len(b.vel);
+    const prey = b.owner && b.owner.team !== p.team ? b.owner : null;
+    if (prey && p.lunge > 0 && dist(p.pos, prey.pos) < PLAYER_R * 2 + 0.8) {
+      const to = norm(sub(prey.pos, p.pos)); // going the same way he faces: that is from behind
+      if (to.x * prey.face.x + to.y * prey.face.y > 0.6) return foul(s, p, prey);
+    }
+    if (p.cooldown > 0 || p.stun > 0) {
+      // not ready to play it, but the ball can still strike him and come off
+      if (loose && i !== s.lastPlayer && pace > 20 && bounceOff(b, p.pos, PLAYER_R * 0.7, 0.45)) b.lastTouch = p.team;
+      continue;
+    }
     // The computer side sticks a leg out at fast shots; how far depends on the level.
-    const reach = PLAYER_R + BALL_R + (p.lunge > 0 ? 2 : !b.owner && p.team === 1 && len(b.vel) > 40 ? lvl.block : 0.6);
-    if (dist(p.pos, b.pos) > reach) continue;
-    if (!b.owner) {
-      if (len(b.vel) > 78) { b.vel = mul(b.vel, -0.25); b.lastTouch = p.team; p.cooldown = 0.2; continue; } // blocked
+    const reach = PLAYER_R + BALL_R + (p.lunge > 0 ? 2 : keeper ? 1.4 : loose && p.team === 1 && pace > 40 ? lvl.block : 0.6);
+    if (gap > reach) continue;
+    if (loose) {
+      if (keeper && pace > 40) {
+        s.events.push('save');
+        // held if their hands are good enough for it, otherwise parried wide
+        if (pace < 45 + who.keeping * 0.55) { b.owner = p; b.lastTouch = p.team; }
+        else { b.vel = rotate(mul(b.vel, -0.4), (s.rand() - 0.5) * 1.6); b.lastTouch = p.team; p.cooldown = 0.35; }
+        continue;
+      }
+      // first touch: a ball too hot for this player's control comes off them
+      if (pace > 52 + who.control * 0.38) { b.vel = mul(b.vel, -0.25); b.lastTouch = p.team; p.cooldown = 0.2; continue; }
       b.owner = p; b.lastTouch = p.team;
-    } else if (b.owner.team !== p.team) {
+    } else if (b.owner!.team !== p.team) {
+      const carrier = b.owner!;
       // A lunge wins it outright; jogging into the ball only sometimes does.
-      const odds = p.lunge > 0 ? 1 : dt * 4 * (p.team === 1 ? lvl.tackle : 1);
+      const odds = p.lunge > 0 ? 1 : dt * 4 * (p.team === 1 ? lvl.tackle : 1) * boost(who.tackle, 0.8) / boost(ratings(carrier).control, 0.6);
       if (s.rand() < odds) {
-        b.owner.cooldown = 0.6; b.owner.stun = 0.25;
+        carrier.cooldown = 0.6; carrier.stun = 0.25;
         b.owner = p; b.lastTouch = p.team; p.lunge = 0;
         s.events.push('tackle');
       }
     }
   }
+}
+
+/** Street rule: lunge through someone's back and it is their free kick. */
+function foul(s: State, by: Player, on: Player) {
+  by.lunge = 0; by.stun = 0.6;
+  s.ball.owner = null; s.ball.vel = v(); s.ball.z = s.ball.vz = s.ball.spin = 0;
+  s.ball.pos = { ...on.pos };
+  s.phase = 'foul'; s.timer = on.team === 0 ? 2.4 : 1.4; s.kickoff = on.team; s.taker = null;
+  s.message = on.team === 0 ? 'Foul! Your free kick' : 'Foul! Their free kick';
+  s.events.push('foul');
 }
 
 function neighbourhood(s: State, dt: number) {
@@ -334,7 +385,7 @@ function updateActive(s: State, c: Controls, dt: number) {
   if (c.swap) { s.active = s.players.indexOf(nearest(s, 0, s.ball.pos, current)); s.swapLock = 1.2; return; }
   if (s.swapLock > 0) return;
   const best = nearest(s, 0, s.ball.pos);
-  if (dist(current.pos, s.ball.pos) - dist(best.pos, s.ball.pos) > 14) { s.active = s.players.indexOf(best); s.swapLock = 0.5; }
+  if (!isKeeper(s, best) && dist(current.pos, s.ball.pos) - dist(best.pos, s.ball.pos) > 14) { s.active = s.players.indexOf(best); s.swapLock = 0.5; }
 }
 
 export function step(s: State, c: Controls, dt: number) {
@@ -368,6 +419,19 @@ export function step(s: State, c: Controls, dt: number) {
   if (s.phase === 'car') {
     s.car!.x += 62 * dt;
     if (s.car!.x > FIELD.w + 30) { s.car = null; s.phase = 'play'; s.message = ''; s.events.push('whistle'); }
+    return;
+  }
+  if (s.phase === 'foul') {
+    s.timer -= dt;
+    if (s.timer > 0) return;
+    const spot = { ...s.ball.pos };
+    const taker = (s.kickoff === 0 && s.taker !== null ? s.players[s.taker] : null) ?? nearest(s, s.kickoff, spot);
+    s.taker = null;
+    // ten paces
+    for (const p of s.players) if (p.team !== s.kickoff && dist(p.pos, spot) < 16) p.pos = add(spot, mul(norm(sub(p.pos, spot)), 16));
+    taker.pos = spot; taker.vel = v(); taker.face = v(0, s.kickoff === 0 ? -1 : 1); taker.cooldown = 0; taker.stun = 0;
+    s.ball.owner = taker;
+    s.phase = 'play'; s.message = ''; s.events.push('whistle');
     return;
   }
   if (s.phase === 'gutter') {
@@ -404,8 +468,8 @@ export function step(s: State, c: Controls, dt: number) {
       movePlayer(s, p, c.move, RUN * (c.sprint ? SPRINT : 0.95), dt);
       if (s.ball.owner === p) {
         if (c.shoot !== null) shoot(s, p, c.move, c.shoot);
-        else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face);
-        else if (c.through) throughTo(s, p, c.move);
+        else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face, c.loft);
+        else if (c.through) throughTo(s, p, c.move, c.loft);
       } else if (c.tackle) tackle(s, p);
     } else {
       p.think -= dt;

@@ -22,7 +22,7 @@ describe('house rules', () => {
     run(s, 0.1);
     expect(s.phase).toBe('gutter');
     expect(s.kickoff).toBe(1);
-    run(s, 3.2);
+    run(s, 1.5);
     expect((s.ball as { owner: { team: number } | null }).owner?.team).toBe(1);
   });
   it('plays next goal wins when darkness comes level', () => {
@@ -101,5 +101,48 @@ describe('ball and body', () => {
     for (let i = 0; i < 240; i++) { step(s, noControls(), 1 / 60); high = Math.max(high, s.ball.z); }
     expect(high).toBeGreaterThan(2);
     expect(s.ball.z).toBeLessThan(1);
+  });
+});
+
+describe('players and the keeper', () => {
+  const clear = (s: State, keep: number[]) => s.players.forEach((o, i) => { if (!keep.includes(i)) o.pos = v(95, 20 + i * 12); });
+  it('tires with sprinting', () => {
+    const s = playing();
+    const me = s.players[s.active];
+    clear(s, [s.active]); s.swapLock = 99; s.phase = 'play'; s.ball.owner = null; s.ball.pos = v(50, 140); s.ball.vel = v(); s.ball.z = s.ball.vz = 0;
+    for (let i = 0; i < 150; i++) step(s, { ...noControls(), move: v(i % 100 < 50 ? 1 : -1, 0), sprint: true }, 1 / 60);
+    expect(me.energy).toBeLessThan(0.99);
+  });
+  it('gives a free kick for a lunge through the back', () => {
+    const s = playing();
+    const victim = s.players[0], by = s.players[s.rules.teamSize];
+    clear(s, [0, s.rules.teamSize]);
+    victim.pos = v(50, 70); victim.face = v(0, -1); victim.cooldown = 0; s.ball.owner = victim; s.active = 0;
+    by.pos = v(50, 75); by.face = v(0, -1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
+    step(s, noControls(), 1 / 60);
+    expect(s.phase).toBe('foul');
+    expect(s.kickoff).toBe(0);
+    run(s, 2.6);
+    expect(s.phase).not.toBe('foul');
+  });
+  it('lets a keeper, when chosen, stand in goal and stop a shot', () => {
+    const s = createState('normal', seeded(), { ...rules, keeper: true, goat: false, carEvery: [999, 999] });
+    run(s, 4);
+    const back = s.players[s.rules.teamSize * 2 - 1];
+    clear(s, [s.rules.teamSize * 2 - 1]);
+    s.ball.owner = null; s.ball.pos = v(50, 45); s.ball.vel = v(0, -60); s.ball.z = 0; s.lastPlayer = 0;
+    back.pos = v(50, goalY(1) + 5); back.cooldown = 0; back.stun = 0;
+    let saved = false;
+    for (let i = 0; i < 60; i++) { step(s, noControls(), 1 / 60); saved ||= s.events.includes('save'); }
+    expect(saved).toBe(true);
+    expect(s.score[0]).toBe(0);
+  });
+  it('lofts a held pass into the air', () => {
+    const s = playing();
+    s.ball.owner = s.players[0]; s.active = 0;
+    clear(s, [0, 1]); s.players[1].pos = v(70, 40);
+    step(s, { ...noControls(), pass: true, loft: true }, 1 / 60);
+    run(s, 0.2);
+    expect(s.ball.z).toBeGreaterThan(1);
   });
 });

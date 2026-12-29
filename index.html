@@ -30,8 +30,9 @@
       <button id="skip" type="button">Skip</button>
     </div>
     <div id="controls">
+      <div id="call" role="status"></div>
       <div id="pad" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
-      <div class="middle"><div id="who" aria-hidden="true"></div><canvas id="map" width="120" height="180" aria-label="Map of the pitch"></canvas></div>
+      <div class="middle"><div id="who" aria-hidden="true"></div><div id="energy" aria-hidden="true"></div><canvas id="map" width="220" height="140" aria-label="Map of the pitch"></canvas></div>
       <div class="actions">
         <button id="through" type="button">Through</button>
         <button id="shoot" type="button">Shoot</button>
@@ -53,15 +54,17 @@
       <button type="button" id="ball-row">Ball <b id="ball-name"></b></button>
     </div>
     <div class="rows" data-panel="gameplay" hidden>
+      <button type="button" data-option="keeper">Goal <b></b></button>
       <button type="button" data-option="weather">Weather <b></b></button>
       <button type="button" data-option="camera">Camera <b></b></button>
       <button type="button" data-option="sound">Sound <b></b></button>
-      <p>Stick to run. Hold Shoot for power. Through sends the ball into space. You attack to the right. Turn your phone sideways to see more.</p>
+      <p>Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through, hold to loft it. Tackle from behind is a foul. You attack to the right. Turn your phone sideways to see more.</p>
+      <p id="squad" style="white-space: pre-line"></p>
       <p>Laptop: arrows or WASD, Space to shoot, J to pass, L for through.</p>
     </div>
     <button id="resume" type="button" hidden>Continue</button>
     <button id="kickoff" type="button">Kick off</button>
-    <small>No keeper, no referee, no offside.</small>
+    <small>No referee, no offside.</small>
     <small>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></small>
     <div id="balls-sheet" hidden>
       <h2>Choose a ball</h2>

@@ -128,9 +128,8 @@ export function street(scene: THREE.Scene): Street {
   const wall = (w: number, d: number, x: number, z: number, h: number) => { const face = box(w, h, d, '#e6d3a3', x, h / 2, z); face.material = wallSkin; scene.add(face, box(w + 0.05, 0.35, d + 0.05, '#2f5e8c', x, 0.18, z), box(w + 0.05, 0.1, d + 0.05, '#8d7b55', x, h, z)); };
   const FAR = -HX - 3.6;
   wall(0.4, HZ * 2 + 3, FAR, 0, 1.8);
-  wall(HX * 2 + 7.6, 0.4, 0, -HZ - 1.4, 2);
-  wall(HX * 2 + 7.6, 0.4, 0, HZ + 1.4, 0.4); // low behind your own goal, so the camera sees over it
-  wall(0.4, HZ * 2 + 3, -FAR, 0, 1.8);
+  for (const z of [-HZ - 1.4, HZ + 1.4]) wall(HX * 2 + 6.2, 0.4, -0.6, z, 2);
+  wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 0.3); // only a kerb on the camera's side
   scene.add(box(1.3, 0.06, HZ * 2 + 3, '#27301f', -HX - 1, 0.02, 0, false));
   for (const x of [-HX - 0.25, -HX - 1.75]) scene.add(box(0.22, 0.22, HZ * 2 + 3, '#8b857a', x, 0.11, 0));
   for (let z = -HZ; z <= HZ; z += 9) scene.add(box(1.8, 0.14, 1.1, '#9a948a', -HX - 1, 0.24, z));
@@ -147,10 +146,9 @@ export function street(scene: THREE.Scene): Street {
   for (let i = 0; i < 6; i++) scene.add(house(-HX - 8 - (i % 2), -HZ + 3 + i * 8, 6, paints[(i + 4) % 5], Math.PI / 2, roofs));
   for (let i = 0; i < 4; i++) {
     scene.add(house((i - 1.7) * 7.6, -HZ - 6.5 - (i % 2), 6, paints[i], 0, roofs));
-    scene.add(house((i - 1.7) * 7.6, HZ + 15 + (i % 2), 6, paints[(i + 2) % 5], Math.PI, roofs));
+    scene.add(house((i - 1.7) * 7.6, HZ + 6.5 + (i % 2), 6, paints[(i + 2) % 5], Math.PI, roofs));
   }
-  for (let i = 0; i < 6; i++) scene.add(house(HX + 8 + (i % 2), -HZ + 3 + i * 8, 6, paints[(i + 1) % 5], -Math.PI / 2, roofs));
-  for (const [x, z] of [[HX + 5, -13], [HX + 5, 9], [-13, -HZ - 3], [6, -HZ - 10], [-HX - 5, -8], [-HX - 5, 14], [-8, HZ + 11], [7, HZ + 10]]) scene.add(palm(x, z, 5.5 + rand() * 2.5));
+  for (const [x, z] of [[-13, -HZ - 3], [6, -HZ - 10], [-HX - 5, -8], [-HX - 5, 14], [-8, HZ + 3.5], [7, HZ + 10]]) scene.add(palm(x, z, 5.5 + rand() * 2.5));
   scene.add(laundry(-HX - 5, 3, Math.PI / 2), laundry(-HX - 5, -17, Math.PI / 2), motorbike(FAR + 0.8, -HZ + 3), motorbike(FAR + 0.8, HZ - 5));
 
   // bare bulbs over the shop fronts, for when dark comes
@@ -184,7 +182,6 @@ export function street(scene: THREE.Scene): Street {
     count++;
   };
   for (let i = 0; i < 13; i++) stand(-HX - 2.3 - rand() * 0.6, -HZ + 2 + i * 3.2 + rand(), Math.PI / 2);
-  for (let i = 0; i < 9; i++) stand(HX + 2.3 + rand() * 0.6, -HZ + 4 + i * 4.6 + rand(), -Math.PI / 2);
   for (let i = 0; i < 3; i++) {
     stand(-9 + i * 5 + rand(), -HZ - 0.7, 0);
     stand(-9 + i * 5 + rand(), HZ + 0.7, Math.PI);

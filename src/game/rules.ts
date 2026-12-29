@@ -5,6 +5,7 @@ export const rules = {
   matchSeconds: 150, // until "darkness"; a draw then means next goal wins
   noKeeper: true, // nobody may camp between their own two stones
   noKeeperRadius: 10,
+  keeper: false, // on: the back player of each side may stand in goal and dive
   gutter: true, // ball in the gutter: other side kicks it back in
   carEvery: [35, 60] as [number, number], // seconds between passing cars
   goat: true,

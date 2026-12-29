@@ -3,7 +3,28 @@ import type { GameEvent } from '../game/sim';
 
 let ctx: AudioContext | null = null;
 let muted = false;
-export const toggleMute = () => (muted = !muted);
+export const toggleMute = () => { muted = !muted; if (muted) ambience(false); return muted; };
+
+// The touchline: a low murmur of voices and a hand-drum pattern, all synthesised.
+let murmur: { src: AudioBufferSourceNode; gain: GainNode } | null = null, beat = 0, nextBeat = 0;
+export function ambience(on: boolean) {
+  if (!ctx) return;
+  if (!on || muted) { murmur?.src.stop(); murmur = null; return; }
+  if (!murmur) {
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin((i / d.length) * Math.PI * 14));
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.9; gain.gain.value = 0.07;
+    src.connect(f).connect(gain).connect(ctx.destination); src.start();
+    murmur = { src, gain }; nextBeat = ctx.currentTime + 0.1;
+  }
+  // schedule the drum a little ahead of time
+  while (nextBeat < ctx.currentTime + 0.15) {
+    const hit = [1, 0, 0.5, 0.5, 0, 0.7, 0.5, 0][beat++ % 8];
+    if (hit) tone(beat % 8 === 1 ? 110 : 190, 70, 0.14, 'sine', 0.09 * hit, Math.max(0, nextBeat - ctx.currentTime));
+    nextBeat += 0.19;
+  }
+}
 export function unlockAudio() {
   try { ctx ??= new AudioContext(); void ctx.resume(); } catch { /* no sound on this device */ }
 }
@@ -39,5 +60,7 @@ export function play(e: GameEvent) {
     case 'whistle': tone(1900, 2100, 0.16, 'sine', 0.12); break;
     case 'dark': tone(440, 220, 0.8, 'triangle', 0.2); break;
     case 'over': crowd(2.2, 0.6); break;
+    case 'foul': [0, 0.2].forEach((d) => tone(1700, 1900, 0.14, 'sine', 0.14, d)); break;
+    case 'save': crowd(0.9, 0.5); tone(150, 60, 0.12, 'triangle', 0.4); break;
   }
 }
