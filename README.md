@@ -22,4 +22,8 @@ No environment variables.
 
 Human base mesh, body shapes and skin weights come from [MakeHuman](https://github.com/makehumancommunity/makehuman) assets, released as CC0.
 
+Player movement (idle, walk, jog, run, kick) is recorded motion from the CMU Graphics Lab Motion
+Capture Database (mocap.cs.cmu.edu), in cgspeed's BVH conversion, free for research and commercial
+use; see `scripts/build-motion.mjs`. The database was created with funding from NSF EIA-0196217.
+
 Developed by: [Ecstasy Technologies](https://www.ecstasytechnologies.com)

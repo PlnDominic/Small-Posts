@@ -4,8 +4,9 @@ import { FIELD, PLAYER_R, goalY, stones, type State } from '../../game/sim';
 import { squads } from '../../game/squad';
 import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
-import { S, wx, wz, box, ball3, cyl, paint } from './kit';
-import { person, pose, setDetail, type Person } from './people';
+import { S, wx, wz, box, ball3, paint } from './kit';
+import { person, pose, stride, setDetail, type Person } from './people';
+import { goat, taxi } from './props';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
 import { parks, type Park } from './park';
@@ -69,6 +70,9 @@ export function buildScene(mirrors = true) {
     const i = team * MAX_SIDE + slot, old = players[i];
     const kit = team === 0 ? { shirt: SHIRTS[c.shirt], shorts: SHORTS[c.shorts], socks: SOCKS[c.socks] } : KIT[1];
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
+    // no two builds alike: a little taller, shorter, broader or slighter
+    const tall = [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5], broad = [0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5];
+    p.root.scale.set(broad * tall, tall, broad * tall);
     const build = squads[team][slot]; // tall back, lean winger
     p.root.scale.set(1.2 * build.width, 1.2 * build.height, 1.2 * build.width);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); }
@@ -116,26 +120,8 @@ export function buildScene(mirrors = true) {
   };
   let missed = -1, sad = 0, shooter = -1;
 
-  const goat = new THREE.Group();
-  goat.add(box(1.3, 0.55, 0.5, '#e9dfcf', 0, 0.75, 0), box(0.45, 0.4, 0.34, '#e9dfcf', 0.8, 1.15, 0), box(0.5, 0.3, 0.52, '#4a362a', -0.2, 0.85, 0));
-  for (const [x, z] of [[-0.45, -0.17], [-0.45, 0.17], [0.45, -0.17], [0.45, 0.17]]) goat.add(box(0.11, 0.5, 0.11, '#3b2c22', x, 0.25, z));
-  for (const z of [-0.1, 0.1]) goat.add(box(0.07, 0.3, 0.07, '#3b2c22', 0.72, 1.45, z));
-  scene.add(goat);
-
-  const taxi = new THREE.Group();
-  taxi.add(box(6, 1, 2.6, '#1f5fb0', 0, 0.85, 0), box(2.8, 0.8, 2.4, '#1f5fb0', -0.4, 1.7, 0), box(2.82, 0.55, 2.2, '#bfe0f2', -0.4, 1.7, 0), box(2.3, 0.55, 2.42, '#bfe0f2', -0.4, 1.7, 0));
-  for (const x of [-2.2, 2.2]) taxi.add(box(1.2, 0.6, 2.66, '#f08c2e', x, 1.05, 0));
-  for (const [x, z] of [[-2, -1.3], [-2, 1.3], [2, -1.3], [2, 1.3]]) { const w = cyl(0.52, 0.52, 0.34, '#141414', x, 0.52, z, 14); w.rotation.x = Math.PI / 2; taxi.add(w); }
-  const lacquer = new Map<string, THREE.MeshPhysicalMaterial>();
-  taxi.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const tint = '#' + (o.material as THREE.MeshStandardMaterial).color.getHexString();
-    if (tint === '#141414') return;
-    let m = lacquer.get(tint);
-    if (!m) lacquer.set(tint, (m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.35, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 2.5 })));
-    o.material = m;
-  });
-  scene.add(taxi);
+  const animal = goat(), cab = taxi();
+  scene.add(animal.root, cab);
 
   // side-on from the touchline, attacking left to right, as close as the reference video
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 130);
@@ -174,7 +160,7 @@ export function buildScene(mirrors = true) {
       const was = gait[i];
       if (dt > 0) gait[i] += (went / dt - gait[i]) * Math.min(1, dt * 9); // metres per second
       if (dt > 0) surge[i] += (clamp((gait[i] - was) / dt / 7, -1, 1) - surge[i]) * Math.min(1, dt * 7);
-      phase[i] += (went / (1.3 + 0.28 * gait[i])) * Math.PI * 2; // longer strides as they speed up
+      phase[i] += (went / stride(gait[i])) * Math.PI * 2; // the recording's own stride, so feet stay planted
       // lean into bends, as a runner does
       const bend = clamp((-d * gait[i]) * 0.09, -0.2, 0.2);
       m.root.rotation.z += (bend - m.root.rotation.z) * Math.min(1, dt * 8);
@@ -220,10 +206,10 @@ export function buildScene(mirrors = true) {
     tags.forEach((t, i) => (t.visible = i === me.slot));
     tag.position.set(wx(me.pos.x), 2.4, wz(me.pos.y));
 
-    goat.visible = !!s.goat;
-    if (s.goat) { goat.position.set(wx(s.goat.pos.x), 0, wz(s.goat.pos.y)); goat.rotation.y = s.goat.vel.x > 0 ? 0 : Math.PI; }
-    taxi.visible = !!s.car;
-    if (s.car) taxi.position.set(wx(s.car.x), 0, 0);
+    animal.root.visible = !!s.goat;
+    if (s.goat) { animal.root.position.set(wx(s.goat.pos.x), 0, wz(s.goat.pos.y)); animal.root.rotation.y = s.goat.vel.x > 0 ? 0 : Math.PI; animal.walk(clock); }
+    cab.visible = !!s.car;
+    if (s.car) cab.position.set(wx(s.car.x), 0, 0);
 
     if (s.events.includes('goal')) cheerUntil = clock + 2.2;
     const excited = clock < cheerUntil;
@@ -341,7 +327,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     if (spent / frames > 1 / 48) {
       level--;
       if (level === 1) { world.reflectors.forEach((r) => (r.visible = false)); ratio = Math.min(ratio, 1.25); resize(); }
-      else { post.bloom.enabled = false; ratio = Math.min(ratio, 1); resize(); }
+      else { post.bloom.enabled = false; ratio = Math.min(ratio, 1.25); resize(); } // never to 1: edges turn to steps
     }
     frames = 0; spent = 0;
   }

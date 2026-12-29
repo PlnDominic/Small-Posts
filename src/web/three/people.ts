@@ -2,6 +2,7 @@
 // (see scripts/build-people.mjs). Kits and skin are painted per person, and the
 // movement is animated in code.
 import * as THREE from 'three';
+import { CLIPS } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
 import { hairStyle, shirtNumber } from './hair';
@@ -223,67 +224,114 @@ function bend(p: Person, name: 'foreL' | 'foreR', parent: 'armL' | 'armR', angle
   p.bones[name].quaternion.setFromAxisAngle(local, angle).multiply(p.rest[name]);
 }
 
-// Joint angles through one stride, in degrees, eight steps from the moment the heel lands.
-// Shapes follow the usual gait curves for walking and running.
-const WALK = { hip: [28, 22, 8, -6, -12, 4, 24, 32], knee: [5, 18, 8, 4, 22, 62, 56, 14], ankle: [0, -3, 5, 10, -14, -6, 0, 0] };
-const RUNNING = { hip: [34, 22, 2, -16, -8, 26, 56, 48], knee: [22, 44, 32, 22, 64, 118, 94, 34], ankle: [6, 20, 18, -22, -16, 0, 6, 6] };
-
-/** Smooth (Catmull-Rom) reading of a looping curve at `u` in 0..1, returned in radians. */
-function at(curve: number[], u: number) {
-  const n = curve.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x), f = x - i;
-  const [a, b, c, d] = [-1, 0, 1, 2].map((k) => curve[(i + k + n) % n]);
-  return ((b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))) * Math.PI) / 180;
-}
 const Y = new THREE.Vector3(0, 1, 0);
-const twist = (p: Person, name: Bone, y: number) => p.bones[name].quaternion.premultiply(q.setFromAxisAngle(Y, y));
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
+
+// Recorded movement. A frame is 13 limb directions, the pelvis, shoulder twist and hip height.
+const SIZE = CLIPS.walk.frames[0].length, ARMS = 6 * 3, ARMS_END = 10 * 3, TWIST = SIZE - 2, HIGH = SIZE - 1;
+const frame = () => new Float32Array(SIZE);
+const now = frame(), other = frame(), still = frame();
+/** The frame at `u` (0..1 through the clip), looping or held at the ends. */
+function read(out: Float32Array, name: keyof typeof CLIPS, u: number, loop = true) {
+  const f = CLIPS[name].frames, n = f.length, x = loop ? (((u % 1) + 1) % 1) * n : THREE.MathUtils.clamp(u, 0, 1) * (n - 1);
+  const i = Math.floor(x) % n, j = loop ? (i + 1) % n : Math.min(n - 1, i + 1), k = x - Math.floor(x);
+  for (let c = 0; c < SIZE; c++) out[c] = f[i][c] + (f[j][c] - f[i][c]) * k;
+  return out;
+}
+function mix(out: Float32Array, into: Float32Array, k: number, from = 0, to = SIZE) {
+  for (let c = from; c < to; c++) out[c] += (into[c] - out[c]) * k;
+}
+const gaits = (speed: number) => [smooth(1.6, 3.0, speed), smooth(4, 6, speed)] as const;
+/** Metres covered by one full stride at this speed, so the feet keep pace with the ground. */
+export function stride(speed: number) {
+  const [j, r] = gaits(speed);
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(CLIPS.walk.stride, CLIPS.jog.stride, j), CLIPS.run.stride * 1.08, r);
+}
+
+const to = new THREE.Vector3(), from = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(), face = new THREE.Vector3();
+const basis = new THREE.Matrix4(), inverse = new THREE.Quaternion();
+const world = { pelvis: new THREE.Quaternion(), spine: new THREE.Quaternion(), chest: new THREE.Quaternion(), upper: new THREE.Quaternion() };
+/** Turn a bone so that it points along the recorded direction, whatever its parent is doing. */
+function aim(p: Person, name: Bone, child: Bone | null, f: Float32Array, i: number, parent: THREE.Quaternion, out?: THREE.Quaternion) {
+  if (child) from.copy(p.bones[child].position).normalize(); else from.set(0, -0.45, 1).normalize();
+  to.set(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]).normalize().applyQuaternion(inverse.copy(parent).invert());
+  p.bones[name].quaternion.setFromUnitVectors(from, to);
+  out?.copy(parent).multiply(p.bones[name].quaternion);
+}
+function apply(p: Person, f: Float32Array) {
+  side.set(f[39], f[40], f[41]).normalize(); up.set(f[42], f[43], f[44]).normalize();
+  face.crossVectors(side, up).normalize(); side.crossVectors(up, face);
+  p.bones.pelvis.quaternion.setFromRotationMatrix(basis.makeBasis(side, up, face));
+  world.pelvis.copy(p.bones.pelvis.quaternion);
+  for (const [s, at] of [['L', 0], ['R', 3]] as const) {
+    aim(p, `thigh${s}`, `shin${s}`, f, at, world.pelvis, world.upper);
+    aim(p, `shin${s}`, `foot${s}`, f, at + 1, world.upper, world.spine);
+    aim(p, `foot${s}`, null, f, at + 2, world.spine);
+  }
+  // the back: how far it leans from upright, plus the turn of the shoulders
+  for (const [name, i, parent] of [['spine', 10, 'pelvis'], ['chest', 11, 'spine']] as const) {
+    to.set(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]).normalize();
+    world[name].setFromUnitVectors(Y, to).multiply(q.setFromAxisAngle(Y, Math.atan2(side.x, side.z) - Math.PI / 2 + (name === 'chest' ? f[TWIST] : f[TWIST] / 2)));
+    p.bones[name].quaternion.copy(world[parent]).invert().multiply(world[name]);
+  }
+  p.bones.neck.quaternion.identity();
+  to.set(f[36], f[37], f[38]).normalize();
+  q.setFromUnitVectors(Y, to).slerp(world.chest, 0.6);
+  p.bones.head.quaternion.copy(world.chest).invert().multiply(q);
+  for (const [s, at] of [['L', 6], ['R', 8]] as const) {
+    aim(p, `arm${s}`, `fore${s}`, f, at, world.chest, world.upper);
+    aim(p, `fore${s}`, `hand${s}`, f, at + 1, world.upper);
+    p.bones[`hand${s}`].quaternion.identity();
+  }
+}
+/** Lean a bone a little further, on top of the recorded movement. */
+function nudge(p: Person, name: Bone, x: number, z = 0) {
+  p.bones[name].quaternion.premultiply(q.setFromAxisAngle(X, x)).premultiply(q.setFromAxisAngle(Z, z));
+}
+const point = new THREE.Vector3();
+/** How far below the pelvis an ankle is. */
+function drop(p: Person, s: 'L' | 'R') {
+  const { pelvis } = p.bones, thigh = p.bones[`thigh${s}`], shin = p.bones[`shin${s}`];
+  let y = point.copy(thigh.position).applyQuaternion(pelvis.quaternion).y;
+  inverse.copy(pelvis.quaternion).multiply(thigh.quaternion);
+  y += point.copy(shin.position).applyQuaternion(inverse).y;
+  inverse.multiply(shin.quaternion);
+  return -(y + point.copy(p.bones[`foot${s}`].position).applyQuaternion(inverse).y);
+}
 
 export function pose(p: Person, o: Pose) {
   const speed = o.speed ?? (o.run ?? 0) * 6, t = o.t ?? 0;
-  const move = smooth(0.05, 1.2, speed), run = smooth(2, 4.5, speed), sprint = smooth(5.5, 7.8, speed);
+  const move = smooth(0.05, 1.2, speed), [jog, run] = gaits(speed);
   const u = ((o.stride ?? 0) / (Math.PI * 2)) * ((o.back ?? 0) > 0.5 ? -1 : 1), // backwards: the cycle reverses
-    side = Math.abs(o.side ?? 0), breathe = Math.sin(t * 1.9) * 0.02 * (1 - move), sway = Math.sin(t * 0.8) * 0.02 * (1 - move);
-  const low = Math.max((o.ready ?? 0) * (1 - move), o.dribble ? 0.6 : 0), surge = (o.surge ?? 0) * move;
-  const shift = Math.sin(t * 2.3) * 0.06 * (o.ready ?? 0) * (1 - move); // weight from foot to foot
-  const legs = (['L', 'R'] as const).map((side, i) => {
-    const phase = u + i * 0.5;
-    const read = (key: 'hip' | 'knee' | 'ankle') => move * THREE.MathUtils.lerp(at(WALK[key], phase), at(RUNNING[key], phase) * (1 + sprint * 0.12), run);
-    const dip = i === 0 ? shift : -shift;
-    const hip = read('hip') + 0.05 * (1 - move) + low * 0.3 + dip, knee = read('knee') + 0.1 * (1 - move) + low * 0.55 + dip * 2, ankle = read('ankle') + low * 0.25 + dip;
-    // side-stepping: legs open and close sideways, and swing less forward
-    const out = (i === 0 ? 1 : -1) * Math.sign(p.bones.thighL.position.x || 1);
-    turn(p, `thigh${side}`, -hip * (1 - Math.abs(o.side ?? 0) * 0.75), (side === 'L' ? 0.015 : -0.015) + out * low * 0.07 * (1 - move) + out * Math.abs(o.side ?? 0) * (0.14 + 0.16 * Math.max(0, Math.sin((phase + 0.1) * Math.PI * 2))));
-    turn(p, `shin${side}`, knee);
-    turn(p, `foot${side}`, -ankle - (1 - move) * 0.05);
-    return { hip, knee };
-  });
-  turn(p, 'spine', 0.04 + (0.09 * run + 0.06 * sprint) * (o.lean ?? 1) * (1 - (o.back ?? 0) * 1.4) + side * 0.12 + breathe + low * 0.2 + surge * (surge > 0 ? 0.2 : 0.26), sway);
-  turn(p, 'chest', 0.04 * run + breathe, -sway);
-  turn(p, 'neck', -0.06 * run - low * 0.08);
-  turn(p, 'head', -0.06 * run - 0.04 * sprint - low * 0.08 + (o.dribble ? 0.22 : 0)); // eyes on the ball
-  twist(p, 'chest', Math.sin(u * Math.PI * 2) * (0.07 + 0.08 * run) * move);
-  // each arm swings against the leg on its own side
-  turn(p, 'armL', -(legs[1].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1) - low * 0.1, side * 0.12 + low * 0.24 * (Math.sign(p.bones.armL.position.x) || 1));
-  turn(p, 'armR', -(legs[0].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1) - low * 0.1, -side * 0.12 - low * 0.24 * (Math.sign(p.bones.armL.position.x) || 1));
-  bend(p, 'foreL', 'armL', -(0.12 + run * 0.95 + low * 0.5 + Math.max(0, legs[1].hip) * 0.2));
-  bend(p, 'foreR', 'armR', -(0.12 + run * 0.95 + low * 0.5 + Math.max(0, legs[0].hip) * 0.2));
-  // put the lower foot on the ground; a runner also leaves it briefly
-  const thigh = p.bones.shinL.position.length(), shin = p.bones.footL.position.length();
-  const reach = Math.max(...legs.map(({ hip, knee }) => thigh * Math.cos(hip) + shin * Math.cos(hip - knee)));
-  let hipY = p.hips - (thigh + shin - reach) + Math.max(0, -Math.cos(u * Math.PI * 4)) * 0.07 * run;
+    aside = Math.abs(o.side ?? 0), breathe = Math.sin(t * 1.9) * 0.015 * (1 - move);
+  const low = Math.max((o.ready ?? 0) * (1 - move), o.dribble ? 0.5 : 0), surge = (o.surge ?? 0) * move;
+  read(still, 'idle', t / CLIPS.idle.seconds / 2);
+  read(now, 'walk', u);
+  if (jog) mix(now, read(other, 'jog', u), jog);
+  if (run) mix(now, read(other, 'run', u), run);
+  mix(now, still, 1 - move);
+  if (aside) mix(now, still, aside * 0.65, 0, ARMS); // side-stepping swings less forward
+  mix(now, still, THREE.MathUtils.clamp(1 - (o.arm ?? 1), -0.25, 0.4), ARMS, ARMS_END); // everyone swings their own way
+  if (o.kick !== undefined) mix(now, read(other, 'kick', o.kick, false), smooth(0.2, 0.45, o.kick) * (1 - smooth(0.8, 1, o.kick)));
+  apply(p, now);
 
-  if (o.kick !== undefined) {
-    const back = o.kick < 0.35 ? o.kick / 0.35 : 1 - (o.kick - 0.35) / 0.3;
-    const swing = o.kick < 0.35 ? 0 : Math.sin(Math.min(1, (o.kick - 0.35) / 0.65) * Math.PI);
-    turn(p, 'thighR', Math.max(0, back) * 0.8 - swing * 1.35);
-    turn(p, 'shinR', Math.max(0, back) * 1.4 + 0.1);
-    turn(p, 'armL', -swing * 0.9, 0.5); turn(p, 'armR', swing * 0.5, -0.3);
-    turn(p, 'chest', 0.15 - swing * 0.2);
-    // the standing leg gives as the other swings through
-    const give = Math.sin(o.kick * Math.PI);
-    turn(p, 'thighL', -0.28 * give); turn(p, 'shinL', 0.5 * give);
-    hipY -= 0.05 * give;
+  // crouch, side-steps and effort, on top of the recording
+  const shift = Math.sin(t * 2.3) * 0.06 * (o.ready ?? 0) * (1 - move);
+  for (const [s, i] of [['L', 0], ['R', 1]] as const) {
+    const out = (i === 0 ? 1 : -1) * Math.sign(p.bones.thighL.position.x || 1), dip = i === 0 ? shift : -shift;
+    nudge(p, `thigh${s}`, -(low * 0.3 + dip), out * (low * 0.09 * (1 - move) + aside * (0.14 + 0.16 * Math.max(0, Math.sin((u + i * 0.5 + 0.1) * Math.PI * 2)))));
+    nudge(p, `shin${s}`, low * 0.55 + dip * 2);
+    nudge(p, `foot${s}`, -(low * 0.25 + dip));
+    nudge(p, `arm${s}`, -low * 0.15, out * (low * 0.18 + aside * 0.1));
   }
+  nudge(p, 'spine', (0.05 * run * (o.lean ?? 1)) * (1 - (o.back ?? 0) * 1.4) + aside * 0.08 + breathe + low * 0.18 + surge * (surge > 0 ? 0.18 : 0.24));
+  nudge(p, 'head', -low * 0.1 + (o.dribble ? 0.22 : 0)); // eyes on the ball
+
+  // the lower foot stays on the ground; a runner also leaves it briefly
+  const reach = Math.max(drop(p, 'L'), drop(p, 'R'));
+  const ankle = p.hips + p.bones.thighL.position.y + p.bones.shinL.position.y + p.bones.footL.position.y;
+  let hipY = ankle + reach + THREE.MathUtils.clamp(now[HIGH] - reach, 0, 0.1) * jog;
+
   if (o.slide) {
     turn(p, 'thighR', -0.75); turn(p, 'shinR', 0.1); turn(p, 'thighL', 0.15); turn(p, 'shinL', 1.5);
     turn(p, 'armL', 0.5, 0.9); turn(p, 'armR', 0.5, -0.9); turn(p, 'chest', 0.35);
@@ -315,11 +363,13 @@ export function pose(p: Person, o: Pose) {
   if (o.cheer) {
     const side = Math.sign(p.bones.armL.position.x) || 1, wave = Math.sin(t * 9) * 0.25;
     turn(p, 'armL', -0.2, side * (2.5 + wave)); turn(p, 'armR', -0.2, -side * (2.5 - wave));
+    turn(p, 'foreL'); turn(p, 'foreR');
     hipY += Math.abs(Math.sin(t * 7)) * 0.16;
   }
   if (o.sit) {
     turn(p, 'thighL', -1.5, 0.09); turn(p, 'thighR', -1.5, -0.09);
     turn(p, 'shinL', 1.5); turn(p, 'shinR', 1.5);
+    turn(p, 'footL'); turn(p, 'footR'); turn(p, 'armL'); turn(p, 'armR');
     bend(p, 'foreL', 'armL', -0.9); bend(p, 'foreR', 'armR', -0.9);
     hipY = 0.56;
   }
