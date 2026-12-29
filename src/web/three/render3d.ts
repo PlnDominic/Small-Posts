@@ -1,13 +1,14 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
 import * as THREE from 'three';
-import { FIELD, PLAYER_R, type State } from '../../game/sim';
+import { FIELD, PLAYER_R, stones, type State } from '../../game/sim';
 import { squads } from '../../game/squad';
-import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, type Custom } from './look';
+import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, cyl, paint } from './kit';
 import { person, pose, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
+import { parks, type Park } from './park';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
 import { createPost } from './post';
@@ -25,7 +26,7 @@ export const BALLS = [
 export const SUNWARD = new THREE.Vector3(0.66, 0.46, 0.36).normalize();
 const HAZE = '#e3d3b8', SUN = 3.3, FILL = 0.75;
 
-export function buildScene(teamSize: number, mirrors = true) {
+export function buildScene(mirrors = true) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(HAZE);
   scene.fog = new THREE.Fog(HAZE, 45, 120);
@@ -40,7 +41,7 @@ export function buildScene(teamSize: number, mirrors = true) {
   scene.add(sun, sky);
 
   const { crowd, seller, lit } = street(scene);
-  clutter(scene);
+  const litter = clutter(scene);
   const reflectors = water(scene, mirrors);
   const beams = sunbeams(scene);
   beams.visible = false; // only dusty air makes them, and it washed the picture out
@@ -49,23 +50,36 @@ export function buildScene(teamSize: number, mirrors = true) {
   const banks = haze(scene, mirrors ? 14 : 8);
   let weather: Weather = 'Changing';
   const setWeather = (w: Weather) => { weather = w; };
-  const floor = (scene.getObjectByName('ground') as THREE.Mesh).material as THREE.MeshStandardMaterial;
-  const dry = { colour: floor.color.clone(), roughness: floor.roughness };
+  const pitch = scene.getObjectByName('ground') as THREE.Mesh;
+  const setGround = parks(scene);
+  let night = false;
+  const setPark = (park: Park, dark: boolean) => {
+    night = dark;
+    setGround(park, dark);
+    litter.visible = park !== 'astro'; // a swept pitch: no stones or grass on the turf
+    // after dark the light comes from high floodlights, cool and even
+    sun.color.set(dark ? '#e4ecff' : '#ffdcab');
+    if (dark) sun.position.set(9, 30, 5); else sun.position.copy(SUNWARD).multiplyScalar(34);
+    sky.color.set(dark ? '#7d90c4' : '#c5d8f5'); sky.groundColor.set(dark ? '#2a3326' : '#a5845c');
+  };
 
   const players: Person[] = [];
   /** Build (or rebuild) one player from how they are meant to look. */
   function dress(team: number, slot: number, c: Custom) {
-    const i = team * teamSize + slot, old = players[i];
+    const i = team * MAX_SIDE + slot, old = players[i];
     const kit = team === 0 ? { shirt: SHIRTS[c.shirt], shorts: SHORTS[c.shorts], socks: SOCKS[c.socks] } : KIT[1];
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
-    const build = squads[team][slot % squads[team].length]; // tall back, lean winger
+    const build = squads[team][slot]; // tall back, lean winger
     p.root.scale.set(1.2 * build.width, 1.2 * build.height, 1.2 * build.width);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); }
     scene.add(p.root); players[i] = p;
   }
-  for (const team of [0, 1]) for (let slot = 0; slot < teamSize; slot++) dress(team, slot, defaults(team * 4 + slot));
+  for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
+
+  // the two stones at each end, moved to whatever goal width is being played
+  const goals = stones().map(() => { const g = new THREE.Group(); g.add(box(0.6, 0.55, 0.6, '#cfc8ba', 0, 0.28, 0), box(0.64, 0.12, 0.64, '#e0a400', 0, 0.6, 0)); scene.add(g); return g; });
   const kicking = players.map(() => 1); // 1 = not kicking
-  const gait = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
+  const gait = players.map(() => 0), surge = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
 
   const ball = new THREE.Group();
   const leather = new THREE.MeshStandardMaterial({ color: BALLS[0].base, roughness: 0.55 });
@@ -78,7 +92,7 @@ export function buildScene(teamSize: number, mirrors = true) {
   let zoom = 1;
   const setZoom = (z: number) => { zoom = z; };
 
-  const ground = contactShadows(scene, teamSize * 2 + 1);
+  const ground = contactShadows(scene, MAX_SIDE * 2 + 1);
 
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.82, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2; scene.add(marker);
@@ -91,11 +105,11 @@ export function buildScene(teamSize: number, mirrors = true) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, visible: !!tex }));
     s.scale.set(1.1, 0.275, 1); return s;
   };
-  const tags = NAMES[0].slice(0, teamSize).map(label);
+  const tags = NAMES[0].map(label);
   const tag = new THREE.Group(); tags.forEach((t) => tag.add(t)); scene.add(tag);
   /** Your own player: new looks and a new name tag. */
   const customise = (slot: number, c: Custom) => {
-    if (slot >= teamSize) return;
+    if (slot >= MAX_SIDE) return;
     dress(0, slot, c);
     const next = label(c.name);
     tag.remove(tags[slot]); tags[slot] = next; tag.add(next);
@@ -143,8 +157,10 @@ export function buildScene(teamSize: number, mirrors = true) {
   /** Move everything to match the game. `dt` is seconds since the last frame. */
   function update(s: State, dt: number, snap = false) {
     clock += dt;
-    s.players.forEach((p, i) => {
-      const m = players[i];
+    stones(s.rules.goalHalf).forEach((st, i) => goals[i].position.set(wx(st.x), 0, wz(st.y)));
+    players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < s.rules.teamSize));
+    s.players.forEach((p) => {
+      const i = p.team * MAX_SIDE + p.slot, m = players[i];
       m.root.position.set(wx(p.pos.x), 0, wz(p.pos.y));
       const turn = Math.atan2(p.face.x, p.face.y);
       const d = Math.atan2(Math.sin(turn - m.root.rotation.y), Math.cos(turn - m.root.rotation.y));
@@ -154,7 +170,9 @@ export function buildScene(teamSize: number, mirrors = true) {
       let went = Math.hypot(x - last[i].x, z - last[i].z);
       if (went > 2 || snap) went = 0; // placed for a kickoff, not run
       last[i].x = x; last[i].z = z;
+      const was = gait[i];
       if (dt > 0) gait[i] += (went / dt - gait[i]) * Math.min(1, dt * 9); // metres per second
+      if (dt > 0) surge[i] += (clamp((gait[i] - was) / dt / 7, -1, 1) - surge[i]) * Math.min(1, dt * 7);
       phase[i] += (went / (1.3 + 0.28 * gait[i])) * Math.PI * 2; // longer strides as they speed up
       // lean into bends, as a runner does
       const bend = clamp((-d * gait[i]) * 0.09, -0.2, 0.2);
@@ -170,6 +188,7 @@ export function buildScene(teamSize: number, mirrors = true) {
       m.root.rotation.x = 0; m.root.position.y = 0;
       pose(m, {
         stride: phase[i], speed: gait[i], t: clock + i,
+        ready: s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
         back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
         arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
         kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging, fall: falling,
@@ -181,7 +200,7 @@ export function buildScene(teamSize: number, mirrors = true) {
     });
 
     // a shot off the stones: the man who hit it holds his head
-    if (s.events.includes('kick')) shooter = s.lastPlayer;
+    if (s.events.includes('kick')) { const who = s.players[s.lastPlayer]; shooter = who.team * MAX_SIDE + who.slot; }
     if (s.events.includes('stone') && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
 
     const b = s.ball.pos;
@@ -216,31 +235,36 @@ export function buildScene(teamSize: number, mirrors = true) {
 
     // evening comes as time runs out
     const late = s.suddenDeath ? 1 : clamp((1 - s.time / s.rules.matchSeconds - 0.45) * 1.8, 0, 1);
-    sun.intensity = SUN - late * 2.4; sky.intensity = FILL - late * 0.2;
-    scene.fog!.color.set(HAZE).lerp(new THREE.Color('#38305f'), late);
+    const floor = pitch.material as THREE.MeshStandardMaterial;
+    const fade = night ? 0 : late; // floodlights do not go down with the sun
+    sun.intensity = night ? 2.5 : SUN - late * 2.4; sky.intensity = night ? 0.9 : FILL - late * 0.2;
+    scene.fog!.color.set(night ? '#0b1026' : HAZE).lerp(new THREE.Color('#38305f'), fade);
     if (scene.background instanceof THREE.Color) scene.background.copy(scene.fog!.color);
-    scene.environmentIntensity = 0.4 - late * 0.25;
-    scene.backgroundIntensity = 1 - late * 0.82;
+    scene.environmentIntensity = night ? 0.12 : 0.4 - late * 0.25;
+    scene.backgroundIntensity = night ? 0.05 : 1 - late * 0.82;
     // weather: clouds take the sun, the air thickens and the sand turns dark and shiny
     const wet = rainAt(weather, s.rules.matchSeconds - s.time);
     sun.intensity *= 1 - wet * 0.65;
     sky.intensity *= 1 - wet * 0.2;
     const fog = scene.fog as THREE.Fog;
-    fog.color.lerp(new THREE.Color(late > 0.5 ? '#2c2f45' : '#8f9aa8'), wet);
+    fog.color.lerp(new THREE.Color(night ? '#141a30' : late > 0.5 ? '#2c2f45' : '#8f9aa8'), wet);
     fog.near = 45 - wet * 20; fog.far = 120 - wet * 55;
     scene.backgroundIntensity *= 1 - wet * 0.55;
     if (scene.background instanceof THREE.Color) scene.background.copy(fog.color);
-    floor.color.copy(dry.colour).multiplyScalar(1 - wet * 0.38);
-    floor.roughness = dry.roughness - wet * 0.62;
+    floor.userData.dry ??= floor.roughness;
+    floor.color.setScalar(1 - wet * 0.38);
+    floor.roughness = floor.userData.dry - wet * 0.62;
     rain(dt, wet, look);
     banks(dt, wet * 0.3, fog.color);
-    lit.forEach((m) => (m.emissiveIntensity = 0.06 + Math.max(late, wet * 0.4) * 1.1));
+    lit.forEach((m) => (m.emissiveIntensity = 0.06 + Math.max(night ? 0.55 : late, wet * 0.4) * 1.1));
     beams.opacity = 0;
     puff(s, dt);
     ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
 
     // camera: follows the play from the side, never letting your player leave the picture
-    const you = { x: wx(me.pos.x), z: wz(me.pos.y) }, at = { x: ball.position.x, z: ball.position.z };
+    const at = { x: ball.position.x, z: ball.position.z };
+    // waiting on a restart, watch the spot: your player is about to be put there
+    const you = s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * k;
     const room = half * near * 0.6;
@@ -255,15 +279,14 @@ export function buildScene(teamSize: number, mirrors = true) {
   function film() {
     camera.position.set(clamp(ball.position.x + 6.5, -8, (FIELD.w / 2) * S + 2.5), 1.5, ball.position.z + (ball.position.z < 0 ? 4 : -4));
     camera.lookAt(ball.position.x, 0.9, ball.position.z);
-    players.forEach((m) => (m.root.visible = true));
     tag.visible = marker.visible = false;
   }
 
-  return { scene, camera, customise, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, reflectors };
+  return { scene, camera, customise, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
-export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
+export function createView3D(canvas: HTMLCanvasElement) {
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' }); } catch { return null; }
   // phones get no mirror puddles (they draw the whole street again) and fewer pixels
@@ -274,7 +297,7 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   setDetail(!phone);
-  const world = buildScene(teamSize, !phone);
+  const world = buildScene(!phone);
   // 5. the HDR sky lights the street and is what you see above it
   const sky = hdrSky(SUNWARD);
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -310,6 +333,7 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
     setReplay: world.setReplay,
     customise: world.customise,
     setWeather: world.setWeather,
+    setPark: world.setPark,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {
         w = canvas.clientWidth; h = canvas.clientHeight;

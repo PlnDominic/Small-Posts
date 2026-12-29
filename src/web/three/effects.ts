@@ -10,6 +10,7 @@ const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1
 
 /** Procedural instancing: thousands of small things for a handful of draw calls. */
 export function clutter(scene: THREE.Scene) {
+  const litter = new THREE.Group(); scene.add(litter);
   const rand = seeded(23), o = new THREE.Object3D(), colour = new THREE.Color();
   const scatter = (geo: THREE.BufferGeometry, tints: string[], n: number, place: (i: number) => void) => {
     const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), n);
@@ -17,7 +18,7 @@ export function clutter(scene: THREE.Scene) {
       o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
       place(i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, colour.set(tints[i % tints.length]));
     }
-    m.receiveShadow = true; scene.add(m);
+    m.receiveShadow = true; litter.add(m);
   };
   // a few crumbs of stone, mostly toward the edges
   scatter(new THREE.DodecahedronGeometry(0.025), ['#8d6f52', '#c9ab80', '#77604a'], 260, () => {
@@ -35,6 +36,7 @@ export function clutter(scene: THREE.Scene) {
   scatter(new THREE.BoxGeometry(0.22, 0.025, 0.14), ['#eef6fa', '#9fd0ee', '#ffffff'], 80, (i) => {
     o.position.set(i % 2 ? HX + 0.6 + rand() * 1.6 : -HX - 0.4 - rand() * 0.5, 0.04, (rand() - 0.5) * HZ * 2); o.rotation.y = rand() * 6;
   });
+  return litter;
 }
 
 /**

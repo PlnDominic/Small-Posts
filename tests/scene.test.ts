@@ -14,7 +14,7 @@ import { normalsFrom } from '../src/web/three/textures';
 it('keeps its lights after the scenery is baked', () => {
   // no canvas in tests: textures fall back to flat colours
   (globalThis as { document?: unknown }).document = { createElement: () => ({ getContext: () => null }) };
-  const lights = buildScene(3, false).scene.children.filter((o) => o instanceof THREE.Light);
+  const lights = buildScene(false).scene.children.filter((o) => o instanceof THREE.Light);
   expect(lights.length).toBe(2);
 });
 
@@ -30,7 +30,7 @@ it('builds every body shape with full skin weights', () => {
 });
 
 it('watches from the side, close, attacking left to right', () => {
-  const world = buildScene(3, false);
+  const world = buildScene(false);
   world.setAspect(1.8);
   const s = createState();
   world.update(s, 0.016, true);
@@ -102,4 +102,14 @@ it('lays a fallen player down and stands them up again', () => {
   p.root.rotation.x = 0;
   pose(p, { fall: 0.99 });
   expect(p.root.rotation.x).toBeLessThan(0.2);
+});
+
+it('switches park and time of day, and shows only the players in the match', () => {
+  const world = buildScene(false);
+  world.setAspect(0.55);
+  for (const teamSize of [1, 5]) {
+    const s = createState('normal', Math.random, { ...createState().rules, teamSize });
+    for (const park of ['astro', 'clay', 'sand'] as const) { world.setPark(park, park === 'astro'); world.update(s, 0.016, true); }
+    expect(world.scene.children.filter((o) => o.visible && o.scale.y > 1.05 && o.children.some((c) => c instanceof THREE.SkinnedMesh)).length).toBeGreaterThanOrEqual(teamSize * 2);
+  }
 });

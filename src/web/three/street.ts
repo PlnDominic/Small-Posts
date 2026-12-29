@@ -1,8 +1,8 @@
 // The neighbourhood around the pitch.
 import * as THREE from 'three';
-import { FIELD, GOAL, stones } from '../../game/sim';
+import { FIELD, GOAL } from '../../game/sim';
 import { rules } from '../../game/rules';
-import { S, wx, wz, box, cyl, ball3, mat, paint } from './kit';
+import { S, wz, box, cyl, ball3, mat, paint } from './kit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { person, pose, freeze, SKINS, type Person } from './people';
 import { ground, plaster, rust, type Line } from './textures';
@@ -11,13 +11,17 @@ import { tree, palm } from './plants';
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
-function groundPlane(scene: THREE.Scene) {
-  const W = 52, D = 72;
+export function pitchLines(): Line[] {
   const lines: Line[] = [{ x: 0, z: 0, w: 0.11, d: 0, ring: 3.4 }, { x: 0, z: 0, w: HX * 2, d: 0.11 }];
-  for (const z of [-HZ, HZ]) lines.push({ x: 0, z, w: HX * 2, d: 0.11 });
+  for (const z of [wz(GOAL.inset), wz(FIELD.h - GOAL.inset)]) lines.push({ x: 0, z, w: HX * 2, d: 0.11 });
   for (const x of [-HX, HX]) lines.push({ x, z: 0, w: 0.11, d: HZ * 2 });
   if (rules.noKeeper) for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) lines.push({ x: 0, z: wz(y), w: 0.1, d: 0, ring: rules.noKeeperRadius * S });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ground(W, D, HX + 1.2, lines));
+  return lines;
+}
+
+function groundPlane(scene: THREE.Scene) {
+  const W = 52, D = 72;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ground(W, D, HX + 1.2, pitchLines()));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'ground';
   scene.add(floor);
 }
@@ -160,7 +164,6 @@ export function street(scene: THREE.Scene): Street {
   const lit: THREE.MeshStandardMaterial[] = [];
 
   // the two concrete blocks of each goal, taller than real so they read on a phone
-  for (const st of stones()) scene.add(box(0.6, 0.55, 0.6, '#cfc8ba', wx(st.x), 0.28, wz(st.y)), box(0.64, 0.12, 0.64, '#e0a400', wx(st.x), 0.6, wz(st.y)));
 
   // The camera stands on the near (+x) side: only a low kerb there. Across the pitch a narrow
   // gutter, the onlookers and a painted wall with the houses right behind it; a wall closes each end.

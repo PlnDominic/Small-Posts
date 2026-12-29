@@ -1,8 +1,9 @@
 import { createState, step, noControls, type State, type GameEvent } from '../game/sim';
-import { rules, difficulty, type Difficulty } from '../game/rules';
+import { rules, difficulty, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES, BALLS } from './three/render3d';
 import { WEATHERS, type Weather } from './three/weather';
+import { PARKS, type Park } from './three/park';
 import { HAIR, FACES, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, loadSquad, saveSquad, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
@@ -14,27 +15,54 @@ import './style.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
-const view = createView3D(canvas, rules.teamSize);
+const view = createView3D(canvas);
 if (!view) $('game').classList.add('flat');
 const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'));
 
 // ---- match setup ----
 const options = {
-  level: [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label]],
-  goals: [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2']],
+  park: PARKS,
+  time: [[0, 'Afternoon'], [1, 'Night']],
+  level: [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label], ['expert', difficulty.expert.label]],
+  goals: [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']],
   length: [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']],
+  preset: [['street', 'Traditional small poles'], ['formal', 'Small-sided with keeper'], ['own', 'Your own']],
+  players: [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']],
+  width: [[6.5, 'Normal'], [9, 'Wide'], [4.5, 'Narrow']],
+  keeper: [[0, 'No keeper'], [1, 'Keeper in goal']],
+  fouls: [[1, 'On'], [0, 'Off']],
+  penalty: [[0, 'Free kick only'], [15.2, '15 feet']],
+  goalkick: [[1, 'Goal kick'], [0, 'Play on']],
+  gutter: [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']],
+  life: [[1, 'Goat and taxi'], [0, 'Clear street']],
   camera: [[1, 'Close'], [1.45, 'Wide']],
   weather: WEATHERS.map((w) => [w, w]),
-  keeper: [[0, 'No keeper'], [1, 'Keeper in goal']],
   sound: [[1, 'On'], [0, 'Off']],
 } as const;
 type Key = keyof typeof options;
-const pick: Record<Key, number> = { level: 1, goals: 0, length: 0, camera: 0, sound: 0, weather: 0, keeper: 0 };
+const pick = Object.fromEntries(Object.keys(options).map((k) => [k, 0])) as Record<Key, number>;
+// what each ready-made set of rules chooses (as positions in the lists above)
+const PRESETS: Partial<Record<Key, number>>[] = [
+  { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0, life: 0 },
+  { width: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0, life: 1 },
+];
+// settings are remembered on this device; anything odd that is read back is ignored
+const SAVED = 'small-poles-settings';
+try {
+  const saved = JSON.parse(localStorage.getItem(SAVED) ?? '{}') as Record<string, unknown>;
+  for (const k of Object.keys(options) as Key[]) {
+    const n = saved?.[k];
+    if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < options[k].length) pick[k] = n as number;
+  }
+} catch { /* no storage here */ }
+const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).every(([k, v]) => pick[k as Key] === v)); return i < 0 ? 2 : i; };
 let ballStyle = 0;
 const value = (k: Key) => options[k][pick[k]][0];
+const num = (k: Key) => value(k) as number;
 const label = (k: Key) => options[k][pick[k]][1];
 
 function refreshSetup() {
+  pick.preset = matching();
   for (const row of document.querySelectorAll<HTMLElement>('[data-option]')) row.querySelector('b')!.textContent = label(row.dataset.option as Key);
   $('ball-name').textContent = BALLS[ballStyle].name;
   document.querySelectorAll<HTMLElement>('.ball-card').forEach((c, i) => c.setAttribute('aria-pressed', String(i === ballStyle)));
@@ -42,10 +70,13 @@ function refreshSetup() {
   view?.setBall(ballStyle);
   view?.setZoom(value('camera') as number);
   view?.setWeather(value('weather') as Weather);
+  view?.setPark(value('park') as Park, num('time') === 1);
 }
 function cycle(k: Key) {
-  pick[k] = (pick[k] + 1) % options[k].length;
+  if (k === 'preset') Object.assign(pick, PRESETS[pick.preset === 0 ? 1 : 0]);
+  else pick[k] = (pick[k] + 1) % options[k].length;
   if (k === 'sound') toggleMute();
+  try { localStorage.setItem(SAVED, JSON.stringify(pick)); } catch { /* kept for this visit only */ }
   refreshSetup();
 }
 for (const row of document.querySelectorAll<HTMLElement>('[data-option]')) row.addEventListener('click', () => cycle(row.dataset.option as Key));
@@ -75,7 +106,14 @@ const STEP = 1 / 60;
 
 function start() {
   unlockAudio();
-  state = createState(value('level') as Difficulty, Math.random, { ...rules, goalsToWin: value('goals') as number, matchSeconds: value('length') as number, keeper: value('keeper') === 1 });
+  const keeper = num('keeper') === 1, life = num('life') === 1;
+  const played: Rules = {
+    ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'),
+    keeper, noKeeper: !keeper, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
+    goat: life, carEvery: life ? rules.carEvery : [1e9, 1e9],
+  };
+  state = createState(value('level') as Difficulty, Math.random, played);
+  [...$('kicker-list').children].forEach((b, slot) => ((b as HTMLElement).hidden = slot >= played.teamSize));
   running = true; paused = false; picking = false; replay = null; history = [];
   previous = current = capture(state);
   $('menu').hidden = true; $('result').textContent = '';
@@ -95,6 +133,7 @@ const slotName = (slot: number) => `${mine[slot].number} ${NAMES[0][slot]}`;
 
 // ---- your squad: names, numbers and looks, kept on this device ----
 const mine = loadSquad();
+if (value('sound') === 0) toggleMute();
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
   hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
@@ -128,9 +167,9 @@ for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
     if (key === 'number') change({ number: (mine[editing].number % 99) + 1 });
     else change({ [key]: ((mine[editing][key] as number) + 1) % SIZES[key]! });
   });
-$('edit-next').addEventListener('click', () => { editing = (editing + 1) % rules.teamSize; showSquad(); });
+$('edit-next').addEventListener('click', () => { editing = (editing + 1) % mine.length; showSquad(); });
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
-for (let slot = 0; slot < rules.teamSize; slot++) {
+for (let slot = 0; slot < mine.length; slot++) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = slotName(slot);
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
@@ -140,7 +179,7 @@ mine.forEach((c, slot) => view?.customise(slot, c));
 showSquad();
 
 // ---- set pieces: choose who takes it ----
-const yourSetPiece = () => running && !replay && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter');
+const yourSetPiece = () => running && !replay && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
 
 $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
 
@@ -165,7 +204,7 @@ function hud() {
   $('score-them').textContent = String(state.score[1]);
   const t = Math.ceil(state.time);
   $('clock').textContent = state.suddenDeath ? 'NEXT GOAL' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-  $('target').textContent = `TO ${state.rules.goalsToWin}`;
+  $('target').textContent = state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
   const haveBall = state.ball.owner === state.players[state.active];
   $('shoot').textContent = haveBall ? 'Shoot' : 'Tackle';
   $('pass').textContent = haveBall ? 'Pass' : 'Switch';

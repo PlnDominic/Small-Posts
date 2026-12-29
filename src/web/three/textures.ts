@@ -65,11 +65,28 @@ export interface Line { x: number; z: number; w: number; d: number; ring?: numbe
  * The whole ground in one painting: pale sandy earth with fine grain, darker worn patches,
  * red earth along one side and faded chalk lines. `W` and `D` are its size in metres.
  */
-export function ground(W: number, D: number, redFrom: number, lines: Line[], res = 768): THREE.MeshStandardMaterial {
+export function ground(W: number, D: number, redFrom: number, lines: Line[], res = 768, kind: 'sand' | 'clay' | 'astro' = 'sand'): THREE.MeshStandardMaterial {
   const h = Math.round((res * D) / W);
-  const sand = rgb('#c4a477'), pale = rgb('#d8bf95'), dark = rgb('#a8835a'), red = rgb('#96542f'), chalk = rgb('#efe6d3'), green = rgb('#76783a');
+  const turf = kind === 'astro', clay = kind === 'clay';
+  const sand = rgb(clay ? '#a9653c' : '#c4a477'), pale = rgb(clay ? '#bd7c4e' : '#d8bf95'), dark = rgb(clay ? '#85482a' : '#a8835a'), red = rgb(clay ? '#6f8036' : '#96542f'), chalk = rgb('#efe6d3'), green = rgb('#76783a');
+  const painted = (x: number, z: number) => {
+    let paint = 0;
+    for (const l of lines) {
+      const off = l.ring ? Math.abs(Math.hypot(x - l.x, z - l.z) - l.ring) - l.w / 2 : Math.max(Math.abs(x - l.x) - l.w / 2, Math.abs(z - l.z) - l.d / 2);
+      paint = Math.max(paint, 1 - step(-0.01, 0.05, off));
+    }
+    return paint;
+  };
   const map = texture(res, h, (u, v, px, py) => {
     const x = (u - 0.5) * W, z = (0.5 - v) * D; // where this pixel lies in the world
+    if (turf) {
+      // mown stripes across the pitch, black rubber crumbs, crisp painted lines
+      let c = rgb(Math.floor((z + D) / 2.4) % 2 ? '#2f7d3a' : '#286c32');
+      c = mix(c, rgb('#1f5427'), step(0.55, 0.85, fbm(u, v, 30, 61)) * 0.5);
+      const g = (noise(u, v, 256, 7) - 0.5) * 22 + (hash(px, py, 1) - 0.5) * 34;
+      c = hash(px, py, 62) > 0.985 ? rgb('#151b16') : [c[0] + g * 0.6, c[1] + g, c[2] + g * 0.5];
+      return mix(c, rgb('#eef4ee'), painted(x, z) * 0.92);
+    }
     let c = mix(sand, pale, step(0.45, 0.75, fbm(u, v, 9, 3)));
     c = mix(c, dark, step(0.5, 0.78, fbm(u, v, 17, 11)) * 0.7);
     const edge = x - redFrom + (fbm(u, v, 24, 5) - 0.5) * 2.4;
@@ -79,17 +96,13 @@ export function ground(W: number, D: number, redFrom: number, lines: Line[], res
     const grain = (noise(u, v, 256, 7) - 0.5) * 26 + (hash(px, py, 1) - 0.5) * 30;
     c = [c[0] + grain, c[1] + grain, c[2] + grain * 0.9];
     if (hash(px >> 1, py >> 1, 9) > 0.992) c = mix(c, dark, 0.8);
-    let paint = 0;
-    for (const l of lines) {
-      const off = l.ring ? Math.abs(Math.hypot(x - l.x, z - l.z) - l.ring) - l.w / 2 : Math.max(Math.abs(x - l.x) - l.w / 2, Math.abs(z - l.z) - l.d / 2);
-      paint = Math.max(paint, 1 - step(-0.01, 0.05, off));
-    }
+    const paint = painted(x, z);
     return paint ? mix(c, chalk, paint * (0.35 + 0.55 * step(0.3, 0.6, noise(u, v, 120, 31)))) : c;
   });
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   const bumps = normalMap(256, (u, v) => fbm(u, v, 32, 41) * 0.7 + noise(u, v, 128, 42) * 0.3, 2.2);
   bumps.repeat.set(W / 3, D / 3);
-  const material = new THREE.MeshStandardMaterial({ map, normalMap: bumps, roughness: 0.96 });
+  const material = new THREE.MeshStandardMaterial({ map, normalMap: bumps, roughness: turf ? 0.82 : 0.96, normalScale: new THREE.Vector2(turf ? 0.4 : 1, turf ? 0.4 : 1) });
   // one painting cannot hold sand grains for a whole pitch: a small tile of them is laid over it
   const grains = texture(256, 256, (u, v, px, py) => { const k = 205 + (noise(u, v, 64, 51) - 0.5) * 70 + (hash(px, py, 52) - 0.5) * 60 + (hash(px >> 2, py >> 2, 53) > 0.95 ? -55 : 0); return [k, k, k]; }, false);
   material.userData.detail = { map: grains, repeat: [W / 2.2, D / 2.2] };

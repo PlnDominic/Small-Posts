@@ -108,3 +108,17 @@ pixel with grain, red earth on one side and faded chalk lines; low golden sun wi
 higher camera aimed past the player; narrower pitch so the wall, houses, trees and poles stand
 close; textured walls and rusty roofs, leafy trees and palms, washing lines, kiosk, motorbikes;
 onlookers on the touchline; relaxed arms. All textures are computed in code, so nothing to license.
+
+## Match settings, parks and movement (29 December 2026)
+
+Rules tab: ready-made sets (traditional small poles, small-sided with keeper, or your own), goal
+width, keeper, fouls, 15 foot penalty, goal kick, gutter, goat and taxi. Match tab: park, time of
+day, opponents (four levels), first-to or golden goal, length, 1 to 5 a side. Settings are kept on
+the device and checked when read back.
+
+Play fixes: dribbling by the kerb no longer gives a gutter ball; soft balls come back off the kerb;
+restarts are quicker and start on a button press; your player meets a loose ball when you are not
+steering; teammates offer a clear pass. Players lean as they speed up and brake, sit lower with the
+ball, stand on their toes watching it, and turn in wider arcs at full pace.
+
+Not built from the brief yet: half-time, substitutions, handball, dangerous play, referee.

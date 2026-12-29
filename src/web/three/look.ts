@@ -13,11 +13,14 @@ export interface Custom {
   shirt: number; shorts: number; socks: number; boots: number;
 }
 
-const NAMES = ['Kofi', 'Ekow', 'Yaw', 'Fiifi', 'Kojo', 'Kwesi', 'Nii', 'Selorm'];
-/** Eight different people to start with: slot 0..3 are yours, 4..7 the other side. */
+const NAMES = ['Kofi', 'Ekow', 'Yaw', 'Fiifi', 'Kojo', 'Kwesi', 'Nii', 'Selorm', 'Ato', 'Ebo'];
+export const MAX_SIDE = 5;
+/** Where a player's starting look is kept: the fifth of each side came later, so sits at the end. */
+export const lookIndex = (team: number, slot: number) => (slot < 4 ? team * 4 + slot : 8 + team);
+/** Ten different people to start with. */
 export const defaults = (i: number): Custom => ({
-  name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6][i], hair: [1, 5, 0, 4, 2, 6, 3, 0][i], face: [0, 4, 3, 1, 2, 0, 1, 4][i],
-  skin: [2, 1, 4, 0, 3, 2, 5, 1][i], shirt: 0, shorts: 0, socks: 0, boots: i % 2 ? 0 : 1,
+  name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [1, 5, 0, 4, 2, 6, 3, 0, 2, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
+  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], shirt: 0, shorts: 0, socks: 0, boots: i % 2 ? 0 : 1,
 });
 
 const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, shirt: SHIRTS.length, shorts: SHORTS.length, socks: SOCKS.length, boots: BOOTS.length };
@@ -38,7 +41,7 @@ const KEY = 'small-posts-squad';
 export function loadSquad(): Custom[] {
   let saved: unknown[] = [];
   try { const x = JSON.parse(localStorage.getItem(KEY) ?? '[]'); if (Array.isArray(x)) saved = x; } catch { /* no storage here */ }
-  return [0, 1, 2, 3].map((i) => clean(saved[i], i));
+  return [0, 1, 2, 3, 4].map((slot) => clean(saved[slot], lookIndex(0, slot)));
 }
 export function saveSquad(squad: Custom[]) {
   try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch { /* kept for this visit only */ }

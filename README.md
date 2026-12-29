@@ -1,6 +1,6 @@
 # Small Poles
 
-Ghanaian street football for the phone browser: two tiny goals, no keeper, no referee. Three a side against the computer.
+Ghanaian street football for the phone browser: two tiny goals, no keeper, no referee. One to five a side against the computer, on a community park, a school park or astro turf, by day or night.
 
 ## Run it
 Needs Node.js 22.

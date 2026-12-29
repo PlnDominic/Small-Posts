@@ -45,17 +45,30 @@
     <p id="result" role="status"></p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="match" aria-selected="true">Match</button>
+      <button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button>
       <button type="button" role="tab" data-tab="gameplay" aria-selected="false">Gameplay</button>
       <button type="button" role="tab" data-tab="squad" aria-selected="false">Squad</button>
     </div>
     <div class="rows" data-panel="match">
+      <button type="button" data-option="park">Park <b></b></button>
+      <button type="button" data-option="time">Time <b></b></button>
       <button type="button" data-option="level">Opponents <b></b></button>
       <button type="button" data-option="goals">Winner <b></b></button>
       <button type="button" data-option="length">Until dark <b></b></button>
+      <button type="button" data-option="players">Players <b></b></button>
       <button type="button" id="ball-row">Ball <b id="ball-name"></b></button>
     </div>
-    <div class="rows" data-panel="gameplay" hidden>
+    <div class="rows" data-panel="rules" hidden>
+      <button type="button" data-option="preset">Rules <b></b></button>
+      <button type="button" data-option="width">Goal width <b></b></button>
       <button type="button" data-option="keeper">Goal <b></b></button>
+      <button type="button" data-option="fouls">Fouls <b></b></button>
+      <button type="button" data-option="penalty">Foul near goal <b></b></button>
+      <button type="button" data-option="goalkick">Past the goal line <b></b></button>
+      <button type="button" data-option="gutter">Touchline <b></b></button>
+      <button type="button" data-option="life">Street <b></b></button>
+    </div>
+    <div class="rows" data-panel="gameplay" hidden>
       <button type="button" data-option="weather">Weather <b></b></button>
       <button type="button" data-option="camera">Camera <b></b></button>
       <button type="button" data-option="sound">Sound <b></b></button>

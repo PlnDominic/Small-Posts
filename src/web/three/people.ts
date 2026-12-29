@@ -204,6 +204,9 @@ export interface Pose {
   fall?: number; // 0..1 through going down and getting up again
   despair?: boolean; // hands on head
   arm?: number; lean?: number; // how this person runs
+  ready?: number; // 0..1 on their toes: knees bent, arms loose, watching the ball
+  surge?: number; // -1 braking .. 1 driving off
+  dribble?: boolean; // ball at feet: lower, arms out for balance
 }
 
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -240,27 +243,30 @@ export function pose(p: Person, o: Pose) {
   const move = smooth(0.05, 1.2, speed), run = smooth(2, 4.5, speed), sprint = smooth(5.5, 7.8, speed);
   const u = ((o.stride ?? 0) / (Math.PI * 2)) * ((o.back ?? 0) > 0.5 ? -1 : 1), // backwards: the cycle reverses
     side = Math.abs(o.side ?? 0), breathe = Math.sin(t * 1.9) * 0.02 * (1 - move), sway = Math.sin(t * 0.8) * 0.02 * (1 - move);
+  const low = Math.max((o.ready ?? 0) * (1 - move), o.dribble ? 0.6 : 0), surge = (o.surge ?? 0) * move;
+  const shift = Math.sin(t * 2.3) * 0.06 * (o.ready ?? 0) * (1 - move); // weight from foot to foot
   const legs = (['L', 'R'] as const).map((side, i) => {
     const phase = u + i * 0.5;
     const read = (key: 'hip' | 'knee' | 'ankle') => move * THREE.MathUtils.lerp(at(WALK[key], phase), at(RUNNING[key], phase) * (1 + sprint * 0.12), run);
-    const hip = read('hip') + 0.05 * (1 - move), knee = read('knee') + 0.1 * (1 - move), ankle = read('ankle');
+    const dip = i === 0 ? shift : -shift;
+    const hip = read('hip') + 0.05 * (1 - move) + low * 0.3 + dip, knee = read('knee') + 0.1 * (1 - move) + low * 0.55 + dip * 2, ankle = read('ankle') + low * 0.25 + dip;
     // side-stepping: legs open and close sideways, and swing less forward
     const out = (i === 0 ? 1 : -1) * Math.sign(p.bones.thighL.position.x || 1);
-    turn(p, `thigh${side}`, -hip * (1 - Math.abs(o.side ?? 0) * 0.75), (side === 'L' ? 0.015 : -0.015) + out * Math.abs(o.side ?? 0) * (0.14 + 0.16 * Math.max(0, Math.sin((phase + 0.1) * Math.PI * 2))));
+    turn(p, `thigh${side}`, -hip * (1 - Math.abs(o.side ?? 0) * 0.75), (side === 'L' ? 0.015 : -0.015) + out * low * 0.07 * (1 - move) + out * Math.abs(o.side ?? 0) * (0.14 + 0.16 * Math.max(0, Math.sin((phase + 0.1) * Math.PI * 2))));
     turn(p, `shin${side}`, knee);
     turn(p, `foot${side}`, -ankle - (1 - move) * 0.05);
     return { hip, knee };
   });
-  turn(p, 'spine', 0.04 + (0.09 * run + 0.06 * sprint) * (o.lean ?? 1) * (1 - (o.back ?? 0) * 1.4) + side * 0.12 + breathe, sway);
+  turn(p, 'spine', 0.04 + (0.09 * run + 0.06 * sprint) * (o.lean ?? 1) * (1 - (o.back ?? 0) * 1.4) + side * 0.12 + breathe + low * 0.2 + surge * (surge > 0 ? 0.2 : 0.26), sway);
   turn(p, 'chest', 0.04 * run + breathe, -sway);
-  turn(p, 'neck', -0.06 * run);
-  turn(p, 'head', -0.06 * run - 0.04 * sprint);
+  turn(p, 'neck', -0.06 * run - low * 0.08);
+  turn(p, 'head', -0.06 * run - 0.04 * sprint - low * 0.08 + (o.dribble ? 0.22 : 0)); // eyes on the ball
   twist(p, 'chest', Math.sin(u * Math.PI * 2) * (0.07 + 0.08 * run) * move);
   // each arm swings against the leg on its own side
-  turn(p, 'armL', -(legs[1].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1), side * 0.12);
-  turn(p, 'armR', -(legs[0].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1), -side * 0.12);
-  bend(p, 'foreL', 'armL', -(0.12 + run * 0.95 + Math.max(0, legs[1].hip) * 0.2));
-  bend(p, 'foreR', 'armR', -(0.12 + run * 0.95 + Math.max(0, legs[0].hip) * 0.2));
+  turn(p, 'armL', -(legs[1].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1) - low * 0.1, side * 0.12 + low * 0.24 * (Math.sign(p.bones.armL.position.x) || 1));
+  turn(p, 'armR', -(legs[0].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1) - low * 0.1, -side * 0.12 - low * 0.24 * (Math.sign(p.bones.armL.position.x) || 1));
+  bend(p, 'foreL', 'armL', -(0.12 + run * 0.95 + low * 0.5 + Math.max(0, legs[1].hip) * 0.2));
+  bend(p, 'foreR', 'armR', -(0.12 + run * 0.95 + low * 0.5 + Math.max(0, legs[0].hip) * 0.2));
   // put the lower foot on the ground; a runner also leaves it briefly
   const thigh = p.bones.shinL.position.length(), shin = p.bones.footL.position.length();
   const reach = Math.max(...legs.map(({ hip, knee }) => thigh * Math.cos(hip) + shin * Math.cos(hip - knee)));
@@ -273,6 +279,10 @@ export function pose(p: Person, o: Pose) {
     turn(p, 'shinR', Math.max(0, back) * 1.4 + 0.1);
     turn(p, 'armL', -swing * 0.9, 0.5); turn(p, 'armR', swing * 0.5, -0.3);
     turn(p, 'chest', 0.15 - swing * 0.2);
+    // the standing leg gives as the other swings through
+    const give = Math.sin(o.kick * Math.PI);
+    turn(p, 'thighL', -0.28 * give); turn(p, 'shinL', 0.5 * give);
+    hipY -= 0.05 * give;
   }
   if (o.slide) {
     turn(p, 'thighR', -0.75); turn(p, 'shinR', 0.1); turn(p, 'thighL', 0.15); turn(p, 'shinL', 1.5);

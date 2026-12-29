@@ -23,7 +23,7 @@ export function think(s: State, p: Player) {
       return;
     }
     const mate = nearest(s, p.team, goal, p);
-    if (pressure(s, p) < 11 && mate !== p && pressure(s, mate) > 9 && s.rand() < 0.55) {
+    if (pressure(s, p) < 11 && mate.team === p.team && mate !== p && pressure(s, mate) > 9 && s.rand() < 0.55) {
       passTo(s, p, sub(mate.pos, p.pos));
       return;
     }
@@ -39,7 +39,7 @@ export function think(s: State, p: Player) {
   const post = v(FIELD.w / 2, ownY);
   if (isKeeper(s, p) && !(owner?.team === p.team)) return keep(s, p, post);
   const chaser = nearest(s, p.team, ball.pos);
-  const isBack = p.slot === s.rules.teamSize - 1;
+  const isBack = s.rules.teamSize > 1 && p.slot === s.rules.teamSize - 1;
   // A shot coming our way: step into its path.
   if (!owner && len(ball.vel) > 30 && (ownY - ball.pos.y) * ball.vel.y > 0 && (isBack || chaser === p)) {
     const path = norm(ball.vel), rel = sub(p.pos, ball.pos);
@@ -71,7 +71,12 @@ export function think(s: State, p: Player) {
   // Support: spread into space ahead of or behind the ball.
   const lane = (FIELD.w * (p.slot + 0.5)) / s.rules.teamSize;
   const ahead = p.slot % 2 === 1 ? 26 : -16;
-  go(p, v(lane, clamp(ball.pos.y + dir * ahead, GOAL.inset + 14, FIELD.h - GOAL.inset - 14)));
+  const y = clamp(ball.pos.y + dir * ahead, GOAL.inset + 14, FIELD.h - GOAL.inset - 14);
+  // offer a clear ball: not on top of the carrier, and away from the nearest marker
+  let x = Math.abs(lane - ball.pos.x) < 18 ? ball.pos.x + (ball.pos.x > FIELD.w / 2 ? -22 : 22) : lane;
+  const marker = nearest(s, (1 - p.team) as Team, v(x, y));
+  if (dist(marker.pos, v(x, y)) < 12) x += x > marker.pos.x ? 12 : -12;
+  go(p, v(clamp(x, 8, FIELD.w - 8), y));
 }
 
 /** The keeper: narrow the angle, read the shot, then spring across to meet it. */

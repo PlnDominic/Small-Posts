@@ -160,3 +160,81 @@ describe('contact', () => {
     expect(victim.down).toBeLessThanOrEqual(0);
   });
 });
+
+describe('match settings', () => {
+  const quiet = { ...rules, goat: false, carEvery: [999, 999] as [number, number] };
+  it('plays a whole match at every team size, with and without a keeper', () => {
+    for (const teamSize of [1, 2, 3, 4, 5])
+      for (const keeper of [false, true]) {
+        const s = createState('expert', seeded(teamSize * 77 + 1), { ...quiet, teamSize, keeper, noKeeper: !keeper, matchSeconds: 90 });
+        for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) step(s, noControls(), 1 / 60);
+        expect(s.phase).toBe('over');
+        expect(s.players.length).toBe(teamSize * 2);
+      }
+  });
+  it('ends on the first goal in golden goal', () => {
+    const s = createState('normal', seeded(5), { ...quiet, goalsToWin: 1 });
+    for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) step(s, noControls(), 1 / 60);
+    expect(s.score[0] + s.score[1]).toBe(1);
+  });
+  const lunge = (patch: Partial<typeof rules>, y: number) => {
+    const s = createState('normal', seeded(), { ...quiet, ...patch }); run(s, 4);
+    const victim = s.players[0], by = s.players[s.rules.teamSize];
+    s.players.forEach((o, i) => { if (o !== victim && o !== by) o.pos = v(70, 20 + i * 12); });
+    victim.pos = v(38, y); victim.face = v(0, -1); s.ball.owner = victim; s.active = 0;
+    by.pos = v(38, y + 6); by.face = v(0, -1); by.lunge = 0.2; by.think = 9; by.aiMove = v(0, -1); by.cooldown = 0;
+    step(s, noControls(), 1 / 60);
+    return s;
+  };
+  it('gives a 15 foot penalty for a foul close to goal, only when that rule is on', () => {
+    const near = goalY(1) + 18;
+    const s = lunge({ penalty: 15.2 }, near);
+    expect([s.phase, s.penalty]).toEqual(['foul', true]);
+    expect(dist(s.ball.pos, v(38, goalY(1)))).toBeCloseTo(15.2);
+    run(s, 2.1);
+    expect(dist(s.players[0].pos, v(38, goalY(1)))).toBeLessThan(18);
+    expect(lunge({ penalty: 0 }, near).penalty).toBe(false);
+    expect(lunge({ fouls: false }, near).phase).toBe('play');
+  });
+  it('does not call a gutter ball while you dribble along the kerb', () => {
+    const s = playing();
+    const me = s.players[0];
+    s.ball.owner = me; s.active = 0; me.pos = v(3.2, 75); me.face = v(-1, 0);
+    for (const o of s.players) if (o.team === 1) { o.pos = v(70, 10 + o.slot * 8); o.think = 9; }
+    step(s, noControls(), 1 / 60);
+    expect(s.phase).toBe('play');
+  });
+  it('rolls a soft ball back off the kerb and lets a hard one into the gutter', () => {
+    for (const [speed, phase] of [[-20, 'play'], [-60, 'gutter']] as const) {
+      const s = playing();
+      s.ball.owner = null; s.ball.pos = v(2, 75); s.ball.vel = v(speed, 0);
+      for (const p of s.players) p.cooldown = 1;
+      step(s, noControls(), 1 / 30);
+      expect(s.phase).toBe(phase);
+    }
+  });
+  it('gives a goal kick when the attackers put it wide of the goal, and play goes on if the defenders did', () => {
+    const y = goalY(1);
+    const wide = (lastTouch: 0 | 1, goalKick = true) => {
+      const s = createState('normal', seeded(), { ...quiet, goalKick }); run(s, 4);
+      for (const p of s.players) { p.cooldown = 1; p.pos = v(10, 100 + p.slot * 8); p.think = 9; }
+      s.ball.owner = null; s.ball.lastTouch = lastTouch; s.ball.pos = v(60, y + 0.5); s.ball.vel = v(0, -40);
+      step(s, noControls(), 1 / 30);
+      return s;
+    };
+    const s = wide(0);
+    expect([s.phase, s.kickoff]).toEqual(['goalkick', 1]);
+    run(s, 1.3);
+    expect(s.phase).toBe('play');
+    const owner = (s.ball as { owner: { team: number; pos: { y: number } } | null }).owner!;
+    expect(owner.team).toBe(1);
+    for (const p of s.players) if (p.team === 0) expect(p.pos.y - owner.pos.y).toBeGreaterThan(20);
+    expect(wide(1).phase).toBe('play');
+    expect(wide(0, false).phase).toBe('play');
+  });
+  it('counts a wide shot only when the goal is set wide', () => {
+    const y = goalY(1);
+    expect(crossedGoal(v(44, y + 2), v(44, y - 2), 1, 9)).toBe(true);
+    expect(crossedGoal(v(44, y + 2), v(44, y - 2), 1, 4.5)).toBe(false);
+  });
+});
