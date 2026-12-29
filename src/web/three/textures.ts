@@ -1,80 +1,136 @@
-// PBR surfaces painted in code: colour plus a bump and roughness map.
+// Surfaces computed pixel by pixel (no image files, so nothing to license). All noise
+// tiles without seams.
 import * as THREE from 'three';
-import { paint, mat } from './kit';
-import { fbm } from './sky';
 
-const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+// integer hashing: much quicker on a phone than the usual sine trick
+const hash = (x: number, y: number, s: number) => {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s + 1, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
 
-function speckle(c: CanvasRenderingContext2D, size: number, base: string, specks: string[], n: number, big: number, seed: number) {
-  const rand = seeded(seed);
-  c.fillStyle = base; c.fillRect(0, 0, size, size);
-  for (let i = 0; i < n; i++) {
-    c.fillStyle = specks[i % specks.length]; c.globalAlpha = 0.25 + rand() * 0.4;
-    c.beginPath(); c.arc(rand() * size, rand() * size, rand() * (i % 50 === 0 ? big : 2.5) + 0.4, 0, Math.PI * 2); c.fill();
-  }
-  c.globalAlpha = 1;
+/** Value noise that repeats every `period` cells. u, v in 0..1. */
+export function noise(u: number, v: number, period: number, seed: number): number {
+  const x = u * period, y = v * period, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+  const wrap = (n: number) => ((n % period) + period) % period;
+  const s = fx * fx * (3 - 2 * fx), t = fy * fy * (3 - 2 * fy);
+  const a = hash(wrap(i), wrap(j), seed), b = hash(wrap(i + 1), wrap(j), seed), c = hash(wrap(i), wrap(j + 1), seed), d = hash(wrap(i + 1), wrap(j + 1), seed);
+  return (a * (1 - s) + b * s) * (1 - t) + (c * (1 - s) + d * s) * t;
+}
+const fbm = (u: number, v: number, period: number, seed: number) =>
+  noise(u, v, period, seed) * 0.55 + noise(u, v, period * 2, seed + 1) * 0.3 + noise(u, v, period * 4, seed + 2) * 0.15;
+
+type RGB = [number, number, number];
+const rgb = (hex: string): RGB => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
+const mix = (a: RGB, b: RGB, k: number): RGB => { const t = Math.max(0, Math.min(1, k)); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+const step = (lo: number, hi: number, x: number) => { const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
+
+export function texture(w: number, h: number, pixel: (u: number, v: number, x: number, y: number) => RGB, colour = true): THREE.DataTexture {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const c = pixel((x + 0.5) / w, (y + 0.5) / h, x, y), i = (y * w + x) * 4;
+      data[i] = Math.max(0, Math.min(255, c[0])); data[i + 1] = Math.max(0, Math.min(255, c[1])); data[i + 2] = Math.max(0, Math.min(255, c[2])); data[i + 3] = 255;
+    }
+  const t = new THREE.DataTexture(data, w, h);
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
 }
 
-/** A tangent-space normal map from the slopes of a height painting. */
-export function normalsFrom(height: Uint8ClampedArray, size: number, strength: number): Uint8Array {
+/** A tangent-space normal map from the slopes of a height painting (red channel). */
+export function normalsFrom(height: Uint8ClampedArray | Uint8Array, size: number, strength: number): Uint8Array {
   const out = new Uint8Array(size * size * 4);
   const h = (x: number, y: number) => height[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      // rows of the painting run downwards, texture v runs upwards
-      const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y - 1) - h(x, y + 1)) * strength;
+      const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y + 1) - h(x, y - 1)) * strength; // data rows run up in v
       const len = Math.hypot(dx, dy, 1);
       out.set([128 - (dx / len) * 127, 128 - (dy / len) * 127, 128 + 127 / len, 255], (y * size + x) * 4);
     }
   return out;
 }
-
-function normalMap(height: THREE.CanvasTexture, strength: number): THREE.DataTexture {
-  const el = height.image as HTMLCanvasElement, size = el.width;
-  const data = normalsFrom(el.getContext('2d')!.getImageData(0, 0, size, size).data, size, strength);
-  const t = new THREE.DataTexture(data, size, size);
-  t.flipY = false; t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.copy(height.repeat);
-  t.needsUpdate = true;
+function normalMap(size: number, height: (u: number, v: number) => number, strength: number): THREE.DataTexture {
+  const h = texture(size, size, (u, v) => { const k = height(u, v) * 255; return [k, k, k]; }, false);
+  const t = texture(size, size, () => [128, 128, 255], false);
+  (t.image.data as Uint8Array).set(normalsFrom(h.image.data as Uint8Array, size, strength));
   return t;
 }
 
-function surface(colour: THREE.CanvasTexture | null, height: THREE.CanvasTexture | null, fallback: string, rx: number, ry: number, roughness: number, bumpScale: number) {
-  if (!colour || !height) return mat(fallback);
-  for (const t of [colour, height]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); }
-  height.colorSpace = THREE.NoColorSpace;
-  // canvas textures are flipped on upload, data textures are not: flip the rows to match
-  const n = normalMap(height, bumpScale);
-  const rows = n.image.data as Uint8Array, size = n.image.width, flipped = new Uint8Array(rows.length);
-  for (let y = 0; y < size; y++) flipped.set(rows.subarray(y * size * 4, (y + 1) * size * 4), (size - 1 - y) * size * 4);
-  rows.set(flipped);
-  return new THREE.MeshStandardMaterial({ map: colour, normalMap: n, roughnessMap: height, roughness });
+export interface Line { x: number; z: number; w: number; d: number; ring?: number }
+
+/**
+ * The whole ground in one painting: pale sandy earth with fine grain, darker worn patches,
+ * red earth along one side and faded chalk lines. `W` and `D` are its size in metres.
+ */
+export function ground(W: number, D: number, redFrom: number, lines: Line[], res = 768): THREE.MeshStandardMaterial {
+  const h = Math.round((res * D) / W);
+  const sand = rgb('#c4a477'), pale = rgb('#d8bf95'), dark = rgb('#a8835a'), red = rgb('#96542f'), chalk = rgb('#efe6d3'), green = rgb('#76783a');
+  const map = texture(res, h, (u, v, px, py) => {
+    const x = (u - 0.5) * W, z = (0.5 - v) * D; // where this pixel lies in the world
+    let c = mix(sand, pale, step(0.45, 0.75, fbm(u, v, 9, 3)));
+    c = mix(c, dark, step(0.5, 0.78, fbm(u, v, 17, 11)) * 0.7);
+    const edge = x - redFrom + (fbm(u, v, 24, 5) - 0.5) * 2.4;
+    c = mix(c, red, step(0, 1.4, edge));
+    c = mix(c, green, step(0.66, 0.82, fbm(u, v, 40, 21)) * step(8, 12, Math.abs(x)) * 0.55); // weeds at the edges
+    // grain: coarse crumbs and fine sand
+    const grain = (noise(u, v, 256, 7) - 0.5) * 26 + (hash(px, py, 1) - 0.5) * 30;
+    c = [c[0] + grain, c[1] + grain, c[2] + grain * 0.9];
+    if (hash(px >> 1, py >> 1, 9) > 0.992) c = mix(c, dark, 0.8);
+    let paint = 0;
+    for (const l of lines) {
+      const off = l.ring ? Math.abs(Math.hypot(x - l.x, z - l.z) - l.ring) - l.w / 2 : Math.max(Math.abs(x - l.x) - l.w / 2, Math.abs(z - l.z) - l.d / 2);
+      paint = Math.max(paint, 1 - step(-0.01, 0.05, off));
+    }
+    return paint ? mix(c, chalk, paint * (0.35 + 0.55 * step(0.3, 0.6, noise(u, v, 120, 31)))) : c;
+  });
+  map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  const bumps = normalMap(256, (u, v) => fbm(u, v, 32, 41) * 0.7 + noise(u, v, 128, 42) * 0.3, 2.2);
+  bumps.repeat.set(W / 3, D / 3);
+  const material = new THREE.MeshStandardMaterial({ map, normalMap: bumps, roughness: 0.96 });
+  // one painting cannot hold sand grains for a whole pitch: a small tile of them is laid over it
+  const grains = texture(256, 256, (u, v, px, py) => { const k = 205 + (noise(u, v, 64, 51) - 0.5) * 70 + (hash(px, py, 52) - 0.5) * 60 + (hash(px >> 2, py >> 2, 53) > 0.95 ? -55 : 0); return [k, k, k]; }, false);
+  material.userData.detail = { map: grains, repeat: [W / 2.2, D / 2.2] };
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.grains = { value: grains };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D grains;')
+      .replace('#include <map_fragment>', `#include <map_fragment>\n      diffuseColor.rgb *= texture2D(grains, vMapUv * vec2(${(W / 2.2).toFixed(2)}, ${(D / 2.2).toFixed(2)})).r * 1.25;`);
+  };
+  return material;
 }
 
-export const laterite = () => surface(
-  paint(1024, 1024, (c) => {
-    speckle(c, 1024, '#b56a3a', ['#97522c', '#cd8d56', '#8a4a28', '#dca670'], 14000, 14, 7);
-    for (let px = 0; px < 1024; px += 16)
-      for (let py = 0; py < 1024; py += 16) {
-        const n = fbm(px / 150, py / 150) - 0.47;
-        c.fillStyle = n > 0 ? `rgba(240,200,150,${Math.min(0.4, n * 1.1)})` : `rgba(95,45,20,${Math.min(0.4, -n * 1.1)})`;
-        c.fillRect(px, py, 16, 16);
-      }
-  }),
-  paint(512, 512, (c) => speckle(c, 512, '#d8d8d8', ['#777', '#fff', '#999'], 9000, 6, 8)),
-  '#b56a3a', 4, 5, 1, 2.2);
+const cache = new Map<string, THREE.MeshStandardMaterial>();
+const cached = (key: string, make: () => THREE.MeshStandardMaterial) => { let m = cache.get(key); if (!m) cache.set(key, (m = make())); return m; };
 
-export const plaster = (tint: string) => surface(
-  paint(512, 512, (c) => speckle(c, 512, tint, ['#00000055', '#ffffff55', '#8a5a3855'], 2600, 26, 9)),
-  paint(512, 512, (c) => speckle(c, 512, '#dddddd', ['#888', '#fff'], 5000, 8, 10)),
-  tint, 3, 1, 0.95, 1.4);
+let roughWall: THREE.DataTexture | undefined;
+/** Painted cement block wall: rain streaks, splashed earth at the foot, cracks and bare patches. */
+export const plaster = (tint: string) => cached('p' + tint, () => {
+  const base = rgb(tint), dirt = rgb('#7a5a3c'), bare = rgb('#8f8578'), crack = rgb('#4a4038');
+  const map = texture(256, 256, (u, v, px, py) => {
+    let c = mix(base, dirt, step(0.5, 0.8, fbm(u, v, 5, 2)) * 0.3);
+    c = mix(c, dirt, step(0.45, 0.85, noise(u, 0.5, 48, 4)) * step(0.45, 1, v) * 0.45); // streaks from the top
+    c = mix(c, dirt, (1 - step(0.02, 0.28, v + (fbm(u, v, 12, 8) - 0.5) * 0.2)) * 0.75); // splash at the foot
+    if (fbm(u, v, 7, 13) > 0.7) c = mix(bare, dirt, noise(u, v, 60, 14) * 0.5);
+    if (Math.abs(fbm(u, v, 6, 17) - 0.5) < 0.005 && noise(u, v, 3, 18) > 0.62) c = crack;
+    const g = (hash(px, py, 5) - 0.5) * 14;
+    return [c[0] + g, c[1] + g, c[2] + g];
+  });
+  roughWall ??= normalMap(128, (u, v) => fbm(u, v, 24, 19), 1.6); // one for every wall
+  return new THREE.MeshStandardMaterial({ map, normalMap: roughWall, roughness: 0.93 });
+});
 
-export const rust = (tint: string) => surface(
-  paint(256, 256, (c) => {
-    speckle(c, 256, tint, ['#5d2f1c', '#c07a46', '#3f2418'], 900, 22, 12);
-    for (let x = 0; x < 256; x += 16) { c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(x, 0, 5, 256); c.fillStyle = 'rgba(255,230,200,.18)'; c.fillRect(x + 8, 0, 3, 256); }
-  }),
-  paint(256, 256, (c) => { c.fillStyle = '#888'; c.fillRect(0, 0, 256, 256); for (let x = 0; x < 256; x += 16) { c.fillStyle = '#fff'; c.fillRect(x + 6, 0, 7, 256); } }),
-  tint, 3, 1, 0.75, 3);
+/** Old zinc roofing: ridges, rust and a few newer sheets. */
+export const rust = (tint: string) => cached('r' + tint, () => {
+  const base = rgb(tint), brown = rgb('#6d3a22'), orange = rgb('#a8603a'), zinc = rgb('#9a9690');
+  const map = texture(256, 256, (u, v, px, py) => {
+    let c = mix(base, brown, step(0.4, 0.7, fbm(u, v, 6, 23)));
+    c = mix(c, orange, step(0.55, 0.8, fbm(u, v, 14, 24)) * 0.7);
+    if (noise(u, 0.3, 7, 25) > 0.72) c = mix(c, zinc, 0.6);
+    const ridge = 0.78 + 0.3 * Math.abs(Math.sin(u * Math.PI * 22)), g = (hash(px, py, 6) - 0.5) * 18;
+    return [c[0] * ridge + g, c[1] * ridge + g, c[2] * ridge + g];
+  });
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.7, metalness: 0.25 });
+});

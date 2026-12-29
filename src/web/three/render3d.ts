@@ -9,7 +9,7 @@ import { person, pose, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
 import { hdrSky } from './sky';
-import { clutter, water, sunbeams, dust, motes, contactShadows, haze } from './effects';
+import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
 import { createPost } from './post';
 
 const KIT = [{ shirt: '#1668d8', shorts: '#14213d', socks: '#14213d' }, { shirt: '#d22f27', shorts: '#1b1b1b', socks: '#e9e4d8' }];
@@ -22,25 +22,29 @@ export const BALLS = [
   { name: 'Lagoon', note: 'White with green patches.', base: '#f4f7f2', mark: '#137a55' },
 ];
 
+export const SUNWARD = new THREE.Vector3(0.66, 0.46, 0.36).normalize();
+const HAZE = '#e3d3b8', SUN = 3.3, FILL = 0.75;
+
 export function buildScene(teamSize: number, mirrors = true) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#f3c98b');
-  scene.fog = new THREE.Fog('#f3c98b', 40, 85);
+  scene.background = new THREE.Color(HAZE);
+  scene.fog = new THREE.Fog(HAZE, 45, 120);
 
-  const sun = new THREE.DirectionalLight('#ffd9a0', 2.3);
-  sun.position.set(14, 20, 12); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  // a low golden sun from over the camera's shoulder: lit walls and long, crisp shadows
+  const sun = new THREE.DirectionalLight('#ffdcab', SUN);
+  sun.position.copy(SUNWARD).multiplyScalar(34); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 1.6; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 30, bottom: -30, near: 1, far: 80 });
-  const sky = new THREE.HemisphereLight('#ffe9c9', '#8a5230', 0.85);
+  const sky = new THREE.HemisphereLight('#c5d8f5', '#a5845c', FILL);
   scene.add(sun, sky);
 
   const { crowd, seller, lit } = street(scene);
   clutter(scene);
   const reflectors = water(scene, mirrors);
   const beams = sunbeams(scene);
+  beams.visible = false; // only dusty air makes them, and it washed the picture out
   const puff = dust(scene);
-  const drift = motes(scene);
   const rain = rainfall(scene, mirrors ? 1100 : 450);
   const banks = haze(scene, mirrors ? 14 : 8);
   let weather: Weather = 'Changing';
@@ -55,7 +59,7 @@ export function buildScene(teamSize: number, mirrors = true) {
     const kit = team === 0 ? { shirt: SHIRTS[c.shirt], shorts: SHORTS[c.shorts], socks: SOCKS[c.socks] } : KIT[1];
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
     const build = squads[team][slot % squads[team].length]; // tall back, lean winger
-    p.root.scale.set(1.12 * build.width, 1.12 * build.height, 1.12 * build.width);
+    p.root.scale.set(1.2 * build.width, 1.2 * build.height, 1.2 * build.width);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); }
     scene.add(p.root); players[i] = p;
   }
@@ -126,9 +130,12 @@ export function buildScene(teamSize: number, mirrors = true) {
   const setReplay = (on: boolean) => { replaying = on; };
   let cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
 
+  let lift = 4.6, reach = 2.5; // camera height, and how far past your player it looks
   function setAspect(aspect: number) {
-    const fov = aspect < 1 ? 62 : 38; // held upright, a phone needs more height to keep some width
-    distance = aspect < 1 ? 11 : 9;
+    const tall = aspect < 1;
+    const fov = tall ? 52 : 36;
+    distance = tall ? 10.2 : 9.6;
+    lift = tall ? 4.5 : 3.3; reach = tall ? 2.6 : 1.8;
     half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
   }
@@ -209,10 +216,10 @@ export function buildScene(teamSize: number, mirrors = true) {
 
     // evening comes as time runs out
     const late = s.suddenDeath ? 1 : clamp((1 - s.time / s.rules.matchSeconds - 0.45) * 1.8, 0, 1);
-    sun.intensity = 2.3 - late * 1.6; sky.intensity = 0.85 - late * 0.25;
-    scene.fog!.color.set('#f3c98b').lerp(new THREE.Color('#38305f'), late);
+    sun.intensity = SUN - late * 2.4; sky.intensity = FILL - late * 0.2;
+    scene.fog!.color.set(HAZE).lerp(new THREE.Color('#38305f'), late);
     if (scene.background instanceof THREE.Color) scene.background.copy(scene.fog!.color);
-    scene.environmentIntensity = 0.55 - late * 0.35;
+    scene.environmentIntensity = 0.4 - late * 0.25;
     scene.backgroundIntensity = 1 - late * 0.82;
     // weather: clouds take the sun, the air thickens and the sand turns dark and shiny
     const wet = rainAt(weather, s.rules.matchSeconds - s.time);
@@ -220,17 +227,16 @@ export function buildScene(teamSize: number, mirrors = true) {
     sky.intensity *= 1 - wet * 0.2;
     const fog = scene.fog as THREE.Fog;
     fog.color.lerp(new THREE.Color(late > 0.5 ? '#2c2f45' : '#8f9aa8'), wet);
-    fog.near = 40 - wet * 14; fog.far = 85 - wet * 27;
+    fog.near = 45 - wet * 20; fog.far = 120 - wet * 55;
     scene.backgroundIntensity *= 1 - wet * 0.55;
     if (scene.background instanceof THREE.Color) scene.background.copy(fog.color);
     floor.color.copy(dry.colour).multiplyScalar(1 - wet * 0.38);
     floor.roughness = dry.roughness - wet * 0.62;
     rain(dt, wet, look);
-    banks(dt, 0.22 + wet * 0.16, fog.color);
+    banks(dt, wet * 0.3, fog.color);
     lit.forEach((m) => (m.emissiveIntensity = 0.06 + Math.max(late, wet * 0.4) * 1.1));
-    beams.opacity = beams.map ? 0.11 * (1 - late) * (1 - wet) : 0;
+    beams.opacity = 0;
     puff(s, dt);
-    drift(dt, Math.max(late, wet));
     ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
 
     // camera: follows the play from the side, never letting your player leave the picture
@@ -241,8 +247,8 @@ export function buildScene(teamSize: number, mirrors = true) {
     look.z += (clamp((you.z + at.z) / 2 - 1, you.z - room, you.z + room) - look.z) * k; // a little ahead
     look.x += ((you.x + at.x) / 2 - look.x) * k;
     const back = distance * near;
-    camera.position.set(look.x + back * 0.96, back * 0.3, look.z);
-    camera.lookAt(look.x, 0.9, look.z);
+    camera.position.set(look.x + back, lift * near, look.z);
+    camera.lookAt(look.x - reach, 0.9, look.z);
   }
 
   /** Replays are filmed low from the touchline, close on the ball. */
@@ -266,11 +272,11 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // filtered, softened by the light's radius
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.0;
   setDetail(!phone);
   const world = buildScene(teamSize, !phone);
   // 5. the HDR sky lights the street and is what you see above it
-  const sky = hdrSky(new THREE.Vector3(14, 20, 12));
+  const sky = hdrSky(SUNWARD);
   const pmrem = new THREE.PMREMGenerator(renderer);
   world.scene.environment = pmrem.fromEquirectangular(sky).texture;
   world.scene.background = sky;

@@ -99,3 +99,12 @@ Named Small Poles (the owner chose, 29 December 2026); the repository keeps its 
 | 7 Online | | | all |
 
 Next: stage 3.
+
+## Look pass after the first real-phone recording (29 December 2026)
+
+Seen on the phone: one saturated orange ground with seams and pebbles, a third of the screen empty
+sky, boxy houses, flat haze, stiff arms, tiny spectators. Changed: pale sandy ground painted per
+pixel with grain, red earth on one side and faded chalk lines; low golden sun with long shadows;
+higher camera aimed past the player; narrower pitch so the wall, houses, trees and poles stand
+close; textured walls and rusty roofs, leafy trees and palms, washing lines, kiosk, motorbikes;
+onlookers on the touchline; relaxed arms. All textures are computed in code, so nothing to license.

@@ -9,9 +9,9 @@ const playing = () => { const s = createState('normal', seeded(), { ...rules, go
 
 describe('goals', () => {
   const y = goalY(1);
-  it('counts a ball between the stones from the front', () => expect(crossedGoal(v(50, y + 2), v(50, y - 2), 1)).toBe(true));
-  it('ignores a ball from behind the posts', () => expect(crossedGoal(v(50, y - 2), v(50, y + 2), 1)).toBe(false));
-  it('ignores a ball wide of the stones', () => expect(crossedGoal(v(70, y + 2), v(70, y - 2), 1)).toBe(false));
+  it('counts a ball between the stones from the front', () => expect(crossedGoal(v(38, y + 2), v(38, y - 2), 1)).toBe(true));
+  it('ignores a ball from behind the posts', () => expect(crossedGoal(v(38, y - 2), v(38, y + 2), 1)).toBe(false));
+  it('ignores a ball wide of the stones', () => expect(crossedGoal(v(58, y + 2), v(58, y - 2), 1)).toBe(false));
 });
 
 describe('house rules', () => {
@@ -75,7 +75,7 @@ describe('set pieces and passing', () => {
     const s = playing();
     const me = s.players[0];
     s.ball.owner = me; s.active = 0;
-    for (const o of s.players) if (o.team === 1) o.pos = v(95, 10 + o.slot * 8); // nobody in the way
+    for (const o of s.players) if (o.team === 1) o.pos = v(70, 10 + o.slot * 8); // nobody in the way
     step(s, { ...noControls(), through: true }, 1 / 60);
     expect(s.ball.owner).toBeNull();
     expect(s.events).toContain('pass');
@@ -95,7 +95,7 @@ describe('ball and body', () => {
     const s = playing();
     const me = s.players[0];
     s.ball.owner = me; s.active = 0;
-    for (const o of s.players) if (o !== me) o.pos = v(95, 10 + o.slot * 8);
+    for (const o of s.players) if (o !== me) o.pos = v(70, 10 + o.slot * 8);
     step(s, { ...noControls(), shoot: 1 }, 1 / 60);
     let high = 0;
     for (let i = 0; i < 240; i++) { step(s, noControls(), 1 / 60); high = Math.max(high, s.ball.z); }
@@ -105,11 +105,11 @@ describe('ball and body', () => {
 });
 
 describe('players and the keeper', () => {
-  const clear = (s: State, keep: number[]) => s.players.forEach((o, i) => { if (!keep.includes(i)) o.pos = v(95, 20 + i * 12); });
+  const clear = (s: State, keep: number[]) => s.players.forEach((o, i) => { if (!keep.includes(i)) o.pos = v(70, 20 + i * 12); });
   it('tires with sprinting', () => {
     const s = playing();
     const me = s.players[s.active];
-    clear(s, [s.active]); s.swapLock = 99; s.phase = 'play'; s.ball.owner = null; s.ball.pos = v(50, 140); s.ball.vel = v(); s.ball.z = s.ball.vz = 0;
+    clear(s, [s.active]); s.swapLock = 99; s.phase = 'play'; s.ball.owner = null; s.ball.pos = v(38, 140); s.ball.vel = v(); s.ball.z = s.ball.vz = 0;
     for (let i = 0; i < 150; i++) step(s, { ...noControls(), move: v(i % 100 < 50 ? 1 : -1, 0), sprint: true }, 1 / 60);
     expect(me.energy).toBeLessThan(0.99);
   });
@@ -117,8 +117,8 @@ describe('players and the keeper', () => {
     const s = playing();
     const victim = s.players[0], by = s.players[s.rules.teamSize];
     clear(s, [0, s.rules.teamSize]);
-    victim.pos = v(50, 70); victim.face = v(0, -1); victim.cooldown = 0; s.ball.owner = victim; s.active = 0;
-    by.pos = v(50, 75); by.face = v(0, -1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
+    victim.pos = v(38, 70); victim.face = v(0, -1); victim.cooldown = 0; s.ball.owner = victim; s.active = 0;
+    by.pos = v(38, 75); by.face = v(0, -1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
     step(s, noControls(), 1 / 60);
     expect(s.phase).toBe('foul');
     expect(s.kickoff).toBe(0);
@@ -130,8 +130,8 @@ describe('players and the keeper', () => {
     run(s, 4);
     const back = s.players[s.rules.teamSize * 2 - 1];
     clear(s, [s.rules.teamSize * 2 - 1]);
-    s.ball.owner = null; s.ball.pos = v(50, 45); s.ball.vel = v(0, -60); s.ball.z = 0; s.lastPlayer = 0;
-    back.pos = v(50, goalY(1) + 5); back.cooldown = 0; back.stun = 0;
+    s.ball.owner = null; s.ball.pos = v(38, 45); s.ball.vel = v(0, -60); s.ball.z = 0; s.lastPlayer = 0;
+    back.pos = v(38, goalY(1) + 5); back.cooldown = 0; back.stun = 0;
     let saved = false;
     for (let i = 0; i < 60; i++) { step(s, noControls(), 1 / 60); saved ||= s.events.includes('save'); }
     expect(saved).toBe(true);
@@ -151,9 +151,9 @@ describe('contact', () => {
   it('puts the carrier on the ground after a slide from the front, then lets them up', () => {
     const s = playing();
     const victim = s.players[0], by = s.players[s.rules.teamSize];
-    s.players.forEach((o, i) => { if (i !== 0 && i !== s.rules.teamSize) o.pos = v(95, 20 + i * 12); });
-    victim.pos = v(50, 70); victim.face = v(0, -1); victim.vel = v(); victim.cooldown = 0; s.ball.owner = victim; s.ball.pos = v(50, 68); s.active = 0; s.phase = 'play';
-    by.pos = v(50, 63.5); by.face = v(0, 1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
+    s.players.forEach((o, i) => { if (i !== 0 && i !== s.rules.teamSize) o.pos = v(70, 20 + i * 12); });
+    victim.pos = v(38, 70); victim.face = v(0, -1); victim.vel = v(); victim.cooldown = 0; s.ball.owner = victim; s.ball.pos = v(38, 68); s.active = 0; s.phase = 'play';
+    by.pos = v(38, 63.5); by.face = v(0, 1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
     step(s, noControls(), 1 / 60);
     expect(victim.down).toBeGreaterThan(0.5);
     run(s, 1.2);

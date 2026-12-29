@@ -18,7 +18,7 @@ export function fbm(x: number, y: number): number {
 export function hdrSky(sunDir: THREE.Vector3): THREE.DataTexture {
   const W = 256, H = 128, data = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat;
   const sun = sunDir.clone().normalize(), d = new THREE.Vector3(), c = new THREE.Color();
-  const zenith = new THREE.Color('#6f93c9'), horizon = new THREE.Color('#f6c98d'), ground = new THREE.Color('#8a5230'), cloud = new THREE.Color('#fff1da');
+  const zenith = new THREE.Color('#5f8fd0'), horizon = new THREE.Color('#d9dfdc'), ground = new THREE.Color('#9a7a54'), cloud = new THREE.Color('#fff6e6');
   for (let y = 0; y < H; y++) {
     const lat = (y / (H - 1) - 0.5) * Math.PI;
     for (let x = 0; x < W; x++) {

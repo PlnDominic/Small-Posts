@@ -78,7 +78,9 @@ skinMaterial.onBeforeCompile = (shader) => {
       // cloth has a weave: tilt the normal by the slope of the grain
       vec3 thread = vBody * 140.0; float here = grain(thread);
       vec3 weave = vec3(grain(thread + vec3(1,0,0)), grain(thread + vec3(0,1,0)), grain(thread + vec3(0,0,1))) - here;
-      normal = normalize(normal + weave * 0.12 * (1.0 - vSurface.y));`)
+      // soft creases running across the cloth, deeper at the waist and elbows
+      float crease = sin(vBody.y * 95.0 + sin(vBody.x * 31.0) * 2.4 + vBody.z * 17.0) * 0.6 + sin(vBody.y * 41.0 - vBody.x * 53.0) * 0.4;
+      normal = normalize(normal + (weave * 0.12 + vec3(0.0, crease * 0.2, 0.0)) * (1.0 - vSurface.y));`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
@@ -139,7 +141,12 @@ export function person(look: Look): Person {
   for (const [upper, lower] of [['armL', 'foreL'], ['armR', 'foreR']] as const) {
     const a = shape.joints[BONE_NAMES.indexOf(upper)], b = shape.joints[BONE_NAMES.indexOf(lower)];
     const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-    rest[upper].setFromUnitVectors(dir, new THREE.Vector3(Math.sign(dir.x) * 0.16, -1, 0).normalize());
+    rest[upper].setFromUnitVectors(dir, new THREE.Vector3(Math.sign(dir.x) * 0.1, -1, 0).normalize());
+    // the elbow too: hang the forearm almost straight, a touch forward, as a relaxed arm does
+    const w = shape.joints[BONE_NAMES.indexOf(lower) + 1];
+    const fore = new THREE.Vector3(w[0] - b[0], w[1] - b[1], w[2] - b[2]).normalize();
+    const hang = new THREE.Vector3(Math.sign(dir.x) * 0.06, -1, 0.1).normalize().applyQuaternion(rest[upper].clone().invert());
+    rest[lower].setFromUnitVectors(fore, hang);
   }
 
   const mesh = new THREE.SkinnedMesh(geometry, skinMaterial);
@@ -210,7 +217,7 @@ function turn(p: Person, name: Bone, x = 0, z = 0) {
 /** Bend an elbow about the body's side-to-side axis, whatever the upper arm is doing. */
 function bend(p: Person, name: 'foreL' | 'foreR', parent: 'armL' | 'armR', angle: number) {
   local.copy(X).applyQuaternion(q.copy(p.rest[parent]).invert());
-  p.bones[name].quaternion.setFromAxisAngle(local, angle);
+  p.bones[name].quaternion.setFromAxisAngle(local, angle).multiply(p.rest[name]);
 }
 
 // Joint angles through one stride, in degrees, eight steps from the moment the heel lands.
@@ -250,10 +257,10 @@ export function pose(p: Person, o: Pose) {
   turn(p, 'head', -0.06 * run - 0.04 * sprint);
   twist(p, 'chest', Math.sin(u * Math.PI * 2) * (0.07 + 0.08 * run) * move);
   // each arm swings against the leg on its own side
-  turn(p, 'armL', -legs[1].hip * (0.5 + 0.15 * run) * (o.arm ?? 1) + 0.12 * run, side * 0.5);
-  turn(p, 'armR', -legs[0].hip * (0.5 + 0.15 * run) * (o.arm ?? 1) + 0.12 * run, -side * 0.5);
-  bend(p, 'foreL', 'armL', -(0.22 + run * 0.8 + Math.max(0, legs[1].hip) * 0.2));
-  bend(p, 'foreR', 'armR', -(0.22 + run * 0.8 + Math.max(0, legs[0].hip) * 0.2));
+  turn(p, 'armL', -(legs[1].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1), side * 0.12);
+  turn(p, 'armR', -(legs[0].hip - 0.3 * run) * (0.4 + 0.15 * run) * (o.arm ?? 1), -side * 0.12);
+  bend(p, 'foreL', 'armL', -(0.12 + run * 0.95 + Math.max(0, legs[1].hip) * 0.2));
+  bend(p, 'foreR', 'armR', -(0.12 + run * 0.95 + Math.max(0, legs[0].hip) * 0.2));
   // put the lower foot on the ground; a runner also leaves it briefly
   const thigh = p.bones.shinL.position.length(), shin = p.bones.footL.position.length();
   const reach = Math.max(...legs.map(({ hip, knee }) => thigh * Math.cos(hip) + shin * Math.cos(hip - knee)));

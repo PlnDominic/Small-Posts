@@ -5,7 +5,7 @@ import { Vec, v, add, sub, mul, len, dist, norm, rotate, clamp } from './vec';
 import { think } from './ai';
 import { squads, boost } from './squad';
 
-export const FIELD = { w: 100, h: 150 };
+export const FIELD = { w: 76, h: 150 };
 export const GOAL = { half: 6.5, inset: 12, stoneR: 1.8 };
 export const PLAYER_R = 3.2;
 export const BALL_R = 1.6;

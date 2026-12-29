@@ -13,10 +13,10 @@ const grade = {
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.12);                       // richer colour
+      c = mix(vec3(l), c, 1.05);                       // richer colour
       c = (c - 0.5) * 1.07 + 0.5;                      // a little contrast
-      c *= mix(vec3(0.95, 0.98, 1.06), vec3(1.06, 1.0, 0.92), smoothstep(0.1, 0.8, l)); // cool shadows, warm light
-      c *= 1.0 - 0.32 * smoothstep(0.35, 0.85, distance(vUv, vec2(0.5)));               // vignette
+      c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.02, 1.0, 0.97), smoothstep(0.1, 0.8, l)); // cool shadows, warm light
+      c *= 1.0 - 0.18 * smoothstep(0.35, 0.85, distance(vUv, vec2(0.5)));               // vignette
       gl_FragColor = vec4(c, 1.0);
     }`,
 };

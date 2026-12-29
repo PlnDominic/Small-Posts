@@ -5,25 +5,33 @@ import { rules } from '../../game/rules';
 import { S, wx, wz, box, cyl, ball3, mat, paint } from './kit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { person, pose, freeze, SKINS, type Person } from './people';
-import { laterite, plaster, rust } from './textures';
+import { ground, plaster, rust, type Line } from './textures';
+import { tree, palm } from './plants';
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
-function ground(scene: THREE.Scene) {
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 110), laterite());
+function groundPlane(scene: THREE.Scene) {
+  const W = 52, D = 72;
+  const lines: Line[] = [{ x: 0, z: 0, w: 0.11, d: 0, ring: 3.4 }, { x: 0, z: 0, w: HX * 2, d: 0.11 }];
+  for (const z of [-HZ, HZ]) lines.push({ x: 0, z, w: HX * 2, d: 0.11 });
+  for (const x of [-HX, HX]) lines.push({ x, z: 0, w: 0.11, d: HZ * 2 });
+  if (rules.noKeeper) for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) lines.push({ x: 0, z: wz(y), w: 0.1, d: 0, ring: rules.noKeeperRadius * S });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ground(W, D, HX + 1.2, lines));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'ground';
   scene.add(floor);
+}
 
-  // lines scratched into the sand
-  const line = new THREE.MeshBasicMaterial({ color: '#f1ddc0', transparent: true, opacity: 0.55 });
-  const flat = (g: THREE.BufferGeometry, x: number, z: number) => { const m = new THREE.Mesh(g, line); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.012, z); scene.add(m); };
-  flat(new THREE.RingGeometry(4, 4.12, 48), 0, 0);
-  flat(new THREE.PlaneGeometry(HX * 2, 0.12), 0, 0);
-  for (const z of [-HZ, HZ]) flat(new THREE.PlaneGeometry(HX * 2, 0.12), 0, z);
-  for (const x of [-HX, HX]) flat(new THREE.PlaneGeometry(0.12, HZ * 2), x, 0);
-  if (rules.noKeeper)
-    for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) flat(new THREE.RingGeometry(rules.noKeeperRadius * S - 0.06, rules.noKeeperRadius * S + 0.06, 40), 0, wz(y));
+/** A block whose painting repeats every `tile` metres instead of stretching over each face. */
+function block(w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, tile = 3) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const across = Math.abs(n.getX(i)) > 0.5 ? d : w, up = Math.abs(n.getY(i)) > 0.5 ? d : h;
+    uv.setXY(i, uv.getX(i) * (across / tile), uv.getY(i) * (up / Math.max(h, 0.5)));
+  }
+  const m = new THREE.Mesh(g, material);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  return m;
 }
 
 function sign(text: string, sub: string, bg: string, fg: string, lit: THREE.MeshStandardMaterial[]): THREE.Mesh {
@@ -47,45 +55,77 @@ function corrugated(w: number, d: number) {
   return g;
 }
 
-function house(x: number, z: number, w: number, color: string, turn: number, roofs: THREE.MeshStandardMaterial[]) {
-  const g = new THREE.Group();
-  const walls = box(w, 3.4, 4, color, 0, 1.7, 0); walls.material = plaster(color); g.add(walls);
-  for (const side of [-1, 1]) { const roof = box(w + 0.6, 0.14, 2.6, side < 0 ? '#8c4a2f' : '#a25b38', 0, 4, side * 1.15);
-    roof.geometry = corrugated(w + 0.6, 2.6); roof.material = roofs[side < 0 ? 0 : 1]; roof.rotation.x = side * 0.45; g.add(roof); }
+function house(x: number, z: number, w: number, color: string, turn: number, kind: number) {
+  const g = new THREE.Group(), h = 3.1 + (kind % 3) * 0.45;
+  g.add(block(w, h, 4, plaster(color), 0, h / 2, 0));
+  g.add(block(w + 0.06, 0.55, 4.06, plaster('#8d6a52'), 0, 0.28, 0));
+  for (const side of [-1, 1]) {
+    const roof = new THREE.Mesh(corrugated(w + 0.9, 2.7), rust(kind % 2 ? '#8c4a2f' : '#96705a'));
+    roof.position.set(0, h + 0.55, side * 1.16); roof.rotation.x = side * 0.42; roof.castShadow = true; g.add(roof);
+  }
+  g.add(box(w + 0.9, 0.12, 0.12, '#5b4632', 0, h + 1.12, 0));
   for (let i = -1; i <= 1; i++) {
-    g.add(box(0.9, 0.9, 0.06, '#2e4a5e', i * w * 0.3, 2.2, 2.02, false), box(1.02, 0.1, 0.1, '#e8dcc4', i * w * 0.3, 2.72, 2.04, false));
+    if (i === (kind % 3) - 1) { // a door, with a step and a curtain
+      g.add(box(1.15, 2.2, 0.08, '#3c2718', i * w * 0.31, 1.1, 2.02, false), box(0.95, 1.9, 0.05, kind % 2 ? '#7c2f35' : '#2f6070', i * w * 0.31, 1.06, 2.08, false), box(1.5, 0.16, 0.5, '#8b857a', i * w * 0.31, 0.08, 2.25));
+      continue;
+    }
+    const wx0 = i * w * 0.31, wy = 1.95;
+    g.add(box(1.2, 1.1, 0.07, '#d9d0bd', wx0, wy, 2.02, false), box(1.02, 0.94, 0.05, '#1c252c', wx0, wy, 2.05, false));
+    for (let k = -2; k <= 2; k++) g.add(box(0.03, 0.96, 0.03, '#b9b4a8', wx0 + k * 0.19, wy, 2.1, false));
+    g.add(box(1.02, 0.04, 0.03, '#b9b4a8', wx0, wy, 2.1, false), box(1.35, 0.1, 0.18, '#a79c88', wx0, wy - 0.62, 2.08, false));
   }
-  g.add(box(1, 1.9, 0.07, '#4b2e1c', w * 0.15, 0.95, 2.02, false));
   g.position.set(x, 0, z); g.rotation.y = turn;
   return g;
 }
 
-function palm(x: number, z: number, h: number) {
+function laundry(x: number, z: number, turn: number, high: number) {
   const g = new THREE.Group();
-  const trunk = cyl(0.16, 0.28, h, '#6e4a2a', 0, h / 2, 0); g.add(trunk);
-  for (let i = 0; i < 8; i++) {
-    const leaf = new THREE.Group();
-    const blade = box(0.5, 0.05, 2.6, i % 2 ? '#2f6b34' : '#3d7d3b', 0, 0, 1.3); leaf.add(blade);
-    leaf.position.y = h; leaf.rotation.set(0.35 + (i % 3) * 0.12, (i / 8) * Math.PI * 2, 0, 'YXZ');
-    g.add(leaf);
-  }
-  g.add(ball3(0.22, '#8a6a24', 0.2, h - 0.2, 0), ball3(0.22, '#8a6a24', -0.2, h - 0.25, 0.1));
-  g.position.set(x, 0, z);
-  return g;
-}
-
-function laundry(x: number, z: number, turn: number) {
-  const g = new THREE.Group();
-  g.add(cyl(0.05, 0.05, 2.6, '#5b4632', -2.6, 1.3, 0), cyl(0.05, 0.05, 2.6, '#5b4632', 2.6, 1.3, 0), box(5.2, 0.03, 0.03, '#ddd', 0, 2.55, 0, false));
-  ['#f2b705', '#e8e4da', '#2f7fc0', '#c2413b', '#2f9c6a'].forEach((c, i) => g.add(box(0.7, 0.8 + (i % 2) * 0.25, 0.04, c, -1.9 + i * 0.95, 2.1, 0)));
+  g.add(cyl(0.05, 0.05, high, '#5b4632', -2.6, high / 2, 0), cyl(0.05, 0.05, high, '#5b4632', 2.6, high / 2, 0), box(5.2, 0.03, 0.03, '#ddd', 0, high - 0.05, 0, false));
+  ['#d7a012', '#e4e0d6', '#2f6fa8', '#a8403c', '#2f8a5c', '#5a5f7a'].forEach((c, i) => {
+    const long = 0.7 + (i % 3) * 0.22, cloth = box(0.66, long, 0.03, c, -2 + i * 0.8, high - 0.07 - long / 2, 0);
+    cloth.rotation.z = (i % 3 - 1) * 0.05; g.add(cloth);
+    if (i % 2 === 0) for (const side of [-1, 1]) g.add(box(0.2, 0.3, 0.03, c, -2 + i * 0.8 + side * 0.4, high - 0.25, 0)); // sleeves
+  });
   g.position.set(x, 0, z); g.rotation.y = turn;
   return g;
 }
 
-function motorbike(x: number, z: number) {
+/** A wooden pole with its cross arm, and sagging wires to the next one. */
+function power(scene: THREE.Scene, x: number, from: number, to: number) {
+  for (let z = from; z <= to; z += 11) {
+    scene.add(cyl(0.09, 0.14, 7.4, '#4d3a28', x, 3.7, z), box(1.3, 0.1, 0.1, '#4d3a28', x, 7.1, z, false));
+    if (z + 11 > to) continue;
+    for (const dx of [-0.55, 0.55])
+      for (let i = 0; i < 8; i++) {
+        const at = (k: number) => new THREE.Vector3(x + dx, 7.15 - Math.sin((k / 8) * Math.PI) * 0.45, z + (k / 8) * 11), a = at(i), b = at(i + 1);
+        const wire = box(0.015, 0.015, a.distanceTo(b), '#222', 0, 0, 0, false);
+        wire.position.copy(a).lerp(b, 0.5); wire.lookAt(b); scene.add(wire);
+      }
+  }
+}
+
+/** A wooden kiosk with a zinc awning and goods on the counter. */
+function kiosk(x: number, z: number, turn: number) {
   const g = new THREE.Group();
-  for (const dx of [-0.6, 0.6]) { const w = cyl(0.34, 0.34, 0.14, '#161616', dx, 0.34, 0, 14); w.rotation.x = Math.PI / 2; g.add(w); }
-  g.add(box(1, 0.28, 0.24, '#b32d2a', 0, 0.62, 0), box(0.55, 0.1, 0.26, '#151515', -0.2, 0.82, 0), box(0.06, 0.55, 0.06, '#999', 0.6, 0.75, 0), box(0.06, 0.06, 0.6, '#222', 0.58, 1.04, 0));
+  g.add(box(2.4, 2.2, 1.2, '#2f6a8a', 0, 1.1, 0), box(2, 0.8, 0.1, '#1b2326', 0, 1.45, 0.6), box(2.5, 0.12, 0.5, '#8a6a44', 0, 1, 0.75));
+  const awning = new THREE.Mesh(corrugated(2.9, 1.4), rust('#8c5a3a')); awning.position.set(0, 2.3, 0.7); awning.rotation.x = 0.25; awning.castShadow = true; g.add(awning);
+  for (let i = 0; i < 9; i++) g.add(cyl(0.07, 0.07, 0.22, ['#c9302c', '#e0b020', '#e8e8e8', '#2e7d32'][i % 4], -0.9 + i * 0.22, 1.18, 0.78));
+  g.position.set(x, 0, z); g.rotation.y = turn;
+  return g;
+}
+
+function motorbike(x: number, z: number, color: string) {
+  const g = new THREE.Group();
+  const rubber = mat('#151515');
+  for (const dx of [-0.68, 0.68]) {
+    const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.075, 8, 18), rubber); tyre.position.set(dx, 0.36, 0); tyre.castShadow = true; g.add(tyre);
+    for (let i = 0; i < 4; i++) { const spoke = box(0.015, 0.56, 0.015, '#9a9a9a', dx, 0.36, 0, false); spoke.rotation.z = (i * Math.PI) / 4; g.add(spoke); }
+  }
+  const part = (w: number, h: number, d: number, c: string, px: number, py: number, rot = 0) => { const m = box(w, h, d, c, px, py, 0); m.rotation.z = rot; g.add(m); };
+  part(0.55, 0.24, 0.26, color, 0.12, 0.74, 0.12); part(0.62, 0.11, 0.24, '#141414', -0.38, 0.8, -0.05);
+  part(0.5, 0.26, 0.2, '#55565a', 0, 0.46); part(0.08, 0.72, 0.1, '#8b8d92', 0.6, 0.66, 0.42); part(0.75, 0.07, 0.1, '#8b8d92', -0.45, 0.44, 0.2);
+  part(0.62, 0.09, 0.09, '#b9bbc0', -0.36, 0.3, 0.04); part(0.34, 0.06, 0.3, color, -0.72, 0.74, -0.25);
+  g.add(box(0.05, 0.05, 0.66, '#222', 0.46, 1.06, 0), box(0.16, 0.16, 0.2, '#e8e4d0', 0.62, 0.95, 0));
   g.position.set(x, 0, z);
   return g;
 }
@@ -103,7 +143,8 @@ function bake(scene: THREE.Scene) {
       const material = o.material as THREE.Material, key = material.uuid + o.castShadow;
       let g = groups.get(key);
       if (!g) groups.set(key, (g = { material, cast: o.castShadow, parts: [] }));
-      g.parts.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+      const part = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      g.parts.push(part.applyMatrix4(o.matrixWorld));
     });
   scene.remove(...done);
   for (const { material, cast, parts } of groups.values()) {
@@ -115,76 +156,97 @@ function bake(scene: THREE.Scene) {
 
 export function street(scene: THREE.Scene): Street {
   const rand = seeded(11);
-  ground(scene);
+  groundPlane(scene);
   const lit: THREE.MeshStandardMaterial[] = [];
-  const roofs = [rust('#8c4a2f'), rust('#a2623f')];
-  const wallSkin = plaster('#e6d3a3');
 
   // the two concrete blocks of each goal, taller than real so they read on a phone
-  for (const st of stones()) scene.add(box(0.75, 0.65, 0.75, '#d9d3c6', wx(st.x), 0.33, wz(st.y)), box(0.8, 0.14, 0.8, '#f2b705', wx(st.x), 0.7, wz(st.y)));
+  for (const st of stones()) scene.add(box(0.6, 0.55, 0.6, '#cfc8ba', wx(st.x), 0.28, wz(st.y)), box(0.64, 0.12, 0.64, '#e0a400', wx(st.x), 0.6, wz(st.y)));
 
-  // The camera stands on the near (+x) side: only a low kerb there. Gutter, wall,
-  // signs and most onlookers are across the pitch; a wall closes each end.
-  const wall = (w: number, d: number, x: number, z: number, h: number) => { const face = box(w, h, d, '#e6d3a3', x, h / 2, z); face.material = wallSkin; scene.add(face, box(w + 0.05, 0.35, d + 0.05, '#2f5e8c', x, 0.18, z), box(w + 0.05, 0.1, d + 0.05, '#8d7b55', x, h, z)); };
-  const FAR = -HX - 3.6;
-  wall(0.4, HZ * 2 + 3, FAR, 0, 1.8);
-  for (const z of [-HZ - 1.4, HZ + 1.4]) wall(HX * 2 + 6.2, 0.4, -0.6, z, 2);
-  wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 0.3); // only a kerb on the camera's side
-  scene.add(box(1.3, 0.06, HZ * 2 + 3, '#27301f', -HX - 1, 0.02, 0, false));
-  for (const x of [-HX - 0.25, -HX - 1.75]) scene.add(box(0.22, 0.22, HZ * 2 + 3, '#8b857a', x, 0.11, 0));
-  for (let z = -HZ; z <= HZ; z += 9) scene.add(box(1.8, 0.14, 1.1, '#9a948a', -HX - 1, 0.24, z));
+  // The camera stands on the near (+x) side: only a low kerb there. Across the pitch a narrow
+  // gutter, the onlookers and a painted wall with the houses right behind it; a wall closes each end.
+  const wall = (w: number, d: number, x: number, z: number, h: number, tint: string) => {
+    scene.add(block(w, h, d, plaster(tint), x, h / 2, z), block(w + 0.08, 0.1, d + 0.08, plaster('#9a8a6a'), x, h, z));
+  };
+  const FAR = -HX - 3;
+  wall(0.4, HZ * 2 + 3, FAR, 0, 2.3, '#e3d3a6');
+  for (const z of [-HZ - 1.4, HZ + 1.4]) wall(HX * 2 + 5.8, 0.4, -0.4, z, 2.2, '#d9c9a0');
+  wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 0.28, '#b9ac90');
+  scene.add(box(0.5, 0.04, HZ * 2 + 3, '#3a3326', -HX - 0.65, 0.02, 0, false));
+  for (const x of [-HX - 0.38, -HX - 0.92]) scene.add(box(0.1, 0.1, HZ * 2 + 3, '#a49a88', x, 0.05, 0));
+  // patches of another colour of paint along the wall, one every few paces
+  ['#4f8b84', '#c9764a', '#e8dfc4', '#7d9a5c', '#d8a93a'].forEach((c, i) => scene.add(block(0.05, 1.9, 4.2, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3)));
 
   const signs: [string, string, string, string][] = [
-    ['MAAME’S KITCHEN', 'Waakye · Beans · Gari', '#f6e7b8', '#a3291f'],
-    ['GOD IS ABLE', 'Provisions & Cold Water', '#f2c21b', '#173f6b'],
-    ['POST NO BILL', 'By order', '#e6d3a3', '#1c1c1c'],
+    ['MAAME’S KITCHEN', 'Waakye · Beans · Gari', '#efe0b0', '#8f2a1d'],
+    ['GOD IS ABLE', 'Provisions & Cold Water', '#e0b21c', '#17395f'],
+    ['POST NO BILL', 'By order', '#ddcfa4', '#262626'],
+    ['SWEET MOTHER', 'Chop Bar · Fufu Daily', '#2e6b52', '#f3ead0'],
   ];
-  signs.forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set(FAR + 0.23, 1.05, (1 - i) * 11); s.rotation.y = Math.PI / 2; scene.add(s); });
-  const bar = sign('NO URINATE HERE', 'Fine!', '#e6d3a3', '#8c1d18', lit); bar.position.set(5, 0.95, -HZ - 1.17); scene.add(bar);
+  signs.forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set(FAR + 0.27, 1.25, 13.5 - i * 9.2); s.rotation.y = Math.PI / 2; scene.add(s); });
+  const bar = sign('NO URINATE HERE', 'Fine!', '#ddcfa4', '#8c1d18', lit); bar.position.set(5, 1.2, -HZ - 1.17); scene.add(bar);
 
-  const paints = ['#d9a066', '#c4d8d0', '#e8d9a8', '#cf7f6a', '#b8c6a0'];
-  for (let i = 0; i < 6; i++) scene.add(house(-HX - 8 - (i % 2), -HZ + 3 + i * 8, 6, paints[(i + 4) % 5], Math.PI / 2, roofs));
+  const paints = ['#d79a5c', '#b9d2ca', '#e6d29c', '#c9745e', '#aebd94', '#d8cdb4'];
+  for (let i = 0; i < 8; i++) scene.add(house(FAR - 3.6 - (i % 2) * 1.4, -HZ + 1 + i * 6.4, 5.8, paints[i % 6], Math.PI / 2, i));
+  for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2), -HZ + 4 + i * 9, 6.5, paints[(i + 3) % 6], Math.PI / 2, i + 1));
   for (let i = 0; i < 4; i++) {
-    scene.add(house((i - 1.7) * 7.6, -HZ - 6.5 - (i % 2), 6, paints[i], 0, roofs));
-    scene.add(house((i - 1.7) * 7.6, HZ + 6.5 + (i % 2), 6, paints[(i + 2) % 5], Math.PI, roofs));
+    scene.add(house((i - 1.6) * 7, -HZ - 6 - (i % 2), 6, paints[i], 0, i));
+    scene.add(house((i - 1.6) * 7, HZ + 6 + (i % 2), 6, paints[(i + 2) % 6], Math.PI, i + 2));
   }
-  for (const [x, z] of [[-13, -HZ - 3], [6, -HZ - 10], [-HX - 5, -8], [-HX - 5, 14], [-8, HZ + 3.5], [7, HZ + 10]]) scene.add(palm(x, z, 5.5 + rand() * 2.5));
-  scene.add(laundry(-HX - 5, 3, Math.PI / 2), laundry(-HX - 5, -17, Math.PI / 2), motorbike(FAR + 0.8, -HZ + 3), motorbike(FAR + 0.8, HZ - 5));
+  for (let i = 0; i < 7; i++) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 + rand() * 3, 4.6 + rand() * 1.8, 100 + i));
+  for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 + rand() * 4, 6 + rand() * 2.5, 200 + i));
+  for (const [x, z] of [[-9, -HZ - 3], [7, -HZ - 9], [-8, HZ + 3.5], [8, HZ + 9]]) scene.add(tree(x, z, 5 + rand() * 1.5, 300 + Math.round(x + z)));
+  scene.add(laundry(FAR - 0.9, 7.5, Math.PI / 2, 3.5), laundry(FAR - 0.9, -10, Math.PI / 2, 3.4), kiosk(FAR - 1.2, -2.5, Math.PI / 2));
+  power(scene, FAR - 0.7, -HZ, HZ);
+  scene.add(motorbike(FAR + 0.55, -HZ + 3, '#9c2724'), motorbike(FAR + 0.55, 2.5, '#1f4c8c'), motorbike(FAR + 0.55, HZ - 4, '#23262b'));
+  for (const m of scene.children.slice(-3)) m.rotation.y = Math.PI / 2; // parked along the wall
+  // buckets, gallons, tyres and benches against the wall
+  for (let i = 0; i < 14; i++) {
+    const z = -HZ + 2 + i * 3.2 + rand() * 1.5, x = FAR + 0.5 + rand() * 0.15;
+    if (i % 4 === 0) scene.add(cyl(0.2, 0.16, 0.36, '#1f5fa8', x, 0.18, z, 12));
+    else if (i % 4 === 1) scene.add(box(0.28, 0.45, 0.2, '#e6b800', x, 0.23, z), box(0.08, 0.08, 0.1, '#b08c00', x, 0.49, z));
+    else if (i % 4 === 2) { const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.12, 8, 18), mat('#1a1a1a')); tyre.position.set(x - 0.1, 0.45, z); tyre.rotation.y = Math.PI / 2; tyre.castShadow = true; scene.add(tyre); }
+    else scene.add(box(0.36, 0.08, 1.7, '#7a5a36', x + 0.1, 0.46, z), box(0.3, 0.44, 0.08, '#5e442a', x + 0.1, 0.22, z - 0.7), box(0.3, 0.44, 0.08, '#5e442a', x + 0.1, 0.22, z + 0.7));
+  }
 
   // bare bulbs over the shop fronts, for when dark comes
   const bulb = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
-  for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', FAR + 0.3, 2.15, i * 8); b.material = bulb; scene.add(b); }
+  for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', FAR + 0.3, 2.5, i * 8); b.material = bulb; scene.add(b); }
   lit.push(bulb);
   bake(scene);
 
-  // onlookers along both sides and behind the far goal
+  // onlookers right on the line along the far side, and behind each goal
   const crowd: Person[] = [];
-  const colours = ['#d5483c', '#2e86c1', '#f2b705', '#7d3c98', '#e8e4da', '#1e8449', '#e67e22', '#f1948a'];
+  const colours = ['#c8463a', '#2b7bb0', '#d9a10a', '#6f3b8a', '#e4e0d6', '#1d7a42', '#d4701c', '#e08a84', '#20242c', '#8fb8d8'];
+  const trousers = ['#2c2c34', '#8b7355', '#1f3050', '#46402e', '#5a5a60'];
   const hairs = ['#140d09', '#140d09', '#2b2420', '#8d8880'];
   const still: THREE.Mesh[] = [];
   let count = 0;
   const stand = (x: number, z: number, face: number) => {
-    const n = count, shape = n % 5 === 2 ? 'elder' : n % 4 === 1 ? 'woman' : 'player';
-    const p = person({ shirt: colours[n % colours.length], shorts: n % 3 ? '#2c2c34' : '#8b7355', skin: SKINS[n % SKINS.length], shoes: n % 2 ? '#3a2a1c' : '#e8e4da', hair: shape === 'elder' ? hairs[3] : hairs[n % 3], shape, far: true });
-    p.root.position.set(x, 0, z); p.root.rotation.y = face; p.root.scale.setScalar(0.96 + rand() * 0.08);
-    const sitting = n % 3 === 0;
-    pose(p, { sit: sitting });
+    const n = count, shape = n % 6 === 2 ? 'elder' : n % 4 === 1 ? 'woman' : 'player';
+    const p = person({ shirt: colours[(n * 3) % colours.length], shorts: trousers[n % 5], socks: trousers[n % 5], skin: SKINS[n % SKINS.length], shoes: n % 2 ? '#3a2a1c' : '#e8e4da', hair: shape === 'elder' ? hairs[3] : hairs[n % 3], shape, far: true });
+    p.root.position.set(x, 0, z); p.root.rotation.y = face + (rand() - 0.5) * 0.9; p.root.scale.set(1.1 + rand() * 0.16, 1.1 + rand() * 0.14, 1.1 + rand() * 0.16);
+    const sitting = n % 5 === 0;
+    pose(p, { sit: sitting, t: n * 2.3 });
     if (sitting) {
       // white plastic chair
       const chair = new THREE.Group();
-      chair.add(box(0.48, 0.06, 0.46, '#eceae4', 0, 0.45, -0.04), box(0.48, 0.5, 0.05, '#eceae4', 0, 0.74, -0.28));
-      for (const [cx, cz] of [[-0.2, -0.24], [0.2, -0.24], [-0.2, 0.16], [0.2, 0.16]]) chair.add(box(0.05, 0.45, 0.05, '#dcd9d0', cx, 0.22, cz));
-      chair.position.set(x, 0, z); chair.rotation.y = face; scene.add(chair);
+      chair.add(box(0.5, 0.06, 0.48, '#eceae4', 0, 0.5, -0.04), box(0.5, 0.52, 0.05, '#eceae4', 0, 0.8, -0.3));
+      for (const [cx, cz] of [[-0.21, -0.25], [0.21, -0.25], [-0.21, 0.17], [0.21, 0.17]]) chair.add(box(0.05, 0.5, 0.05, '#dcd9d0', cx, 0.25, cz));
+      chair.position.set(x, 0, z); chair.rotation.y = p.root.rotation.y; scene.add(chair);
     }
     p.root.userData.sitting = sitting;
     // a few onlookers move; the rest are baked still, which costs a phone almost nothing
     if (n % 4 === 1) { scene.add(p.root); crowd.push(p); } else still.push(freeze(p));
     count++;
   };
-  for (let i = 0; i < 13; i++) stand(-HX - 2.3 - rand() * 0.6, -HZ + 2 + i * 3.2 + rand(), Math.PI / 2);
+  // in knots of two or three, as people stand, with gaps between
+  for (let z = -HZ + 1.5; z < HZ - 1; z += 2.7 + rand() * 1.6) {
+    const n = 1 + Math.floor(rand() * 3);
+    for (let i = 0; i < n; i++) stand(-HX - 1.55 - rand() * 0.8, z + i * 0.66, Math.PI / 2);
+  }
   for (let i = 0; i < 3; i++) {
-    stand(-9 + i * 5 + rand(), -HZ - 0.7, 0);
-    stand(-9 + i * 5 + rand(), HZ + 0.7, Math.PI);
+    stand(-7 + i * 5 + rand(), -HZ - 0.75, 0);
+    stand(-7 + i * 5 + rand(), HZ + 0.75, Math.PI);
   }
 
   const seller = person({ shirt: '#f2b705', shorts: '#2e5fa8', skin: SKINS[1], shoes: '#5a3a22', shape: 'woman' });
