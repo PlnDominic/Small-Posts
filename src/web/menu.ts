@@ -1,5 +1,5 @@
 // The screens outside the match: which one is up, and their rows of choices.
-import { OPTIONS, SECTIONS, label, cycle, type Key } from './settings';
+import { OPTIONS, SECTIONS, label, cycle, choose, at, value, type Key } from './settings';
 
 export type Screen = 'home' | 'setup' | 'settings' | 'squad' | 'pause' | 'full';
 
@@ -12,21 +12,42 @@ export function createMenu(changed: (k: Key | null) => void, shown: (s: Screen |
   const help = (text: string) => all('[data-help]').forEach((e) => (e.textContent = text));
 
   function refresh() {
-    for (const row of all('[data-option]')) row.querySelector('b')!.textContent = String(label(row.dataset.option as Key));
+    for (const row of all('[data-option]')) {
+      const key = row.dataset.option as Key, as = OPTIONS[key].as;
+      if (as === 'switch') row.querySelector('[role=switch]')!.setAttribute('aria-checked', String(value(key) === 1));
+      else if (as === 'choices') row.querySelectorAll('.choice').forEach((b, i) => b.setAttribute('aria-pressed', String(i === at(key))));
+      else {
+        row.querySelector('b')!.textContent = String(label(key));
+        const range = row.querySelector('input');
+        if (range) { range.value = String(at(key)); range.style.setProperty('--full', `${(at(key) / Number(range.max)) * 100}%`); }
+      }
+    }
   }
-  // one row per choice: tap it (or ›) for the next value, ‹ for the one before
+  // one row per setting, with whatever control suits it
   for (const list of all('[data-rows]'))
     for (const key of SECTIONS[list.dataset.rows as keyof typeof SECTIONS] as Key[]) {
+      const { as, list: values, help: text, label: name } = OPTIONS[key];
       const row = document.createElement('div');
-      row.className = 'row'; row.dataset.option = key;
-      row.innerHTML = `<button type="button" class="pick"><span>${OPTIONS[key].label}</span><b></b></button><button type="button" class="step" aria-label="Previous ${OPTIONS[key].label}">‹</button><button type="button" class="step" aria-label="Next ${OPTIONS[key].label}">›</button>`;
-      const [main, back, on] = [...row.querySelectorAll('button')];
-      const go = (by: number) => { cycle(key, by); refresh(); help(OPTIONS[key].help); changed(key); };
-      main.addEventListener('click', () => go(1));
-      back.addEventListener('click', () => go(-1));
-      on.addEventListener('click', () => go(1));
-      row.addEventListener('pointerenter', () => help(OPTIONS[key].help));
-      row.addEventListener('focusin', () => help(OPTIONS[key].help));
+      row.className = `row ${as}`; row.dataset.option = key;
+      const done = () => { refresh(); help(text); changed(key); };
+      const go = (by: number) => () => { cycle(key, by); done(); };
+      if (as === 'switch') {
+        row.innerHTML = `<button type="button" class="pick" role="switch"><span>${name}</span><i></i></button>`;
+        row.querySelector('button')!.addEventListener('click', go(1));
+      } else if (as === 'choices') {
+        row.innerHTML = `<span>${name}</span>` + values.map(([, l]) => `<button type="button" class="choice">${l}</button>`).join('');
+        row.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => { choose(key, i); done(); }));
+      } else if (as === 'slider') {
+        row.innerHTML = `<span>${name}</span><input type="range" min="0" max="${values.length - 1}" step="1" aria-label="${name}"><b></b>`;
+        const range = row.querySelector('input')!;
+        range.addEventListener('input', () => { choose(key, Number(range.value)); done(); });
+      } else {
+        row.innerHTML = `<button type="button" class="pick"><span>${name}</span><b></b></button><button type="button" class="step" aria-label="Previous ${name}">‹</button><button type="button" class="step" aria-label="Next ${name}">›</button>`;
+        const [main, back, on] = [...row.querySelectorAll('button')];
+        main.addEventListener('click', go(1)); back.addEventListener('click', go(-1)); on.addEventListener('click', go(1));
+      }
+      row.addEventListener('pointerenter', () => help(text));
+      row.addEventListener('focusin', () => help(text));
       list.append(row);
     }
 
@@ -52,6 +73,7 @@ export function createMenu(changed: (k: Key | null) => void, shown: (s: Screen |
       const screen = tab.closest('[data-screen]')!;
       for (const t of screen.querySelectorAll<HTMLElement>('[data-tab]')) t.setAttribute('aria-selected', String(t === tab));
       for (const p of screen.querySelectorAll<HTMLElement>('[data-panel]')) p.hidden = p.dataset.panel !== tab.dataset.tab;
+      screen.setAttribute('data-shown', tab.dataset.tab!);
       help('');
     });
   return { go, open, back, refresh, on: () => current };

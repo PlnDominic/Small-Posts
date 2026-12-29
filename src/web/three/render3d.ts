@@ -92,8 +92,13 @@ export function buildScene(mirrors = true) {
   scene.add(ball);
   const setBall = (i: number) => { leather.color.set(BALLS[i].base); patch.color.set(BALLS[i].mark); };
   let zoom = 1;
-  let showcase: number | null = null, names = true;
-  const setShowcase = (slot: number | null) => { showcase = slot; };
+  let showcase: number | 'pitch' | null = null, names = true;
+  /** A player's slot for a close-up, 'pitch' to frame the match on the right of a menu, or nothing. */
+  const setShowcase = (on: number | 'pitch' | null) => {
+    showcase = on;
+    if (on === 'pitch' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -250 * camera.aspect, -40, 1000 * camera.aspect, 1000);
+    else camera.clearViewOffset();
+  };
   const setNames = (on: boolean) => { names = on; };
   const setZoom = (z: number) => { zoom = z; };
 
@@ -138,6 +143,7 @@ export function buildScene(mirrors = true) {
     lift = tall ? 4.5 : 4.1; reach = tall ? 2.6 : 2;
     half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
+    setShowcase(showcase);
   }
 
   /** Move everything to match the game. `dt` is seconds since the last frame. */
@@ -251,7 +257,7 @@ export function buildScene(mirrors = true) {
     // waiting on a restart, watch the spot: your player is about to be put there
     const you = s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
-    near += (zoom - near) * k;
+    near += (zoom - near) * (dt === 0 ? 1 : k); // a paused match still shows a camera change
     // close to either goal, pull back and slide across until the stones are in the picture
     const goalZ = wz(goalY(at.z < 0 ? 1 : 0)), gap = Math.abs(at.z - goalZ);
     framing += ((1 - THREE.MathUtils.smoothstep(gap, 9, 17)) - framing) * (snap ? 1 : 1 - Math.exp(-dt * 3));
@@ -297,7 +303,7 @@ export function buildScene(mirrors = true) {
     ground([{ x, z, r: 0.7 }, { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
   }
 
-  return { scene, camera, customise, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (showcase !== null) present(showcase); else if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { scene, camera, customise, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */

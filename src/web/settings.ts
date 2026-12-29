@@ -5,9 +5,10 @@ import { WEATHERS } from './three/weather';
 import { BALLS } from './three/render3d';
 
 type List = readonly (readonly [string | number, string])[];
-export interface Option { label: string; help: string; list: List }
-const o = (label: string, help: string, list: List): Option => ({ label, help, list });
-const onOff = [[1, 'On'], [0, 'Off']] as const;
+const onOff: List = [[1, 'On'], [0, 'Off']];
+export type Control = 'arrows' | 'switch' | 'choices' | 'slider';
+export interface Option { label: string; help: string; list: List; as: Control; start: number }
+const o = (label: string, help: string, list: List, as: Control = list === onOff ? 'switch' : 'arrows', start = 0): Option => ({ label, help, list, as, start });
 
 export const OPTIONS = {
   // match
@@ -28,19 +29,19 @@ export const OPTIONS = {
   goalkick: o('Past the goal line', 'When the attackers put it wide.', [[1, 'Goal kick'], [0, 'Play on']]),
   gutter: o('Touchline', 'Gutter on the side, or a kerb you can play off.', [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']]),
   // display
-  camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']]),
-  graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']]),
+  camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
+  graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices'),
   map: o('Map', 'The small map of the pitch.', onOff),
   names: o('Player name', 'The name over the player you control.', onOff),
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
   replays: o('Goal replays', 'Slow motion after every goal.', onOff),
   shouts: o('Touchline calls', 'Words shouted from the crowd.', onOff),
   // sound
-  volume: o('Match sounds', 'Kicks, whistle, drum and crowd.', [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]),
+  loud: o('Match sounds', 'Kicks, whistle, drum and crowd.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
   crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
   // controls
-  size: o('Button size', 'Stick and buttons.', [[1, 'Normal'], [1.18, 'Large'], [0.86, 'Small']]),
-  side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']]),
+  buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),
+  side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']], 'choices'),
 } satisfies Record<string, Option>;
 export type Key = keyof typeof OPTIONS;
 
@@ -48,8 +49,8 @@ export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter'],
   display: ['camera', 'graphics', 'map', 'names', 'arrow', 'replays', 'shouts'],
-  sound: ['volume', 'crowd'],
-  controls: ['size', 'side'],
+  sound: ['loud', 'crowd'],
+  controls: ['buttons', 'side'],
 } satisfies Record<string, Key[]>;
 
 // what each ready-made set of rules chooses (as positions in the lists above)
@@ -60,8 +61,8 @@ const PRESETS: Partial<Record<Key, number>>[] = [
 
 const SAVED = 'small-poles-settings';
 const pick = Object.fromEntries(Object.keys(OPTIONS).map((k) => [k, 0])) as Record<Key, number>;
-const defaults = () => { for (const k of Object.keys(pick) as Key[]) pick[k] = 0; pick.level = 1; }; // the area boys
-defaults();
+for (const k of Object.keys(pick) as Key[]) pick[k] = OPTIONS[k].start;
+pick.level = 1; // the area boys
 
 /** Anything odd that is read back is ignored. */
 export function load() {
@@ -71,7 +72,10 @@ export function load() {
       const n = saved?.[k];
       if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < OPTIONS[k].list.length) pick[k] = n as number;
     }
-    if (saved?.sound === 1 && saved.volume === undefined) pick.volume = 2; // muted before this screen existed
+    // choices made before the sliders
+    if (saved.loud === undefined && (saved.sound === 1 || saved.volume === 2)) pick.loud = 0;
+    else if (saved.loud === undefined && saved.volume === 1) pick.loud = 5;
+    if (saved.buttons === undefined && (saved.size === 1 || saved.size === 2)) pick.buttons = saved.size === 1 ? 2 : 0;
   } catch { /* no storage here */ }
 }
 function save() {
@@ -82,6 +86,12 @@ const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).ev
 export const value = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][0];
 export const num = (k: Key) => value(k) as number;
 export const label = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][1];
+export const at = (k: Key) => (k === 'preset' ? matching() : pick[k]);
+export function choose(k: Key, i: number) {
+  if (k === 'preset') Object.assign(pick, PRESETS[i] ?? {});
+  else pick[k] = Math.max(0, Math.min(OPTIONS[k].list.length - 1, Math.round(i)));
+  save();
+}
 export function cycle(k: Key, by = 1) {
   if (k === 'preset') Object.assign(pick, PRESETS[matching() === 0 ? 1 : 0]);
   else pick[k] = (pick[k] + by + OPTIONS[k].list.length) % OPTIONS[k].list.length;
@@ -89,6 +99,6 @@ export function cycle(k: Key, by = 1) {
 }
 /** Put the screen, sound and control settings back; the match and rules are left alone. */
 export function reset() {
-  for (const k of [...SECTIONS.display, ...SECTIONS.sound, ...SECTIONS.controls]) pick[k as Key] = 0;
+  for (const k of [...SECTIONS.display, ...SECTIONS.sound, ...SECTIONS.controls]) pick[k as Key] = OPTIONS[k as Key].start;
   save();
 }

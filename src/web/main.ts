@@ -35,11 +35,17 @@ function apply() {
   view?.setPark(value('park') as Park, num('time') === 1);
   view?.setQuality(num('graphics'));
   view?.setNames(num('names') === 1);
-  setVolume(num('volume'));
+  setVolume(num('loud'));
   setCrowd(num('crowd') === 1);
-  $('game').style.setProperty('--size', String(value('size')));
+  $('game').style.setProperty('--size', String(value('buttons')));
   $('game').classList.toggle('mirrored', num('side') === 1);
   map.style.display = num('map') === 0 ? 'none' : '';
+  // the little phone on the settings screen shows what each choice does
+  const shot = $('preview').dataset;
+  for (const k of ['map', 'names', 'arrow', 'replays', 'shouts', 'side', 'crowd', 'graphics'] as Key[]) shot[k] = String(value(k));
+  $('preview').style.setProperty('--size', String(value('buttons')));
+  $('preview').style.setProperty('--loud', String(value('loud')));
+  $('preview-note').textContent = `${label('camera')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
   $('play-note').textContent = `${label('players')} · ${label('level')} · ${label('park')}`;
 }
 const rulesNow = (): Rules => {
@@ -163,10 +169,10 @@ const menu = createMenu(
     apply();
     // a change to who plays or the goals shows at once behind the menu
     if (k && !running) lineUp();
-    if (k === 'volume') { unlockAudio(); play('kick'); }
+    if (k === 'loud') { unlockAudio(); play('kick'); }
   },
   // the menus show one of your players close up; the match and its pause show the pitch
-  (screen) => view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' || (screen === 'settings' && !running) ? 0 : null),
+  (screen) => view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null),
 );
 showSquad();
 
