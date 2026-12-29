@@ -173,3 +173,6 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 [data-screen="settings"][data-shown="sound"] #preview > span.p-call { opacity: 1; }
 [data-screen="settings"][data-shown="sound"] #preview[data-shouts="0"] > span.p-call { opacity: 0; }
 #menu[data-theme="light"] :is(button, a, input):focus-visible { outline-color: #101a33; }
+/* the tabs sit over the darker side of the picture, so in light they carry their own panel */
+#menu[data-theme="light"] .tabs button:not([aria-selected="true"]) { background: rgba(246,243,234,.92); text-shadow: none; }
+#menu[data-theme="light"] .tabs button, #menu[data-theme="light"] header h2 { text-shadow: none; }
