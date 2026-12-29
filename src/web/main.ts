@@ -41,6 +41,7 @@ const options = {
 } as const;
 type Key = keyof typeof options;
 const pick = Object.fromEntries(Object.keys(options).map((k) => [k, 0])) as Record<Key, number>;
+pick.level = 1; // start against the middle side, the area boys
 // what each ready-made set of rules chooses (as positions in the lists above)
 const PRESETS: Partial<Record<Key, number>>[] = [
   { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0, life: 0 },
