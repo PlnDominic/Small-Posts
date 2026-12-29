@@ -42,63 +42,86 @@
       </div>
     </div>
   </div>
-  <section id="menu" aria-label="Match setup">
-    <h1>SMALL <span>POLES</span></h1>
-    <p id="result" role="status"></p>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="match" aria-selected="true">Match</button>
-      <button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button>
-      <button type="button" role="tab" data-tab="gameplay" aria-selected="false">Gameplay</button>
-      <button type="button" role="tab" data-tab="squad" aria-selected="false">Squad</button>
+  <section id="menu" aria-label="Menu" data-on="home">
+    <div class="screen" data-screen="home">
+      <h1><em>SMALL</em> <span>POLES</span></h1>
+      <p class="kicker-line">Ghana street football. No referee, no offside.</p>
+      <nav class="tiles">
+        <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
+        <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, park, rules</small></button>
+        <button type="button" class="tile" data-open="squad">My squad<small>Names, looks, kit</small></button>
+        <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
+      </nav>
+      <footer class="credits">
+        <span>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></span>
+        <span>Player movement: CMU Motion Capture Database (NSF EIA-0196217). Ball sounds: Kenney (CC0).</span>
+      </footer>
     </div>
-    <div class="rows" data-panel="match">
-      <button type="button" data-option="park">Park <b></b></button>
-      <button type="button" data-option="time">Time <b></b></button>
-      <button type="button" data-option="level">Opponents <b></b></button>
-      <button type="button" data-option="goals">Winner <b></b></button>
-      <button type="button" data-option="length">Until dark <b></b></button>
-      <button type="button" data-option="players">Players <b></b></button>
-      <button type="button" id="ball-row">Ball <b id="ball-name"></b></button>
+
+    <div class="screen" data-screen="setup" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Match setup</h2><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="match" aria-selected="true">Match</button><button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button></div></header>
+      <div class="body">
+        <div class="rows" data-panel="match" data-rows="match"></div>
+        <div class="rows" data-panel="rules" data-rows="rules" hidden></div>
+      </div>
+      <footer><p data-help></p><button type="button" id="kickoff" class="go">Kick off</button></footer>
     </div>
-    <div class="rows" data-panel="rules" hidden>
-      <button type="button" data-option="preset">Rules <b></b></button>
-      <button type="button" data-option="width">Goal width <b></b></button>
-      <button type="button" data-option="keeper">Goal <b></b></button>
-      <button type="button" data-option="fouls">Fouls <b></b></button>
-      <button type="button" data-option="penalty">Foul near goal <b></b></button>
-      <button type="button" data-option="goalkick">Past the goal line <b></b></button>
-      <button type="button" data-option="gutter">Touchline <b></b></button>
+
+    <div class="screen" data-screen="settings" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Settings</h2><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="display" aria-selected="true">Display</button><button type="button" role="tab" data-tab="sound" aria-selected="false">Sound</button><button type="button" role="tab" data-tab="controls" aria-selected="false">Controls</button></div></header>
+      <div class="body">
+        <div class="rows" data-panel="display" data-rows="display"></div>
+        <div class="rows" data-panel="sound" data-rows="sound" hidden></div>
+        <div data-panel="controls" hidden>
+          <div class="rows" data-rows="controls"></div>
+          <p class="how">Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through, hold to loft it. Tackle from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, J to pass, L for through, P to pause.</p>
+        </div>
+      </div>
+      <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button></footer>
     </div>
-    <div class="rows" data-panel="gameplay" hidden>
-      <button type="button" data-option="weather">Weather <b></b></button>
-      <button type="button" data-option="camera">Camera <b></b></button>
-      <button type="button" data-option="sound">Sound <b></b></button>
-      <p>Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through, hold to loft it. Tackle from behind is a foul. You attack to the right. Hold your phone sideways to play.</p>
-      
-      <p>Laptop: arrows or WASD, Space to shoot, J to pass, L for through.</p>
+
+    <div class="screen" data-screen="squad" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>My squad</h2><div class="tabs" id="roster" role="tablist"></div></header>
+      <div class="body">
+        <p id="edit-who"></p>
+        <div id="stats"></div>
+        <div class="rows">
+          <label class="row name"><span>Name</span><input id="edit-name" maxlength="10" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button type="button" class="pick" data-look="number"><span>Number</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="hair"><span>Hair</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="face"><span>Face</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="skin"><span>Skin</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="boots"><span>Boots</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="shirt"><span>Team shirt</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="shorts"><span>Team shorts</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="socks"><span>Team socks</span><b></b></button></div>
+        </div>
+      </div>
+      <footer><p>Tap a row to change it. It is saved on this phone.</p><button type="button" class="go" data-back>Done</button></footer>
     </div>
-    <div class="rows" data-panel="squad" hidden>
-      <button type="button" id="edit-next">Player <b id="edit-who"></b></button>
-      <label class="row">Name <input id="edit-name" maxlength="10" autocomplete="off" spellcheck="false"></label>
-      <button type="button" data-look="number">Number <b></b></button>
-      <button type="button" data-look="hair">Hair <b></b></button>
-      <button type="button" data-look="face">Face shape <b></b></button>
-      <button type="button" data-look="skin">Skin <b></b></button>
-      <button type="button" data-look="boots">Boots <b></b></button>
-      <button type="button" data-look="shirt">Team shirt <b></b></button>
-      <button type="button" data-look="shorts">Team shorts <b></b></button>
-      <button type="button" data-look="socks">Team socks <b></b></button>
+
+    <div class="screen" data-screen="pause" hidden>
+      <h2 class="big">Paused</h2>
+      <p id="pause-score"></p>
+      <nav class="tiles">
+        <button type="button" id="resume" class="tile main">Continue</button>
+        <button type="button" id="restart" class="tile">Start again</button>
+        <button type="button" class="tile" data-open="settings">Settings</button>
+        <button type="button" class="tile" data-home>Quit match</button>
+      </nav>
     </div>
-    <button id="resume" type="button" hidden>Continue</button>
-    <button id="kickoff" type="button">Kick off</button>
-    <small>No referee, no offside.</small>
-    <small>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></small>
-    <small>Player movement: CMU Motion Capture Database (NSF EIA-0196217). Ball sounds: Kenney (CC0).</small>
-    <div id="balls-sheet" hidden>
-      <h2>Choose a ball</h2>
-      <div id="balls"></div>
-      <p id="ball-note"></p>
-      <button id="balls-done" type="button">Done</button>
+
+    <div class="screen" data-screen="full" hidden>
+      <p class="kicker-line">Full time</p>
+      <h2 class="big" id="result" role="status"></h2>
+      <p id="final"></p>
+      <ul id="scorers"></ul>
+      <p id="custom"></p>
+      <nav class="tiles">
+        <button type="button" id="rematch" class="tile main">Rematch</button>
+        <button type="button" class="tile" data-home data-open-after="setup">Match setup</button>
+        <button type="button" class="tile" data-home>Home</button>
+      </nav>
     </div>
   </section>
 </main>

@@ -4,7 +4,7 @@ html, body { height: 100%; }
 body { background: var(--navy); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, sans-serif; overscroll-behavior: none; }
 button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 [hidden] { display: none !important; }
-#game { height: 100vh; height: 100dvh; position: relative; display: flex; flex-direction: column;
+#game { container: game / size; width: 100%; height: 100vh; height: 100dvh; position: relative; display: flex; flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
@@ -54,30 +54,6 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 /* upright on a phone: the map goes under the scoreboard so it hides nobody */
 @media (max-width: 420px) and (orientation: portrait) { .middle { position: fixed; left: 8px; top: calc(52px + env(safe-area-inset-top)); width: 92px; display: flex; flex-direction: column-reverse; align-items: center; } }
 
-/* match setup */
-#menu { position: absolute; inset: 0; z-index: 3; background: rgba(16,26,51,.95); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 18px; overflow: auto; text-align: center; }
-#menu > * { flex: none; width: min(100%, 380px); }
-#menu h1 { font-size: 34px; font-weight: 900; letter-spacing: -.02em; margin-top: auto; }
-#menu h1 span { color: var(--gold); }
-#result { font-weight: 800; } #result:empty { display: none; }
-.tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--navy2); }
-.tabs button { background: none; padding: 6px 2px; font-weight: 800; color: var(--muted); border-bottom: 3px solid transparent; }
-.tabs button[aria-selected="true"] { color: var(--gold); border-bottom-color: var(--gold); }
-.rows { display: flex; flex-direction: column; gap: 8px; }
-.rows button { display: flex; justify-content: space-between; align-items: center; background: var(--navy2); border-radius: 10px; padding: 13px 14px; font-weight: 600; }
-.rows button b::after { content: " ›"; color: var(--gold); }
-.rows p { font-size: 13px; color: var(--muted); }
-#kickoff { background: var(--gold); color: var(--navy); border-radius: 12px; padding: 15px; font-weight: 900; font-size: 19px; text-transform: uppercase; }
-#resume { background: var(--ink); color: var(--navy); border-radius: 12px; padding: 12px; font-weight: 800; }
-#menu > small { font-size: 12px; color: var(--muted); }
-#menu > small:last-of-type { margin-bottom: auto; }
-#menu a { color: var(--gold); }
-#balls-sheet { position: fixed; inset: 0; width: auto !important; background: var(--navy); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; padding: 20px; }
-#balls { display: grid; grid-template-columns: repeat(2, 130px); gap: 10px; }
-.ball-card { background: var(--navy2); border: 3px solid transparent; border-radius: 14px; padding: 12px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.ball-card[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
-.ball-card span { width: 58px; height: 58px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, var(--mark) 0 11px, transparent 12px), radial-gradient(circle at 74% 62%, var(--mark) 0 9px, transparent 10px), radial-gradient(circle at 34% 82%, var(--mark) 0 7px, transparent 8px), radial-gradient(circle at 35% 30%, #fff8, transparent 55%), var(--base); }
-#balls-done { background: var(--gold); color: var(--navy); border-radius: 12px; padding: 12px 40px; font-weight: 900; }
 button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 .flat #stage { display: flex; flex-direction: column; }
@@ -88,11 +64,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 #energy { width: 68px; height: 5px; margin: 0 auto 4px; border-radius: 3px; background: rgba(0,0,0,.45); position: relative; overflow: hidden; }
 #energy::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--left, 1)); background: #f5b81c; }
 #call { position: fixed; top: 84px; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 18px; color: #fff; text-shadow: 0 2px 6px #000; pointer-events: none; }
-
-.rows .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.rows .row input { font: inherit; font-weight: 800; width: 11em; background: transparent; color: inherit; border: 0; border-bottom: 1px solid currentColor; text-align: right; }
-.rows b.swatch { display: inline-block; min-width: 44px; height: 18px; border-radius: 4px; border: 1px solid rgba(255,255,255,.6); color: transparent; vertical-align: middle; }
-#menu { overflow-y: auto; }
 
 /* which way the goal is, when it is out of the picture */
 #goal-arrow { position: absolute; top: 46%; padding: 5px 10px; border-radius: 18px; background: rgba(16,26,51,.82); border: 2px solid var(--gold); color: var(--gold); font-weight: 900; font-size: 13px; pointer-events: none; }
@@ -115,12 +86,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
   #through { width: 60px; height: 60px; top: 44px; }
   #banner { top: 26%; }
   #call { top: 100px; }
-  #menu { gap: 8px; padding: 12px 18px; }
-  #menu > * { width: min(100%, 640px); }
-  #menu h1 { font-size: 24px; }
-  .tabs { justify-content: center; }
-  .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .rows button { padding: 9px 12px; font-size: 14px; }
-  .rows p { grid-column: 1 / -1; }
-  #kickoff { padding: 11px; }
 }
+
+/* settings: button size and which thumb gets the stick */
+#pad { transform: scale(var(--size, 1)); transform-origin: left bottom; }
+.actions { transform: scale(var(--size, 1)); transform-origin: right bottom; }
+.mirrored #controls { flex-direction: row-reverse; }
+.mirrored #pad { transform-origin: right bottom; }
+.mirrored .actions { transform-origin: left bottom; }

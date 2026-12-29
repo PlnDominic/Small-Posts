@@ -19,25 +19,31 @@ function hit(name: Hit, vol: number, rate = 1) {
   if (!ctx || !buffer) return false;
   const src = ctx.createBufferSource(), g = ctx.createGain();
   src.buffer = buffer; src.playbackRate.value = rate * (0.94 + Math.random() * 0.12); g.gain.value = vol;
-  src.connect(g).connect(ctx.destination); src.start();
+  src.connect(g).connect(master!); src.start();
   return true;
 }
 
 let ctx: AudioContext | null = null;
 let muted = false;
-export const toggleMute = () => { muted = !muted; if (muted) ambience(false); return muted; };
+let volume = 1, crowdOn = true, master: GainNode | null = null;
+export function setVolume(v: number) {
+  volume = v; muted = v === 0;
+  if (master) master.gain.value = v;
+  if (muted) ambience(false);
+}
+export function setCrowd(on: boolean) { crowdOn = on; if (!on) ambience(false); }
 
 // The touchline: a low murmur of voices and a hand-drum pattern, all synthesised.
 let murmur: { src: AudioBufferSourceNode; gain: GainNode } | null = null, beat = 0, nextBeat = 0;
 export function ambience(on: boolean) {
   if (!ctx) return;
-  if (!on || muted) { murmur?.src.stop(); murmur = null; return; }
+  if (!on || muted || !crowdOn) { murmur?.src.stop(); murmur = null; return; }
   if (!murmur) {
     const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin((i / d.length) * Math.PI * 14));
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), gain = ctx.createGain();
     src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.9; gain.gain.value = 0.07;
-    src.connect(f).connect(gain).connect(ctx.destination); src.start();
+    src.connect(f).connect(gain).connect(master!); src.start();
     murmur = { src, gain }; nextBeat = ctx.currentTime + 0.1;
   }
   // schedule the drum a little ahead of time
@@ -48,7 +54,10 @@ export function ambience(on: boolean) {
   }
 }
 export function unlockAudio() {
-  try { ctx ??= new AudioContext(); void ctx.resume(); load(); } catch { /* no sound on this device */ }
+  try {
+    ctx ??= new AudioContext(); void ctx.resume(); load();
+    if (!master) { master = ctx.createGain(); master.gain.value = volume; master.connect(ctx.destination); }
+  } catch { /* no sound on this device */ }
 }
 
 function tone(freq: number, to: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
@@ -56,7 +65,7 @@ function tone(freq: number, to: number, dur: number, type: OscillatorType, vol: 
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur);
+  o.connect(g).connect(master!); o.start(t); o.stop(t + dur);
 }
 
 function crowd(dur: number, vol: number) {
@@ -65,7 +74,7 @@ function crowd(dur: number, vol: number) {
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / d.length) * (0.7 + 0.3 * Math.sin(i / 1400));
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.7; g.gain.value = vol;
-  src.connect(f).connect(g).connect(ctx.destination); src.start();
+  src.connect(f).connect(g).connect(master!); src.start();
 }
 
 export function play(e: GameEvent) {

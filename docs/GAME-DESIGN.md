@@ -142,3 +142,11 @@ Not built from the brief yet: half-time, substitutions, handball, dangerous play
 Big men softened. Bot win rates over 150 matches (straight runner / passing player):
 Small boys 97 / 100, Area boys 41 / 82, Big men 15 / 48, Legends 2 / 7.
 
+
+## Screens and settings (29 December 2026)
+
+Home, match setup (Match, Rules), settings (Display, Sound, Controls), squad, pause and full time.
+The feel follows racing-game menus in the Need for Speed line (slanted tiles, big condensed italic
+capitals, one subject shown close behind the menu, stat bars), with no names, art, fonts or sounds
+taken from those games. Settings are saved on the device. `#frame=844x390` pins the game to a phone
+size for checking layouts on a computer.

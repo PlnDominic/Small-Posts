@@ -1,0 +1,87 @@
+/* The screens outside the match: slanted tiles, big condensed capitals, the pitch behind. */
+#menu { --lean: 14px; --face: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', system-ui, sans-serif;
+  position: absolute; inset: 0; z-index: 3; overflow: hidden; text-align: left;
+  background: linear-gradient(100deg, rgba(8,12,26,.95) 0%, rgba(8,12,26,.85) 42%, rgba(8,12,26,.28) 68%, rgba(8,12,26,.05) 100%); }
+/* the three flag colours along the top edge */
+#menu::before { content: ''; position: absolute; top: 0; left: 0; width: 46%; height: 4px; background: linear-gradient(90deg, #d0242f 33%, #f5b81c 33% 66%, #118a4a 66%); }
+#menu[data-on="settings"], #menu[data-on="setup"] { background: linear-gradient(100deg, rgba(8,12,26,.96) 0%, rgba(8,12,26,.9) 66%, rgba(8,12,26,.3) 100%); }
+#menu[data-on="pause"], #menu[data-on="full"] { background: rgba(8,12,26,.86); }
+.screen { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); overflow: auto; }
+.screen > * { flex: none; }
+#menu h1, #menu h2, .tile, .tabs button, .go, .back, .row { font-family: var(--face); text-transform: uppercase; }
+#menu h1 { font-size: clamp(38px, 12cqh, 64px); line-height: .95; font-weight: 900; font-style: italic; letter-spacing: -.01em; }
+#menu h1 em { font-style: inherit; } #menu h1 span { color: var(--gold); }
+.kicker-line { font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+.big { font-size: clamp(34px, 11cqh, 56px); line-height: 1; font-style: italic; font-weight: 900; color: var(--gold); }
+
+.tiles { display: flex; flex-direction: column; gap: 7px; width: min(100%, 350px); animation: slide .28s ease-out both; }
+.tile { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; padding: 6px 26px 6px 16px;
+  background: rgba(255,255,255,.1); font-size: 19px; font-weight: 800; font-style: italic; text-align: left;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); transition: background .15s, transform .15s; }
+.tile small { font-style: normal; text-transform: none; font-family: system-ui, sans-serif; font-size: 11px; font-weight: 600; color: var(--muted); text-align: right; }
+.tile.main { background: var(--gold); color: var(--navy); min-height: 56px; font-size: 25px; }
+.tile.main small { color: var(--navy); }
+.tile:active { transform: translateX(8px); }
+@media (hover: hover) { .tile:hover { transform: translateX(8px); background: rgba(255,255,255,.2); } .tile.main:hover { background: #ffd04d; } }
+.credits { margin-top: auto; display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+#menu a { color: var(--gold); }
+
+header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+header h2 { font-size: 24px; font-style: italic; font-weight: 900; }
+.back { background: rgba(255,255,255,.12); min-height: 38px; padding: 0 18px 0 12px; font-weight: 800; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+.tabs { display: flex; gap: 2px; margin-left: auto; overflow-x: auto; }
+.tabs button { min-height: 38px; padding: 0 18px; background: rgba(255,255,255,.07); font-weight: 800; font-size: 15px; color: var(--muted); transform: skewX(-12deg); border-bottom: 3px solid transparent; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--navy); border-bottom-color: var(--gold); }
+
+.screen > .body { flex: 1; min-height: 0; overflow: auto; }
+.rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 5px; align-content: start; width: min(100%, 640px); animation: slide .24s ease-out both; }
+.row { display: flex; align-items: stretch; min-height: 42px; background: rgba(255,255,255,.08); border-left: 4px solid transparent; transition: background .12s, border-color .12s; }
+.row:focus-within, .row:active { background: rgba(245,184,28,.22); border-left-color: var(--gold); }
+@media (hover: hover) { .row:hover { background: rgba(245,184,28,.22); border-left-color: var(--gold); } }
+.row > span { display: flex; align-items: center; padding-left: 10px; font-weight: 700; }
+.pick { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 10px; background: none; text-align: left; font-family: var(--face); text-transform: uppercase; }
+.pick span { font-weight: 700; color: var(--muted); font-size: 14px; }
+.pick b { font-style: italic; font-size: 16px; text-align: right; white-space: nowrap; }
+.step { width: 38px; background: rgba(255,255,255,.08); font-size: 20px; color: var(--gold); }
+.name input { flex: 1; min-width: 0; margin-right: 10px; font: inherit; font-weight: 800; text-align: right; background: none; color: inherit; border: 0; user-select: text; -webkit-user-select: text; }
+.name span { color: var(--muted); font-size: 14px; }
+.how { max-width: 620px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.screen > footer:not(.credits) { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+footer p { font-size: 12px; color: var(--muted); }
+.go { background: var(--gold); color: var(--navy); min-height: 46px; padding: 0 44px 0 30px; font-size: 21px; font-weight: 900; font-style: italic; margin-left: auto; white-space: nowrap; clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); }
+.quiet { margin-left: auto; min-height: 38px; padding: 0 16px; background: rgba(255,255,255,.12); white-space: nowrap; font-size: 13px; }
+
+/* squad: the list keeps to the left so the player stands clear on the right */
+[data-screen="squad"] > .body { width: min(100%, 440px); }
+[data-screen="squad"] .rows { grid-template-columns: 1fr 1fr; }
+#edit-who { font-weight: 800; color: var(--gold); }
+#stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin: 4px 0 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+#stats span { display: grid; grid-template-columns: 52px 1fr 20px; align-items: center; gap: 6px; color: var(--muted); }
+#stats i { height: 6px; background: linear-gradient(90deg, var(--gold) calc(var(--v) * 1%), rgba(255,255,255,.14) 0); transform: skewX(-20deg); }
+#stats b { color: var(--ink); text-align: right; }
+b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px solid rgba(255,255,255,.6); color: transparent; }
+
+[data-screen="pause"], [data-screen="full"] { align-items: center; justify-content: safe center; text-align: center; }
+[data-screen="full"] .tiles, [data-screen="pause"] .tiles { flex-direction: row; flex-wrap: wrap; justify-content: center; width: min(100%, 640px); }
+[data-screen="full"] .tile, [data-screen="pause"] .tile { min-width: 140px; justify-content: center; }
+#pause-score, #final { font-family: var(--face); font-size: 24px; font-weight: 800; }
+#scorers { list-style: none; max-height: 24cqh; overflow: auto; font-size: 13px; columns: 2; column-gap: 24px; }
+#custom { color: var(--muted); font-size: 13px; }
+
+/* upright phones: everything in one column, the player above the dark foot of the screen */
+@media (orientation: portrait) {
+  #menu[data-on] { background: rgba(8,12,26,.84); }
+  #menu[data-on="home"] { background: linear-gradient(180deg, rgba(8,12,26,.7), rgba(8,12,26,.15) 40%, rgba(8,12,26,.95) 70%); }
+  [data-screen="home"] { justify-content: flex-end; }
+  .credits { margin-top: 6px; }
+  [data-screen="squad"] .rows { grid-template-columns: 1fr; }
+}
+/* very short screens (a phone browser with its bars showing) */
+@container game (orientation: landscape) and (max-height: 350px) {
+  .screen { gap: 5px; padding-top: 8px; }
+  .tile { min-height: 40px; font-size: 17px; } .tile.main { min-height: 46px; font-size: 21px; }
+  [data-screen="home"] .kicker-line { display: none; }
+  .row { min-height: 38px; }
+}
+@keyframes slide { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tiles, .rows { animation: none; } .tile { transition: none; } }

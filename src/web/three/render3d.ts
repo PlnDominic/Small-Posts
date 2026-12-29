@@ -71,9 +71,8 @@ export function buildScene(mirrors = true) {
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
     // no two builds alike: a little taller, shorter, broader or slighter
     const tall = [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5], broad = [0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5];
-    p.root.scale.set(broad * tall, tall, broad * tall);
     const build = squads[team][slot]; // tall back, lean winger
-    p.root.scale.set(1.2 * build.width, 1.2 * build.height, 1.2 * build.width);
+    p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); }
     scene.add(p.root); players[i] = p;
   }
@@ -93,6 +92,9 @@ export function buildScene(mirrors = true) {
   scene.add(ball);
   const setBall = (i: number) => { leather.color.set(BALLS[i].base); patch.color.set(BALLS[i].mark); };
   let zoom = 1;
+  let showcase: number | null = null, names = true;
+  const setShowcase = (slot: number | null) => { showcase = slot; };
+  const setNames = (on: boolean) => { names = on; };
   const setZoom = (z: number) => { zoom = z; };
 
   const ground = contactShadows(scene, MAX_SIDE * 2 + 1);
@@ -281,7 +283,21 @@ export function buildScene(mirrors = true) {
     tag.visible = marker.visible = false;
   }
 
-  return { scene, camera, customise, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  /** Behind the menus: one of your players close up, the camera drifting round them. */
+  function present(i: number) {
+    const p = players[i];
+    players.forEach((m, n) => (m.root.visible = n === i));
+    tag.visible = marker.visible = false;
+    p.root.rotation.set(0, Math.PI / 2 - 0.35, 0);
+    const { x, z } = p.root.position, swing = Math.sin(clock * 0.22) * 0.35, far = 4.3;
+    ball.position.set(x + 0.45, R, z + 0.3);
+    camera.position.set(x + Math.cos(swing) * far, 1.45, z + Math.sin(swing) * far);
+    // looking past them to one side leaves the other side of a wide screen for the menu
+    camera.lookAt(x, 1.05, z + (camera.aspect > 1 ? Math.min(1.45, camera.aspect * 0.68) : 0));
+    ground([{ x, z, r: 0.7 }, { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
+  }
+
+  return { scene, camera, customise, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (showcase !== null) present(showcase); else if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -312,6 +328,19 @@ export function createView3D(canvas: HTMLCanvasElement) {
     world.setAspect(w / h);
   }
 
+  /** 0 eases off by itself on a slow phone, 1 stays sharp, 2 stays light. */
+  let quality = 0;
+  function setQuality(q: number) {
+    if (q === quality) return;
+    quality = q;
+    const dpr = window.devicePixelRatio || 1;
+    ratio = Math.min(dpr, q === 1 ? 2 : q === 2 ? 1.25 : phone ? 1.5 : 1.75);
+    post.bloom.enabled = q !== 2;
+    world.reflectors.forEach((r) => (r.visible = q !== 2));
+    level = q === 0 ? 2 : 0; frames = 0; spent = 0;
+    if (w) resize();
+  }
+
   /** Slow phone: give up reflections and bloom first, then sharpness. */
   function watchSpeed(dt: number) {
     if (dt <= 0 || level === 0) return;
@@ -334,6 +363,9 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setWeather: world.setWeather,
     setPark: world.setPark,
     goalOff: world.goalOff,
+    setShowcase: world.setShowcase,
+    setNames: world.setNames,
+    setQuality,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {
         w = canvas.clientWidth; h = canvas.clientHeight;

@@ -1,17 +1,20 @@
 import { createState, step, noControls, type State, type GameEvent } from '../game/sim';
-import { rules, difficulty, type Difficulty, type Rules } from '../game/rules';
+import { rules, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
-import { createView3D, NAMES, BALLS } from './three/render3d';
-import { WEATHERS, type Weather } from './three/weather';
-import { PARKS, type Park } from './three/park';
+import { createView3D, NAMES } from './three/render3d';
+import type { Weather } from './three/weather';
+import type { Park } from './three/park';
 import { HAIR, FACES, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, loadSquad, saveSquad, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput } from './input';
-import { play, toggleMute, unlockAudio, ambience } from './audio';
+import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
+import { load, cycle, reset, value, num, label, type Key } from './settings';
+import { createMenu, type Screen } from './menu';
 import { squads } from '../game/squad';
 import './style.css';
+import './menu.css';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
@@ -19,81 +22,33 @@ const view = createView3D(canvas);
 if (!view) $('game').classList.add('flat');
 const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'));
 
-// ---- match setup ----
-const options = {
-  park: PARKS,
-  time: [[0, 'Afternoon'], [1, 'Night']],
-  level: [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label], ['expert', difficulty.expert.label]],
-  goals: [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']],
-  length: [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']],
-  preset: [['street', 'Traditional small poles'], ['formal', 'Small-sided with keeper'], ['own', 'Your own']],
-  players: [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']],
-  width: [[6.5, 'Normal'], [9, 'Wide'], [4.5, 'Narrow']],
-  keeper: [[0, 'No keeper'], [1, 'Keeper in goal']],
-  fouls: [[1, 'On'], [0, 'Off']],
-  penalty: [[0, 'Free kick only'], [15.2, '15 feet']],
-  goalkick: [[1, 'Goal kick'], [0, 'Play on']],
-  gutter: [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']],
-  camera: [[1, 'Close'], [1.45, 'Wide']],
-  weather: WEATHERS.map((w) => [w, w]),
-  sound: [[1, 'On'], [0, 'Off']],
-} as const;
-type Key = keyof typeof options;
-const pick = Object.fromEntries(Object.keys(options).map((k) => [k, 0])) as Record<Key, number>;
-pick.level = 1; // start against the middle side, the area boys
-// what each ready-made set of rules chooses (as positions in the lists above)
-const PRESETS: Partial<Record<Key, number>>[] = [
-  { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0 },
-  { width: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0 },
-];
-// settings are remembered on this device; anything odd that is read back is ignored
-const SAVED = 'small-poles-settings';
-try {
-  const saved = JSON.parse(localStorage.getItem(SAVED) ?? '{}') as Record<string, unknown>;
-  for (const k of Object.keys(options) as Key[]) {
-    const n = saved?.[k];
-    if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < options[k].length) pick[k] = n as number;
-  }
-} catch { /* no storage here */ }
-const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).every(([k, v]) => pick[k as Key] === v)); return i < 0 ? 2 : i; };
-let ballStyle = 0;
-const value = (k: Key) => options[k][pick[k]][0];
-const num = (k: Key) => value(k) as number;
-const label = (k: Key) => options[k][pick[k]][1];
+// #frame=844x390 pins the game to that size, to look over a phone layout on a computer
+const frameSize = location.hash.match(/^#frame=(\d{3,4})x(\d{3,4})$/);
+if (frameSize) Object.assign($('game').style, { width: `${frameSize[1]}px`, height: `${frameSize[2]}px` });
 
-function refreshSetup() {
-  pick.preset = matching();
-  for (const row of document.querySelectorAll<HTMLElement>('[data-option]')) row.querySelector('b')!.textContent = label(row.dataset.option as Key);
-  $('ball-name').textContent = BALLS[ballStyle].name;
-  document.querySelectorAll<HTMLElement>('.ball-card').forEach((c, i) => c.setAttribute('aria-pressed', String(i === ballStyle)));
-  $('ball-note').textContent = BALLS[ballStyle].note;
-  view?.setBall(ballStyle);
-  view?.setZoom(value('camera') as number);
+// ---- settings ----
+load();
+function apply() {
+  view?.setBall(num('ball'));
+  view?.setZoom(num('camera'));
   view?.setWeather(value('weather') as Weather);
   view?.setPark(value('park') as Park, num('time') === 1);
+  view?.setQuality(num('graphics'));
+  view?.setNames(num('names') === 1);
+  setVolume(num('volume'));
+  setCrowd(num('crowd') === 1);
+  $('game').style.setProperty('--size', String(value('size')));
+  $('game').classList.toggle('mirrored', num('side') === 1);
+  map.style.display = num('map') === 0 ? 'none' : '';
+  $('play-note').textContent = `${label('players')} · ${label('level')} · ${label('park')}`;
 }
-function cycle(k: Key) {
-  if (k === 'preset') Object.assign(pick, PRESETS[pick.preset === 0 ? 1 : 0]);
-  else pick[k] = (pick[k] + 1) % options[k].length;
-  if (k === 'sound') toggleMute();
-  try { localStorage.setItem(SAVED, JSON.stringify(pick)); } catch { /* kept for this visit only */ }
-  refreshSetup();
-}
-for (const row of document.querySelectorAll<HTMLElement>('[data-option]')) row.addEventListener('click', () => cycle(row.dataset.option as Key));
-for (const tab of document.querySelectorAll<HTMLElement>('[data-tab]'))
-  tab.addEventListener('click', () => {
-    for (const t of document.querySelectorAll<HTMLElement>('[data-tab]')) t.setAttribute('aria-selected', String(t === tab));
-    for (const panel of document.querySelectorAll<HTMLElement>('[data-panel]')) panel.hidden = panel.dataset.panel !== tab.dataset.tab;
-  });
-BALLS.forEach((ball, i) => {
-  const card = document.createElement('button');
-  card.type = 'button'; card.className = 'ball-card';
-  card.innerHTML = `<span style="--base:${ball.base};--mark:${ball.mark}"></span>${ball.name}`;
-  card.addEventListener('click', () => { ballStyle = i; refreshSetup(); });
-  $('balls').append(card);
-});
-$('ball-row').addEventListener('click', () => { $('balls-sheet').hidden = false; });
-$('balls-done').addEventListener('click', () => { $('balls-sheet').hidden = true; });
+const rulesNow = (): Rules => {
+  const keeper = num('keeper') === 1;
+  return {
+    ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'),
+    keeper, noKeeper: !keeper, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
+  };
+};
 
 // ---- match ----
 let state: State = createState('normal');
@@ -102,37 +57,55 @@ let previous: Frame = capture(state), current: Frame = previous;
 let history: Frame[] = [];
 let replay: { frames: Frame[]; at: number } | null = null;
 let pending: GameEvent[] = [];
+let goals: string[] = [];
 const STEP = 1 / 60;
+
+/** Outside a match the two sides stand ready, set out the way the next match will be. */
+function lineUp() {
+  state = createState(value('level') as Difficulty, Math.random, rulesNow());
+  running = false; paused = false; picking = false; replay = null; history = []; pending = [];
+  previous = current = capture(state);
+}
 
 function start() {
   unlockAudio();
-  const keeper = num('keeper') === 1;
-  const played: Rules = {
-    ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'),
-    keeper, noKeeper: !keeper, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
-  };
-  state = createState(value('level') as Difficulty, Math.random, played);
-  [...$('kicker-list').children].forEach((b, slot) => ((b as HTMLElement).hidden = slot >= played.teamSize));
-  running = true; paused = false; picking = false; replay = null; history = [];
-  previous = current = capture(state);
-  $('menu').hidden = true; $('result').textContent = '';
+  lineUp();
+  running = true; goals = [];
+  [...$('kicker-list').children].forEach((b, slot) => ((b as HTMLElement).hidden = slot >= state.rules.teamSize));
+  menu.go(null);
   input.read(false);
 }
-$('kickoff').addEventListener('click', start);
-$('resume').addEventListener('click', () => { paused = false; $('menu').hidden = true; });
-$('pause').addEventListener('click', () => {
-  if (!running) return;
-  paused = true; $('resume').hidden = false; $('kickoff').textContent = 'Start again'; $('menu').hidden = false;
-});
-$('camera').addEventListener('click', () => cycle('camera'));
+function pause() {
+  if (!running || paused) return;
+  paused = true;
+  $('pause-score').textContent = `BLUE ${state.score[0]} - ${state.score[1]} RED`;
+  menu.go('pause');
+}
+const resume = () => { paused = false; menu.go(null); input.read(false); };
+for (const id of ['play', 'kickoff', 'rematch', 'restart']) $(id).addEventListener('click', start);
+$('resume').addEventListener('click', resume);
+$('pause').addEventListener('click', pause);
+$('camera').addEventListener('click', () => { cycle('camera'); apply(); });
 $('skip').addEventListener('click', () => { replay = null; });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) $('pause').click(); });
+$('reset').addEventListener('click', () => { reset(); apply(); menu.refresh(); });
+for (const b of document.querySelectorAll<HTMLElement>('[data-home]'))
+  b.addEventListener('click', () => {
+    lineUp(); menu.go('home');
+    if (b.dataset.openAfter) menu.open(b.dataset.openAfter as Screen);
+  });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' && e.key.toLowerCase() !== 'p') return;
+  if (e.target instanceof HTMLInputElement) return;
+  if (menu.on() === null) pause();
+  else if (menu.on() === 'pause') resume();
+  else if (menu.on() !== 'home' && menu.on() !== 'full') menu.back();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 const slotName = (slot: number) => `${mine[slot].number} ${NAMES[0][slot]}`;
 
 // ---- your squad: names, numbers and looks, kept on this device ----
 const mine = loadSquad();
-if (value('sound') === 0) toggleMute();
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
   hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
@@ -140,9 +113,11 @@ const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
 const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, shirt: SHIRTS, shorts: SHORTS, socks: SOCKS, boots: BOOTS };
 const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, shirt: SHIRTS.length, shorts: SHORTS.length, socks: SOCKS.length, boots: BOOTS.length };
 function showSquad() {
-  const c = mine[editing];
+  const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
-  $('edit-who').textContent = `${c.number} ${c.name} · ${squads[0][editing].role} · pace ${squads[0][editing].pace} shot ${squads[0][editing].shot} pass ${squads[0][editing].pass}`;
+  $('edit-who').textContent = `${c.number} ${c.name} · ${rating.role}`;
+  $('stats').innerHTML = (['pace', 'shot', 'pass', 'control', 'tackle'] as const)
+    .map((k) => `<span>${k}<i style="--v:${rating[k]}"></i><b>${rating[k]}</b></span>`).join('');
   $<HTMLInputElement>('edit-name').value = c.name;
   for (const row of document.querySelectorAll<HTMLElement>('[data-look]')) {
     const key = row.dataset.look as keyof Custom, value = c[key] as number, out = row.querySelector('b')!;
@@ -151,6 +126,7 @@ function showSquad() {
     out.classList.toggle('swatch', !!SWATCH[key]);
   }
   [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
+  [...$('roster').children].forEach((b, slot) => { b.textContent = mine[slot].name; b.setAttribute('aria-selected', String(slot === editing)); });
 }
 function change(next: Partial<Custom>) {
   mine[editing] = clean({ ...mine[editing], ...next }, editing);
@@ -166,7 +142,12 @@ for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
     if (key === 'number') change({ number: (mine[editing].number % 99) + 1 });
     else change({ [key]: ((mine[editing][key] as number) + 1) % SIZES[key]! });
   });
-$('edit-next').addEventListener('click', () => { editing = (editing + 1) % mine.length; showSquad(); });
+for (let slot = 0; slot < mine.length; slot++) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('role', 'tab');
+  b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(slot); });
+  $('roster').append(b);
+}
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
 for (let slot = 0; slot < mine.length; slot++) {
   const b = document.createElement('button');
@@ -175,6 +156,18 @@ for (let slot = 0; slot < mine.length; slot++) {
   $('kicker-list').append(b);
 }
 mine.forEach((c, slot) => view?.customise(slot, c));
+
+// ---- the screens ----
+const menu = createMenu(
+  (k: Key | null) => {
+    apply();
+    // a change to who plays or the goals shows at once behind the menu
+    if (k && !running) lineUp();
+    if (k === 'volume') { unlockAudio(); play('kick'); }
+  },
+  // the menus show one of your players close up; the match and its pause show the pitch
+  (screen) => view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' || (screen === 'settings' && !running) ? 0 : null),
+);
 showSquad();
 
 // ---- set pieces: choose who takes it ----
@@ -193,7 +186,7 @@ const CALLS: Partial<Record<GameEvent, string[]>> = {
 let callText = '', callUntil = 0;
 function shout(e: GameEvent) {
   const lines = CALLS[e];
-  if (!lines || (performance.now() < callUntil && e !== 'save' && e !== 'foul')) return;
+  if (!lines || num('shouts') === 0 || (performance.now() < callUntil && e !== 'save' && e !== 'foul')) return;
   callText = lines[Math.floor(Math.random() * lines.length)]; callUntil = performance.now() + 1400;
 }
 
@@ -205,7 +198,7 @@ $('stay').addEventListener('click', () => { stayUpright = true; });
 
 function hud() {
   $('turn').hidden = !(running && !paused && mustTurn());
-  const off = view && running && !replay ? view.goalOff() : null;
+  const off = view && running && !replay && num('arrow') === 1 ? view.goalOff() : null;
   $('goal-arrow').hidden = !off;
   if (off) {
     $('goal-arrow').className = off.side;
@@ -236,8 +229,11 @@ function hud() {
 function end() {
   running = false;
   const [a, b] = state.score;
-  $('result').textContent = `${a > b ? 'You win' : 'You lose'} ${a} - ${b}. ${a > b ? 'Winners stay.' : 'Loser fetches the ball.'}`;
-  $('resume').hidden = true; $('kickoff').textContent = 'Play again'; $('menu').hidden = false;
+  $('result').textContent = a > b ? 'You win' : 'You lose';
+  $('final').textContent = `BLUE ${a} - ${b} RED`;
+  $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
+  $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
+  menu.go('full');
 }
 
 function tick() {
@@ -260,11 +256,12 @@ function tick() {
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
   if (state.events.includes('goal')) {
     // the last three seconds, then a short hold on the ball in the net
-    replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
+    if (num('replays') === 1) replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
     const who = state.players[state.scorer];
     const elapsed = Math.max(0, Math.floor(state.rules.matchSeconds - state.time));
     $('scorer').textContent = `${NAMES[who.team][who.slot]} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
     $('scorer-team').textContent = who.team === 0 ? 'BLUE' : 'RED';
+    goals.push(`${who.team === 0 ? 'BLUE' : 'RED'} · ${$('scorer').textContent}`);
     history = [];
   }
   if ((state.phase as string) === 'over' && !replay) end();
@@ -292,5 +289,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-refreshSetup();
+apply();
+lineUp();
+menu.go('home');
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });

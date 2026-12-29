@@ -1,0 +1,94 @@
+// Everything the player can choose, and how it is remembered on this device.
+import { difficulty } from '../game/rules';
+import { PARKS } from './three/park';
+import { WEATHERS } from './three/weather';
+import { BALLS } from './three/render3d';
+
+type List = readonly (readonly [string | number, string])[];
+export interface Option { label: string; help: string; list: List }
+const o = (label: string, help: string, list: List): Option => ({ label, help, list });
+const onOff = [[1, 'On'], [0, 'Off']] as const;
+
+export const OPTIONS = {
+  // match
+  level: o('Opponents', 'How good the other side is.', [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label], ['expert', difficulty.expert.label]]),
+  goals: o('Winner', 'How many goals win the match.', [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
+  length: o('Until dark', 'Level when it gets dark? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']]),
+  players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
+  park: o('Park', 'Where you play.', PARKS),
+  time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
+  weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
+  ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),
+  // rules
+  preset: o('Rules', 'A ready-made set, or your own.', [['street', 'Traditional'], ['formal', 'Small-sided'], ['own', 'Your own']]),
+  width: o('Goal width', 'The gap between the two stones.', [[6.5, 'Normal'], [9, 'Wide'], [4.5, 'Narrow']]),
+  keeper: o('Goal', 'Traditional small poles has no keeper.', [[0, 'No keeper'], [1, 'Keeper in goal']]),
+  fouls: o('Fouls', 'A tackle from behind gives a free kick.', onOff),
+  penalty: o('Foul near goal', 'What a foul close to goal gives.', [[0, 'Free kick only'], [15.2, '15 feet']]),
+  goalkick: o('Past the goal line', 'When the attackers put it wide.', [[1, 'Goal kick'], [0, 'Play on']]),
+  gutter: o('Touchline', 'Gutter on the side, or a kerb you can play off.', [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']]),
+  // display
+  camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']]),
+  graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']]),
+  map: o('Map', 'The small map of the pitch.', onOff),
+  names: o('Player name', 'The name over the player you control.', onOff),
+  arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
+  replays: o('Goal replays', 'Slow motion after every goal.', onOff),
+  shouts: o('Touchline calls', 'Words shouted from the crowd.', onOff),
+  // sound
+  volume: o('Match sounds', 'Kicks, whistle, drum and crowd.', [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]),
+  crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
+  // controls
+  size: o('Button size', 'Stick and buttons.', [[1, 'Normal'], [1.18, 'Large'], [0.86, 'Small']]),
+  side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']]),
+} satisfies Record<string, Option>;
+export type Key = keyof typeof OPTIONS;
+
+export const SECTIONS = {
+  match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball'],
+  rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter'],
+  display: ['camera', 'graphics', 'map', 'names', 'arrow', 'replays', 'shouts'],
+  sound: ['volume', 'crowd'],
+  controls: ['size', 'side'],
+} satisfies Record<string, Key[]>;
+
+// what each ready-made set of rules chooses (as positions in the lists above)
+const PRESETS: Partial<Record<Key, number>>[] = [
+  { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0 },
+  { width: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0 },
+];
+
+const SAVED = 'small-poles-settings';
+const pick = Object.fromEntries(Object.keys(OPTIONS).map((k) => [k, 0])) as Record<Key, number>;
+const defaults = () => { for (const k of Object.keys(pick) as Key[]) pick[k] = 0; pick.level = 1; }; // the area boys
+defaults();
+
+/** Anything odd that is read back is ignored. */
+export function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED) ?? '{}') as Record<string, unknown>;
+    for (const k of Object.keys(OPTIONS) as Key[]) {
+      const n = saved?.[k];
+      if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < OPTIONS[k].list.length) pick[k] = n as number;
+    }
+    if (saved?.sound === 1 && saved.volume === undefined) pick.volume = 2; // muted before this screen existed
+  } catch { /* no storage here */ }
+}
+function save() {
+  try { localStorage.setItem(SAVED, JSON.stringify(pick)); } catch { /* kept for this visit only */ }
+}
+const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).every(([k, v]) => pick[k as Key] === v)); return i < 0 ? 2 : i; };
+
+export const value = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][0];
+export const num = (k: Key) => value(k) as number;
+export const label = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][1];
+export function cycle(k: Key, by = 1) {
+  if (k === 'preset') Object.assign(pick, PRESETS[matching() === 0 ? 1 : 0]);
+  else pick[k] = (pick[k] + by + OPTIONS[k].list.length) % OPTIONS[k].list.length;
+  save();
+}
+/** Put the screen, sound and control settings back; the match and rules are left alone. */
+export function reset() {
+  for (const k of [...SECTIONS.display, ...SECTIONS.sound, ...SECTIONS.controls]) pick[k as Key] = 0;
+  save();
+}

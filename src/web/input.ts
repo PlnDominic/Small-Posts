@@ -38,6 +38,7 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
   throughBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressThrough(); });
 
   addEventListener('keydown', (e) => {
+    if (document.getElementById('menu')?.hidden === false) return; // the menus keep their keys
     const k = e.key.toLowerCase();
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     if (e.repeat) return;
