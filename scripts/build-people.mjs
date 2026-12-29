@@ -55,6 +55,42 @@ const OFFSET = [0, 0.13, 0.17, 0.05, 0.16, 0.11, 0.01, 0, 0]; // cloth and hair 
 
 await MeshoptSimplifier.ready;
 
+/** Ambient occlusion per vertex: how much of the sky above it the body itself hides. */
+function occlusion(m) {
+  const p = m.position, tri = [];
+  for (let i = 0; i < m.index.length; i += 3) {
+    const [a, b, c] = [m.index[i], m.index[i + 1], m.index[i + 2]].map((v) => [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]]);
+    tri.push({ a, e1: sub(b, a), e2: sub(c, a), mid: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3] });
+  }
+  const dirs = Array.from({ length: 24 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 24, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+  const REACH = 0.22; // metres
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return m.region.map((_, v) => {
+    const n = [m.normal[v * 3], m.normal[v * 3 + 1], m.normal[v * 3 + 2]];
+    const o = [p[v * 3] + n[0] * 0.006, p[v * 3 + 1] + n[1] * 0.006, p[v * 3 + 2] + n[2] * 0.006];
+    const near = tri.filter((t) => Math.hypot(...sub(t.mid, o)) < REACH + 0.06);
+    let hit = 0, all = 0;
+    for (const d of dirs) {
+      const w = dot(d, n);
+      if (w <= 0.1) continue;
+      all += w;
+      for (const t of near) {
+        const h = cross(d, t.e2), det = dot(t.e1, h);
+        if (Math.abs(det) < 1e-9) continue;
+        const s = sub(o, t.a), u = dot(s, h) / det;
+        if (u < 0 || u > 1) continue;
+        const q = cross(s, t.e1), k = dot(d, q) / det;
+        if (k < 0 || u + k > 1) continue;
+        const dist = dot(t.e2, q) / det;
+        if (dist > 0.004 && dist < REACH) { hit += w * (1 - (dist / REACH) * 0.5); break; }
+      }
+    }
+    return all ? 1 - (hit / all) * 0.75 : 1;
+  });
+}
+
+const COLLAR = -0.15; // decimetres above the base of the neck
+
 function build(name, targets, female, budget) {
   const pos = shape(targets);
   const influence = baseInfluence.slice();
@@ -82,16 +118,21 @@ function build(name, targets, female, budget) {
 
   function regionOf(tri) {
     const c = [0, 1, 2].map((k) => (pos[tri[0]][k] + pos[tri[1]][k] + pos[tri[2]][k]) / 3);
-    const bone = main(tri[0]);
+    let bone = main(tri[0]);
+    // a corner weighted to the thigh can sit on the shin, and the other way round
+    if ((bone === 11 || bone === 14) && along(c, bone, bone + 1) > 1) bone++;
+    if ((bone === 12 || bone === 15) && along(c, bone, bone + 1) < 0) bone--;
+    if ((bone === 2 || bone === 3) && c[1] < joints[3][1] + COLLAR) return JERSEY;
     if (bone === 3 || bone === 4) {
       const y = c[1] - eyeY, z = c[2] - eyeZ, x = Math.abs(c[0]);
       if (y > 0.62 || (y > -0.55 && z < -0.85) || (y > 0.05 && z < -0.4 && x > 0.55)) return HAIR; // close crop
-      if (y > 0.2 && y < 0.31 && z > 0.02 && x > 0.14 && x < 0.55) return HAIR; // brows
+      if (y > 0.22 && y < 0.29 && z > 0.02 && x > 0.17 && x < 0.5) return HAIR; // brows
       if (y < -0.56 && y > -0.86 && z > 0.02 && x < 0.27) return LIPS;
       return SKIN;
     }
     if (bone === 0) return c[1] > joints[0][1] + 0.35 ? JERSEY : SHORTS;
-    if (bone === 1 || bone === 2) return JERSEY;
+    if (bone === 2) return SKIN; // above the collar
+    if (bone === 1) return JERSEY;
     if (bone === 5 || bone === 8) return along(c, bone, bone + 1) < 0.55 ? JERSEY : SKIN; // short sleeves
     if (bone === 11 || bone === 14) return female || along(c, bone, bone + 1) < 0.78 ? SHORTS : SKIN;
     if (bone === 12 || bone === 15) return female ? (along(c, bone, bone + 1) < 0.75 ? SHORTS : SKIN) : along(c, bone, bone + 1) > 0.55 ? SOCK : SKIN;
@@ -104,6 +145,7 @@ function build(name, targets, female, budget) {
   const cuts = [hem(5, 0.55, [5, 2]), hem(8, 0.55, [8, 2]), ...(female
     ? [hem(12, 0.75, [12, 11]), hem(15, 0.75, [15, 14])]
     : [hem(11, 0.78, [11, 12]), hem(14, 0.78, [14, 15]), hem(12, 0.55, [12, 11]), hem(15, 0.55, [15, 14])])];
+  cuts.push({ limbs: [2, 3], side: (p) => p[1] - (joints[3][1] + COLLAR) }); // neckline
   cuts.push({ limbs: [0, 1], side: (p) => p[1] - (joints[0][1] + 0.35) }); // waistband
   let triangles = tris;
   for (const { limbs, side } of cuts) {
@@ -170,11 +212,12 @@ function build(name, targets, female, budget) {
         for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ring.push(emit([e[0] + Math.cos(a) * radius, e[1] + Math.sin(a) * radius * 0.62, e[2] + z - 0.02], unit([Math.cos(a), Math.sin(a), 2]), headOnly, r)); }
         for (let i = 0; i < 8; i++) out.index.push(c, ring[i], ring[(i + 1) % 8]);
       };
-      disc(0.15, 0.17, EYE); disc(0.075, 0.19, IRIS);
+      disc(0.12, 0.15, EYE); disc(0.068, 0.17, IRIS);
     }
     return out;
   });
 
+  for (const l of lods) l.ao = occlusion(l);
   return {
     name,
     height: (top - floor) / 10,
@@ -192,10 +235,11 @@ const pack = (m) => ({
   w: b64(Uint8Array.from(m.weight, (x) => Math.round(x * 255))),
   r: b64(Uint8Array.from(m.region)),
   i: b64(Uint16Array.from(m.index)),
+  o: b64(Uint8Array.from(m.ao, (x) => Math.round(x * 255))),
 });
 
 const shapes = [
-  ['player', [['african-male-young.target', 1], ['universal-male-young-maxmuscle-averageweight.target', 0.55]], false, [[0.3, 0.42], [0.09, 0.14]]],
+  ['player', [['african-male-young.target', 1], ['universal-male-young-maxmuscle-averageweight.target', 0.55]], false, [[0.3, 0.6], [0.09, 0.14]]],
   ['elder', [['african-male-old.target', 1], ['universal-male-old-averagemuscle-maxweight.target', 0.6]], false, [[0.09, 0.14]]],
   ['woman', [['african-female-young.target', 1], ['universal-female-young-averagemuscle-averageweight.target', 1]], true, [[0.12, 0.18]]],
 ];

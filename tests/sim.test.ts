@@ -5,7 +5,7 @@ import { v, dist } from '../src/game/vec';
 
 const seeded = (seed = 1) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const run = (s: State, seconds: number) => { for (let i = 0; i < seconds * 60; i++) step(s, noControls(), 1 / 60); };
-const playing = () => { const s = createState('normal', seeded(), { ...rules, goat: false, carEvery: [999, 999] }); run(s, 2); return s; };
+const playing = () => { const s = createState('normal', seeded(), { ...rules, goat: false, carEvery: [999, 999] }); run(s, 4); return s; };
 
 describe('goals', () => {
   const y = goalY(1);
@@ -22,7 +22,7 @@ describe('house rules', () => {
     run(s, 0.1);
     expect(s.phase).toBe('gutter');
     expect(s.kickoff).toBe(1);
-    run(s, 1.5);
+    run(s, 3.2);
     expect((s.ball as { owner: { team: number } | null }).owner?.team).toBe(1);
   });
   it('plays next goal wins when darkness comes level', () => {
@@ -61,5 +61,24 @@ describe('a whole match', () => {
       expect(s.phase).toBe('over');
       expect(goals).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('set pieces and passing', () => {
+  it('lets your chosen player take the kickoff', () => {
+    const s = createState('normal', seeded(), { ...rules, goat: false, carEvery: [999, 999] });
+    s.taker = 2;
+    run(s, 1.7);
+    expect(s.ball.owner?.slot).toBe(2);
+  });
+  it('sends a through ball ahead of a teammate and records who scores', () => {
+    const s = playing();
+    const me = s.players[0];
+    s.ball.owner = me; s.active = 0;
+    for (const o of s.players) if (o.team === 1) o.pos = v(95, 10 + o.slot * 8); // nobody in the way
+    step(s, { ...noControls(), through: true }, 1 / 60);
+    expect(s.ball.owner).toBeNull();
+    expect(s.events).toContain('pass');
+    expect(s.lastPlayer).toBe(0);
   });
 });

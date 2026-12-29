@@ -8,7 +8,7 @@ export const FIELD = { w: 100, h: 150 };
 export const GOAL = { half: 6.5, inset: 12, stoneR: 1.8 };
 export const PLAYER_R = 3.2;
 export const BALL_R = 1.6;
-const RUN = 30; // units per second
+const RUN = 23; // units per second, about a hard run on foot
 const CARRY = 0.8;
 
 export type Team = 0 | 1; // 0 = you (attacks up), 1 = them (attacks down)
@@ -21,7 +21,7 @@ export interface Player {
   lunge: number; stun: number; think: number; aiMove: Vec; step: number;
 }
 export interface Ball { pos: Vec; vel: Vec; owner: Player | null; lastTouch: Team }
-export interface Controls { move: Vec; shoot: number | null; pass: boolean; tackle: boolean; swap: boolean }
+export interface Controls { move: Vec; shoot: number | null; pass: boolean; through?: boolean; tackle: boolean; swap: boolean }
 export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
 
 export type GameEvent =
@@ -36,6 +36,7 @@ export interface State {
   car: { x: number } | null; nextCar: number;
   goat: { pos: Vec; vel: Vec } | null; nextGoat: number;
   events: GameEvent[]; rand: () => number; swapLock: number;
+  lastPlayer: number; scorer: number; taker: number | null; // taker: who you picked for a set piece
 }
 
 export function createState(level: Difficulty = 'normal', rand: () => number = Math.random, rules: Rules = defaultRules): State {
@@ -47,7 +48,7 @@ export function createState(level: Difficulty = 'normal', rand: () => number = M
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0 }, active: 0,
     score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
     message: 'Small posts! First to ' + rules.goalsToWin, car: null,
-    nextCar: between(rand, rules.carEvery), goat: null, nextGoat: 12 + rand() * 25, events: [], rand, swapLock: 0,
+    nextCar: between(rand, rules.carEvery), goat: null, nextGoat: 12 + rand() * 25, events: [], rand, swapLock: 0, lastPlayer: 0, scorer: 0, taker: null,
   };
   setKickoff(s, 0);
   return s;
@@ -80,6 +81,7 @@ export function nearest(s: State, team: Team, to: Vec, skip?: Player): Player {
 
 export function kick(s: State, p: Player, dir: Vec, speed: number) {
   if (s.ball.owner !== p) return;
+  s.lastPlayer = s.players.indexOf(p);
   const d = norm(dir);
   s.ball.owner = null;
   s.ball.pos = add(p.pos, mul(d, PLAYER_R + 0.2)); // a man right in front can still block it
@@ -103,6 +105,24 @@ export function passTo(s: State, from: Player, aim: Vec) {
   kick(s, from, sub(lead, from.pos), clamp(dist(lead, from.pos) * 1.5 + 22, 36, 80));
   s.events.push('pass');
   if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.6; }
+}
+
+/** Through ball: into the space ahead of the best-placed teammate, for them to run onto. */
+export function throughTo(s: State, from: Player, aim: Vec) {
+  const ahead = from.team === 0 ? -1 : 1;
+  let best: Player | null = null, bestScore = -Infinity;
+  for (const p of s.players) {
+    if (p.team !== from.team || p === from) continue;
+    const to = sub(p.pos, from.pos);
+    const align = len(aim) > 0.1 ? norm(to).x * norm(aim).x + norm(to).y * norm(aim).y : 0;
+    const score = align * 80 + to.y * ahead;
+    if (score > bestScore) { best = p; bestScore = score; }
+  }
+  if (!best) return;
+  const spot = v(clamp(best.pos.x, 8, FIELD.w - 8), clamp(best.pos.y + ahead * 18, 8, FIELD.h - 8));
+  kick(s, from, sub(spot, from.pos), clamp(dist(spot, from.pos) * 1.1 + 18, 34, 76));
+  s.events.push('pass');
+  if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.8; }
 }
 
 /** Shot aimed where you point, nudged toward the posts when you are close to lined up. */
@@ -186,6 +206,7 @@ export function crossedGoal(before: Vec, after: Vec, defending: Team): boolean {
 
 function scoreGoal(s: State, scorer: Team) {
   s.score[scorer]++;
+  s.scorer = s.lastPlayer;
   s.events.push('goal');
   s.phase = 'goal';
   s.timer = 2.2;
@@ -202,6 +223,7 @@ function moveBall(s: State, dt: number) {
     b.pos = add(o.pos, mul(o.face, touch));
     b.vel = o.vel;
     b.lastTouch = o.team;
+    s.lastPlayer = s.players.indexOf(o);
   } else {
     b.pos = add(b.pos, mul(b.vel, dt));
     b.vel = mul(b.vel, Math.exp(-0.85 * dt));
@@ -221,7 +243,7 @@ function moveBall(s: State, dt: number) {
     if (s.rules.gutter) {
       const to = (1 - b.lastTouch) as Team;
       b.owner = null; b.vel = v(); b.pos = v(-3, clamp(b.pos.y, 6, FIELD.h - 6));
-      s.phase = 'gutter'; s.timer = 1.4; s.kickoff = to;
+      s.phase = 'gutter'; s.timer = to === 0 ? 3 : 1.4; s.kickoff = to;
       s.message = to === 0 ? 'Gutter ball! Yours' : 'Gutter ball! Theirs';
       s.events.push('gutter');
       return;
@@ -295,9 +317,12 @@ export function step(s: State, c: Controls, dt: number) {
 
   if (s.phase === 'ready') {
     s.timer -= dt;
+    if (s.kickoff === 0 && (c.pass || c.through || c.shoot !== null || c.tackle || c.swap)) s.timer = Math.min(s.timer, 0);
     if (s.timer <= 0) {
       s.phase = 'play'; s.message = '';
-      s.ball.owner = s.players.find((p) => p.team === s.kickoff && p.slot === 0)!;
+      const taker = s.players.find((p) => p.team === s.kickoff && p.slot === ((s.kickoff === 0 ? s.taker : null) ?? 0))!;
+      if (taker.slot !== 0) { const front = s.players.find((p) => p.team === s.kickoff && p.slot === 0)!; [front.pos, taker.pos] = [taker.pos, front.pos]; }
+      s.ball.owner = taker; s.taker = null;
       s.events.push('whistle');
     }
     return;
@@ -307,7 +332,7 @@ export function step(s: State, c: Controls, dt: number) {
     if (s.timer > 0) return;
     if (s.suddenDeath || s.score.some((n) => n >= s.rules.goalsToWin)) return finish(s);
     setKickoff(s, s.kickoff);
-    s.phase = 'ready'; s.timer = 1; s.message = 'Centre!';
+    s.phase = 'ready'; s.timer = s.kickoff === 0 ? 3 : 1; s.message = 'Centre!';
     return;
   }
   if (s.phase === 'car') {
@@ -319,7 +344,8 @@ export function step(s: State, c: Controls, dt: number) {
     s.timer -= dt;
     if (s.timer > 0) return;
     const y = clamp(s.ball.pos.y, 8, FIELD.h - 8);
-    const taker = nearest(s, s.kickoff, v(0, y));
+    const taker = (s.kickoff === 0 && s.taker !== null ? s.players[s.taker] : null) ?? nearest(s, s.kickoff, v(0, y));
+    s.taker = null;
     for (const p of s.players) if (p !== taker && dist(p.pos, v(8, y)) < 16) p.pos = add(v(8, y), mul(norm(sub(p.pos, v(8, y))), 16));
     taker.pos = v(PLAYER_R, y); taker.face = v(1, 0); taker.cooldown = 0; taker.stun = 0;
     s.ball.owner = taker; s.ball.pos = v(PLAYER_R * 2, y);
@@ -349,6 +375,7 @@ export function step(s: State, c: Controls, dt: number) {
       if (s.ball.owner === p) {
         if (c.shoot !== null) shoot(s, p, c.move, c.shoot);
         else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face);
+        else if (c.through) throughTo(s, p, c.move);
       } else if (c.tackle) tackle(s, p);
     } else {
       p.think -= dt;

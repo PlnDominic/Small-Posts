@@ -4,7 +4,7 @@ import { FIELD, GOAL, stones } from '../../game/sim';
 import { rules } from '../../game/rules';
 import { S, wx, wz, box, cyl, ball3, mat, paint } from './kit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { person, pose, SKINS, type Person } from './people';
+import { person, pose, freeze, SKINS, type Person } from './people';
 import { laterite, plaster, rust } from './textures';
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
@@ -38,10 +38,20 @@ function sign(text: string, sub: string, bg: string, fg: string, lit: THREE.Mesh
   return new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.44), face);
 }
 
+/** A roofing sheet with real ridges, so it catches the light like zinc. */
+function corrugated(w: number, d: number) {
+  const g = new THREE.BoxGeometry(w, 0.05, d, Math.ceil(w * 10), 1, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin((p.getX(i) * Math.PI * 2) / 0.4) * 0.045);
+  g.computeVertexNormals();
+  return g;
+}
+
 function house(x: number, z: number, w: number, color: string, turn: number, roofs: THREE.MeshStandardMaterial[]) {
   const g = new THREE.Group();
   const walls = box(w, 3.4, 4, color, 0, 1.7, 0); walls.material = plaster(color); g.add(walls);
-  for (const side of [-1, 1]) { const roof = box(w + 0.6, 0.14, 2.6, side < 0 ? '#8c4a2f' : '#a25b38', 0, 4, side * 1.15); roof.material = roofs[side < 0 ? 0 : 1]; roof.rotation.x = side * 0.45; g.add(roof); }
+  for (const side of [-1, 1]) { const roof = box(w + 0.6, 0.14, 2.6, side < 0 ? '#8c4a2f' : '#a25b38', 0, 4, side * 1.15);
+    roof.geometry = corrugated(w + 0.6, 2.6); roof.material = roofs[side < 0 ? 0 : 1]; roof.rotation.x = side * 0.45; g.add(roof); }
   for (let i = -1; i <= 1; i++) {
     g.add(box(0.9, 0.9, 0.06, '#2e4a5e', i * w * 0.3, 2.2, 2.02, false), box(1.02, 0.1, 0.1, '#e8dcc4', i * w * 0.3, 2.72, 2.04, false));
   }
@@ -151,8 +161,10 @@ export function street(scene: THREE.Scene): Street {
   const crowd: Person[] = [];
   const colours = ['#d5483c', '#2e86c1', '#f2b705', '#7d3c98', '#e8e4da', '#1e8449', '#e67e22', '#f1948a'];
   const hairs = ['#140d09', '#140d09', '#2b2420', '#8d8880'];
+  const still: THREE.Mesh[] = [];
+  let count = 0;
   const stand = (x: number, z: number, face: number) => {
-    const n = crowd.length, shape = n % 5 === 2 ? 'elder' : n % 4 === 1 ? 'woman' : 'player';
+    const n = count, shape = n % 5 === 2 ? 'elder' : n % 4 === 1 ? 'woman' : 'player';
     const p = person({ shirt: colours[n % colours.length], shorts: n % 3 ? '#2c2c34' : '#8b7355', skin: SKINS[n % SKINS.length], shoes: n % 2 ? '#3a2a1c' : '#e8e4da', hair: shape === 'elder' ? hairs[3] : hairs[n % 3], shape, far: true });
     p.root.position.set(x, 0, z); p.root.rotation.y = face; p.root.scale.setScalar(0.96 + rand() * 0.08);
     const sitting = n % 3 === 0;
@@ -165,7 +177,9 @@ export function street(scene: THREE.Scene): Street {
       chair.position.set(x, 0, z); chair.rotation.y = face; scene.add(chair);
     }
     p.root.userData.sitting = sitting;
-    scene.add(p.root); crowd.push(p);
+    // a few onlookers move; the rest are baked still, which costs a phone almost nothing
+    if (n % 4 === 1) { scene.add(p.root); crowd.push(p); } else still.push(freeze(p));
+    count++;
   };
   for (let i = 0; i < 13; i++) stand(-HX - 2.3 - rand() * 0.6, -HZ + 2 + i * 3.2 + rand(), Math.PI / 2);
   for (let i = 0; i < 3; i++) {
@@ -180,6 +194,8 @@ export function street(scene: THREE.Scene): Street {
   pose(seller, { carry: true });
   scene.add(seller.root);
 
+  const stillMesh = new THREE.Mesh(mergeGeometries(still.map((m) => m.geometry)), still[0].material);
+  stillMesh.receiveShadow = true; scene.add(stillMesh);
   for (const p of crowd) p.root.traverse((o) => (o.castShadow = false)); // too many to shade
 
   return { crowd, seller, lit };

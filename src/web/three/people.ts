@@ -3,6 +3,7 @@
 // movement is animated in code.
 import * as THREE from 'three';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
+import { subdivide, type Mesh as Raw } from './subdivide';
 
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
@@ -13,29 +14,71 @@ const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 interface Parts {
   position: THREE.BufferAttribute; normal: THREE.BufferAttribute; skinIndex: THREE.BufferAttribute;
-  skinWeight: THREE.BufferAttribute; index: THREE.BufferAttribute; region: Uint8Array;
+  skinWeight: THREE.BufferAttribute; index: THREE.BufferAttribute; region: Uint8Array; ao: Float32Array; surface: THREE.BufferAttribute;
 }
 const cache = new Map<string, Parts>();
+let fine = false;
+/** Computers subdivide the near players; phones keep the lighter mesh to stay smooth. */
+export function setDetail(whole: boolean) { if (whole !== fine) { fine = whole; cache.clear(); } }
+
 function parts(shape: Shape, lod: number): Parts {
   const key = shape + lod;
   let p = cache.get(key);
   if (!p) {
-    const l = SHAPES.find((s) => s.name === shape)!.lods[lod];
-    const pos = Float32Array.from(new Int16Array(bytes(l.p).buffer), (x) => x / 10000);
+    const data = SHAPES.find((s) => s.name === shape)!, l = data.lods[lod];
+    let m: Raw = {
+      position: Array.from(new Int16Array(bytes(l.p).buffer), (x) => x / 10000),
+      normal: Array.from(new Int8Array(bytes(l.n).buffer), (x) => x / 127),
+      bone: Array.from(bytes(l.b)),
+      weight: Array.from(bytes(l.w), (x) => x / 255),
+      region: Array.from(bytes(l.r)),
+      ao: Array.from(bytes(l.o), (x) => x / 255),
+      index: Array.from(new Uint16Array(bytes(l.i).buffer)),
+    };
+    const near = lod === 0 && data.lods.length > 1;
+    if (near && fine) m = subdivide(m, () => true);
     p = {
-      position: new THREE.BufferAttribute(pos, 3),
-      normal: new THREE.BufferAttribute(Float32Array.from(new Int8Array(bytes(l.n).buffer), (x) => x / 127), 3),
-      skinIndex: new THREE.BufferAttribute(Uint16Array.from(bytes(l.b)), 4),
-      skinWeight: new THREE.BufferAttribute(Float32Array.from(bytes(l.w), (x) => x / 255), 4),
-      index: new THREE.BufferAttribute(new Uint16Array(bytes(l.i).buffer), 1),
-      region: bytes(l.r),
+      position: new THREE.BufferAttribute(Float32Array.from(m.position), 3),
+      normal: new THREE.BufferAttribute(Float32Array.from(m.normal), 3),
+      skinIndex: new THREE.BufferAttribute(Uint16Array.from(m.bone), 4),
+      skinWeight: new THREE.BufferAttribute(Float32Array.from(m.weight), 4),
+      index: new THREE.BufferAttribute(m.position.length / 3 > 65535 ? Uint32Array.from(m.index) : Uint16Array.from(m.index), 1),
+      region: Uint8Array.from(m.region),
+      ao: Float32Array.from(m.ao),
+      // per vertex: how rough the surface is, and whether light passes into it (skin)
+      surface: new THREE.BufferAttribute(Float32Array.from(m.region.flatMap((r) => [[0.52, 1], [0.86, 0], [0.9, 0], [0.92, 0], [0.45, 0], [0.8, 0], [0.4, 1], [0.15, 0], [0.1, 0]][r])), 2),
     };
     cache.set(key, p);
   }
   return p;
 }
 
-const skinMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
+/**
+ * One material for every body. Roughness differs by surface (skin, cloth, boots, eyes), cloth
+ * gets a fine procedural grain, and skin gets a cheap stand-in for subsurface scattering:
+ * warm light wrapping round the edges, as if some passed through.
+ */
+const skinMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+skinMaterial.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec2 bodyKind; varying vec2 vSurface; varying vec3 vBody;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = bodyKind; vBody = position;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      varying vec2 vSurface; varying vec3 vBody;
+      float grain(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }`)
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.93 + 0.14 * grain(vBody * mix(210.0, 90.0, vSurface.y));')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      // cloth has a weave: tilt the normal by the slope of the grain
+      vec3 thread = vBody * 140.0; float here = grain(thread);
+      vec3 weave = vec3(grain(thread + vec3(1,0,0)), grain(thread + vec3(0,1,0)), grain(thread + vec3(0,0,1))) - here;
+      normal = normalize(normal + weave * 0.12 * (1.0 - vSurface.y));`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
+      totalEmissiveRadiance += vSurface.y * diffuseColor.rgb * vec3(0.55, 0.16, 0.08) * (0.18 + rim);`);
+};
+skinMaterial.customProgramCacheKey = () => 'small-posts-body';
 const SAND = new THREE.Color('#b9824f');
 
 /** Colour by body region, with a little cloth variation and sand low down. */
@@ -45,7 +88,9 @@ function colours(p: Parts, look: Look): THREE.BufferAttribute {
   for (let i = 0; i < p.region.length; i++) {
     const r = p.region[i], x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
     const noise = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 63.1) * 43758.5) % 1;
-    c.copy(list[r]).multiplyScalar(r === 7 || r === 8 ? 1 : 0.93 + noise * 0.14);
+    // shade the undersides (chin, arms, hems) so bodies read as round, not flat
+    const ao = p.ao[i];
+    c.copy(list[r]).multiplyScalar(r === 7 || r === 8 ? 0.85 : (0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
     if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15)); // sand on socks and boots
     out.set([c.r, c.g, c.b], i * 3);
   }
@@ -66,6 +111,7 @@ export function person(look: Look): Person {
   const geometry = new THREE.BufferGeometry();
   for (const key of ['position', 'normal', 'skinIndex', 'skinWeight'] as const) geometry.setAttribute(key, p[key]);
   geometry.setAttribute('color', colours(p, look));
+  geometry.setAttribute('bodyKind', p.surface);
   geometry.setIndex(p.index);
 
   const bones = {} as Person['bones'];
@@ -178,4 +224,24 @@ export function pose(p: Person, o: Pose) {
     turn(p, 'armR', 0, side * 2.75); bend(p, 'foreR', 'armR', -0.15);
   }
   p.bones.pelvis.position.y = hipY;
+}
+
+/** Bake a posed person into a plain mesh in world space, for onlookers who stand still. */
+export function freeze(p: Person): THREE.Mesh {
+  p.root.updateMatrixWorld(true);
+  const mesh = p.root.children[0] as THREE.SkinnedMesh;
+  mesh.skeleton.update();
+  const source = mesh.geometry, geometry = new THREE.BufferGeometry();
+  const count = source.attributes.position.count, position = new Float32Array(count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    v.fromBufferAttribute(source.attributes.position as THREE.BufferAttribute, i);
+    mesh.applyBoneTransform(i, v).applyMatrix4(mesh.matrixWorld);
+    position.set([v.x, v.y, v.z], i * 3);
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('color', source.attributes.color);
+  geometry.setAttribute('bodyKind', source.attributes.bodyKind);
+  geometry.setIndex(source.index);
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, mesh.material);
 }

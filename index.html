@@ -9,31 +9,66 @@
 </head>
 <body>
 <main id="game">
-  <header>
-    <div class="score" aria-live="polite"><span class="you">Blue <span id="score-you">0</span></span> · <span class="them"><span id="score-them">0</span> Red</span></div>
-    <div id="clock">2:30</div>
-    <div><button id="mute" type="button">Sound on</button> <button id="pause" type="button">Pause</button></div>
-  </header>
   <div id="stage">
     <canvas id="pitch" aria-label="Street football pitch"></canvas>
+    <div class="score" aria-live="polite">
+      <span class="team you">BLUE</span><b id="score-you">0</b><b id="score-them">0</b><span class="team them">RED</span>
+      <span class="time"><small id="target">TO 3</small><span id="clock">2:30</span></span>
+    </div>
+    <div class="top-buttons">
+      <button id="camera" type="button" aria-label="Change camera">🎥</button>
+      <button id="pause" type="button" aria-label="Pause">❚❚</button>
+    </div>
+    <div id="kicker-box">
+      <button id="kicker" type="button" hidden><small>Kicker</small><span id="kicker-name"></span> ▾</button>
+      <div id="kicker-list" hidden></div>
+    </div>
     <div id="banner" aria-live="polite"></div>
+    <div id="replay" hidden>
+      <span class="tag">REPLAY</span>
+      <div class="card"><small id="scorer-team">BLUE</small><strong>GOAL</strong><span id="scorer"></span></div>
+      <button id="skip" type="button">Skip</button>
+    </div>
     <div id="controls">
       <div id="pad" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
-      <div class="actions"><button id="pass" type="button">Pass</button><button id="shoot" type="button">Shoot</button></div>
+      <div class="middle"><div id="who" aria-hidden="true"></div><canvas id="map" width="220" height="140" aria-label="Map of the pitch"></canvas></div>
+      <div class="actions">
+        <button id="through" type="button">Through</button>
+        <button id="shoot" type="button">Shoot</button>
+        <button id="pass" type="button">Pass</button>
+      </div>
     </div>
-    <div id="who" aria-hidden="true"></div>
   </div>
-  <section id="menu" aria-label="Menu">
-    <h1 id="menu-title">SMALL<br />POSTS</h1>
-    <p id="menu-sub">Who you dey play?</p>
+  <section id="menu" aria-label="Match setup">
+    <h1>SMALL <span>POSTS</span></h1>
+    <p id="result" role="status"></p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="match" aria-selected="true">Match</button>
+      <button type="button" role="tab" data-tab="gameplay" aria-selected="false">Gameplay</button>
+    </div>
+    <div class="rows" data-panel="match">
+      <button type="button" data-option="level">Opponents <b></b></button>
+      <button type="button" data-option="goals">Winner <b></b></button>
+      <button type="button" data-option="length">Until dark <b></b></button>
+      <button type="button" id="ball-row">Ball <b id="ball-name"></b></button>
+    </div>
+    <div class="rows" data-panel="gameplay" hidden>
+      <button type="button" data-option="weather">Weather <b></b></button>
+      <button type="button" data-option="camera">Camera <b></b></button>
+      <button type="button" data-option="sound">Sound <b></b></button>
+      <p>Stick to run. Hold Shoot for power. Through sends the ball into space. You attack to the right. Turn your phone sideways to see more.</p>
+      <p>Laptop: arrows or WASD, Space to shoot, J to pass, L for through.</p>
+    </div>
     <button id="resume" type="button" hidden>Continue</button>
-    <button type="button" data-level="small">Small boys (easy)</button>
-    <button type="button" data-level="normal">Area boys (normal)</button>
-    <button type="button" data-level="senior">Big men (hard)</button>
-    <small id="rules-line"></small>
-    <small>You attack to the right. Turn your phone sideways to see more.</small>
-    <small>Drag the left circle to run. Hold Shoot for power. Laptop: arrows or WASD, Space to shoot, J to pass.</small>
+    <button id="kickoff" type="button">Kick off</button>
+    <small>No keeper, no referee, no offside.</small>
     <small>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></small>
+    <div id="balls-sheet" hidden>
+      <h2>Choose a ball</h2>
+      <div id="balls"></div>
+      <p id="ball-note"></p>
+      <button id="balls-done" type="button">Done</button>
+    </div>
   </section>
 </main>
 <script type="module" src="/src/web/main.ts"></script>

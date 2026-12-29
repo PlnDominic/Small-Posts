@@ -3,14 +3,22 @@ import * as THREE from 'three';
 import { FIELD, PLAYER_R, type State } from '../../game/sim';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, cyl, paint } from './kit';
-import { person, pose, SKINS, type Person } from './people';
+import { person, pose, setDetail, SKINS, type Person } from './people';
+import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { clutter, water, sunbeams, dust } from './effects';
+import { hdrSky } from './sky';
+import { clutter, water, sunbeams, dust, motes, contactShadows, haze } from './effects';
 import { createPost } from './post';
 
 const KIT = [{ shirt: '#1668d8', shorts: '#14213d', socks: '#14213d' }, { shirt: '#d22f27', shorts: '#1b1b1b', socks: '#e9e4d8' }];
 export const NAMES = [['Kofi', 'Ekow', 'Yaw', 'Fiifi'], ['Kojo', 'Kwesi', 'Nii', 'Selorm']];
+
+export const BALLS = [
+  { name: 'Classic', note: 'White leather with black patches.', base: '#fbf7ee', mark: '#1a1a1a' },
+  { name: 'Red rubber', note: 'The bouncy one from the kiosk.', base: '#c8322b', mark: '#7c1712' },
+  { name: 'Sunshine', note: 'Easy to spot after dark.', base: '#f5c518', mark: '#1f3a8a' },
+  { name: 'Lagoon', note: 'White with green patches.', base: '#f4f7f2', mark: '#137a55' },
+];
 
 export function buildScene(teamSize: number, mirrors = true) {
   const scene = new THREE.Scene();
@@ -20,15 +28,23 @@ export function buildScene(teamSize: number, mirrors = true) {
   const sun = new THREE.DirectionalLight('#ffd9a0', 2.3);
   sun.position.set(14, 20, 12); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.radius = 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 30, bottom: -30, near: 1, far: 80 });
-  const sky = new THREE.HemisphereLight('#ffe9c9', '#8a5230', 1.25);
+  const sky = new THREE.HemisphereLight('#ffe9c9', '#8a5230', 0.85);
   scene.add(sun, sky);
 
   const { crowd, seller, lit } = street(scene);
   clutter(scene);
-  const reflectors = mirrors ? water(scene) : [];
+  const reflectors = water(scene, mirrors);
   const beams = sunbeams(scene);
   const puff = dust(scene);
+  const drift = motes(scene);
+  const rain = rainfall(scene, mirrors ? 1100 : 450);
+  const banks = haze(scene, mirrors ? 14 : 8);
+  let weather: Weather = 'Changing';
+  const setWeather = (w: Weather) => { weather = w; };
+  const floor = (scene.getObjectByName('ground') as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  const dry = { colour: floor.color.clone(), roughness: floor.roughness };
 
   const players: Person[] = [];
   for (const team of [0, 1])
@@ -41,9 +57,16 @@ export function buildScene(teamSize: number, mirrors = true) {
   const gait = players.map(() => 0);
 
   const ball = new THREE.Group();
-  ball.add(ball3(0.27, '#fbf7ee', 0, 0, 0, 16));
-  for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) ball.add(ball3(0.09, '#1a1a1a', x * 0.2, y * 0.2, z * 0.2));
+  const leather = new THREE.MeshStandardMaterial({ color: BALLS[0].base, roughness: 0.55 });
+  const patch = new THREE.MeshStandardMaterial({ color: BALLS[0].mark, roughness: 0.6 });
+  const skin = ball3(0.27, '#ffffff', 0, 0, 0, 32); skin.material = leather; ball.add(skin);
+  for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const spot = ball3(0.09, '#000000', x * 0.2, y * 0.2, z * 0.2); spot.material = patch; ball.add(spot); }
   scene.add(ball);
+  const setBall = (i: number) => { leather.color.set(BALLS[i].base); patch.color.set(BALLS[i].mark); };
+  let zoom = 1;
+  const setZoom = (z: number) => { zoom = z; };
+
+  const ground = contactShadows(scene, teamSize * 2 + 1);
 
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 32), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2; scene.add(marker);
@@ -81,7 +104,7 @@ export function buildScene(teamSize: number, mirrors = true) {
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 130);
   const look = new THREE.Vector3(0, 0, 0);
-  let cheerUntil = 0, clock = 0;
+  let cheerUntil = 0, clock = 0, near = 1;
 
   let distance = 17;
   function setAspect(aspect: number) {
@@ -100,14 +123,14 @@ export function buildScene(teamSize: number, mirrors = true) {
       const turn = Math.atan2(p.face.x, p.face.y);
       const d = Math.atan2(Math.sin(turn - m.root.rotation.y), Math.cos(turn - m.root.rotation.y));
       m.root.rotation.y += snap ? d : d * Math.min(1, dt * 14);
-      const moving = s.phase === 'play' ? clamp(Math.hypot(p.vel.x, p.vel.y) / 24, 0, 1) : 0;
+      const moving = s.phase === 'play' ? clamp(Math.hypot(p.vel.x, p.vel.y) / 19, 0, 1) : 0;
       if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0) kicking[i] = 0.3;
       kicking[i] = Math.min(1, kicking[i] + dt * 2.6);
       const lunging = p.lunge > 0;
       // ease the run in and out so the legs never snap
       gait[i] += (moving - gait[i]) * (snap ? 1 : Math.min(1, dt * 10));
       pose(m, {
-        stride: p.step * 0.72, run: gait[i], t: clock + i,
+        stride: p.step * 0.56, run: gait[i], t: clock + i,
         kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging,
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
@@ -144,37 +167,60 @@ export function buildScene(teamSize: number, mirrors = true) {
 
     // evening comes as time runs out
     const late = s.suddenDeath ? 1 : clamp((1 - s.time / s.rules.matchSeconds - 0.45) * 1.8, 0, 1);
-    sun.intensity = 2.3 - late * 1.6; sky.intensity = 1.25 - late * 0.45;
-    const c = new THREE.Color('#f3c98b').lerp(new THREE.Color('#38305f'), late);
-    (scene.background as THREE.Color).copy(c); scene.fog!.color.copy(c);
-    scene.environmentIntensity = 0.35 - late * 0.2;
-    lit.forEach((m) => (m.emissiveIntensity = 0.06 + late * 1.1));
-    beams.opacity = beams.map ? 0.11 * (1 - late) : 0;
+    sun.intensity = 2.3 - late * 1.6; sky.intensity = 0.85 - late * 0.25;
+    scene.fog!.color.set('#f3c98b').lerp(new THREE.Color('#38305f'), late);
+    if (scene.background instanceof THREE.Color) scene.background.copy(scene.fog!.color);
+    scene.environmentIntensity = 0.55 - late * 0.35;
+    scene.backgroundIntensity = 1 - late * 0.82;
+    // weather: clouds take the sun, the air thickens and the sand turns dark and shiny
+    const wet = rainAt(weather, s.rules.matchSeconds - s.time);
+    sun.intensity *= 1 - wet * 0.65;
+    sky.intensity *= 1 - wet * 0.2;
+    const fog = scene.fog as THREE.Fog;
+    fog.color.lerp(new THREE.Color(late > 0.5 ? '#2c2f45' : '#8f9aa8'), wet);
+    fog.near = 40 - wet * 14; fog.far = 85 - wet * 27;
+    scene.backgroundIntensity *= 1 - wet * 0.55;
+    if (scene.background instanceof THREE.Color) scene.background.copy(fog.color);
+    floor.color.copy(dry.colour).multiplyScalar(1 - wet * 0.38);
+    floor.roughness = dry.roughness - wet * 0.62;
+    rain(dt, wet, look);
+    banks(dt, 0.22 + wet * 0.16, fog.color);
+    lit.forEach((m) => (m.emissiveIntensity = 0.06 + Math.max(late, wet * 0.4) * 1.1));
+    beams.opacity = beams.map ? 0.11 * (1 - late) * (1 - wet) : 0;
     puff(s, dt);
+    drift(dt, Math.max(late, wet));
+    ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.32 }]);
 
     // camera: on the touchline, following the ball, so you attack left to right
     const fx = clamp(wx(b.x) * 0.7, -9, 9), fz = clamp(wz(b.y), -17, 17);
     const k = snap ? 1 : 1 - Math.exp(-dt * 4);
     look.x += (fx - look.x) * k; look.z += (fz - look.z) * k;
-    camera.position.set(look.x + distance, distance * 0.48, look.z);
+    near += (zoom - near) * k;
+    camera.position.set(look.x + distance * near, distance * near * 0.46, look.z);
     camera.lookAt(look.x, 0.6, look.z);
   }
 
-  return { scene, camera, update, setAspect, reflectors };
+  return { scene, camera, update, setAspect, setBall, setZoom, setWeather, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
 export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' }); } catch { return null; }
-  let ratio = Math.min(window.devicePixelRatio || 1, 1.75);
+  // phones get no mirror puddles (they draw the whole street again) and fewer pixels
+  const phone = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  let ratio = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 1.75);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // filtered, softened by the light's radius
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.1;
-  const world = buildScene(teamSize);
+  setDetail(!phone);
+  const world = buildScene(teamSize, !phone);
+  // 5. the HDR sky lights the street and is what you see above it
+  const sky = hdrSky(new THREE.Vector3(14, 20, 12));
   const pmrem = new THREE.PMREMGenerator(renderer);
-  world.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  world.scene.environment = pmrem.fromEquirectangular(sky).texture;
+  world.scene.background = sky;
   const post = createPost(renderer, world.scene, world.camera);
   let w = 0, h = 0, first = true, frames = 0, spent = 0, level = 2;
 
@@ -190,15 +236,18 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
     if (dt <= 0 || level === 0) return;
     spent += dt; frames++;
     if (frames < 90) return;
-    if (spent / frames > 1 / 40) {
+    if (spent / frames > 1 / 48) {
       level--;
-      if (level === 1) world.reflectors.forEach((r) => (r.visible = false));
+      if (level === 1) { world.reflectors.forEach((r) => (r.visible = false)); ratio = Math.min(ratio, 1.25); resize(); }
       else { post.bloom.enabled = false; ratio = Math.min(ratio, 1); resize(); }
     }
     frames = 0; spent = 0;
   }
 
   return {
+    setBall: world.setBall,
+    setZoom: world.setZoom,
+    setWeather: world.setWeather,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {
         w = canvas.clientWidth; h = canvas.clientHeight;

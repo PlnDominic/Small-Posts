@@ -5,6 +5,10 @@ import { person } from '../src/web/three/people';
 import { sideOn } from '../src/web/three/sideOn';
 import { wz } from '../src/web/three/kit';
 import { createState } from '../src/game/sim';
+import { hdrSky } from '../src/web/three/sky';
+import { subdivide } from '../src/web/three/subdivide';
+import { rainAt } from '../src/web/three/weather';
+import { normalsFrom } from '../src/web/three/textures';
 
 it('keeps its lights after the scenery is baked', () => {
   // no canvas in tests: textures fall back to flat colours
@@ -34,4 +38,33 @@ it('maps the stick to the side-on camera', () => {
   expect(screen(40)).toBeGreaterThan(screen(110));
   expect(sideOn({ x: 1, y: 0 }).y).toBe(-1); // stick right runs that way
   expect(sideOn({ x: 0, y: -1 }).x).toBe(-1); // stick up goes to the far side
+});
+
+it('patches the body shader where three.js expects it, and makes a finite HDR sky', () => {
+  const mesh = person({ shirt: '#000', shorts: '#000', skin: '#000' }).root.children[0] as THREE.SkinnedMesh;
+  const shader = { vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  (mesh.material as THREE.Material).onBeforeCompile(shader as never, undefined as never);
+  expect(shader.vertexShader).toContain('vSurface = bodyKind');
+  for (const bit of ['roughnessFactor = vSurface.x', 'grain(vBody', 'totalEmissiveRadiance += vSurface.y']) expect(shader.fragmentShader).toContain(bit);
+  const sky = hdrSky(new THREE.Vector3(14, 20, 12)).image.data as Uint16Array;
+  const values = Array.from(sky, (h) => THREE.DataUtils.fromHalfFloat(h));
+  expect(values.every(Number.isFinite)).toBe(true);
+  expect(values.some((x) => x > 5)).toBe(true); // the sun is far brighter than white
+});
+
+it('subdivides without opening gaps, and shares points between neighbours', () => {
+  const quad = { position: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], normal: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], bone: Array(16).fill(0), weight: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], region: [0, 0, 0, 0], ao: [1, 1, 1, 1], index: [0, 1, 2, 0, 2, 3] };
+  const all = subdivide(quad, () => true);
+  expect(all.index.length).toBe(8 * 3);
+  expect(all.region.length).toBe(9); // 4 corners and 5 edge midpoints, the diagonal shared
+  expect(all.weight.length).toBe(9 * 4);
+  expect(subdivide(quad, (a, b) => a === 0 && b === 1).index.length).toBe(5 * 3);
+});
+
+it('rains in the middle of a changing match, and never or always when set', () => {
+  expect([rainAt('Changing', 0), rainAt('Changing', 40), rainAt('Changing', 70), rainAt('Clear', 40), rainAt('Rain', 0)]).toEqual([0, 1, 0, 0, 1]);
+});
+
+it('turns a flat height painting into a flat normal map', () => {
+  expect(Array.from(normalsFrom(new Uint8ClampedArray(4 * 4 * 4).fill(200), 4, 2).slice(0, 4))).toEqual([128, 128, 255, 255]);
 });

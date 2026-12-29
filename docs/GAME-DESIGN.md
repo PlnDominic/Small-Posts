@@ -42,3 +42,20 @@ Small boys, Area boys, Big men.
 
 ## Security and store checks
 No accounts, no data collected, no server, no keys. Security headers are in `vercel.json`. The login and app-store checklists apply when sign-in or a store release is added.
+
+## Screens, learnt from a reference video (29 December 2026)
+
+Own look and art; only the layout ideas carry over.
+
+- Score chip top left with target and clock. Camera and pause top right.
+- Large stick bottom left. Shoot, Through and Pass bottom right, thumb sized.
+- Mini-map bottom centre. Name tag and ring under the player you control.
+- Kicker picker on set pieces. Goal replay with a scorer card and Skip.
+- Match setup: tabs, rows that show their current value, ball picker, one big Kick off.
+
+## Graphics
+
+Rigged human meshes, procedural noise, normal and roughness maps, baked ambient occlusion,
+computed HDR sky, soft shadows, planar reflections, particles, emissive bloom, colour grading
+and changing weather with rain. Approximated: subsurface scattering (warm rim light), volumetric
+light and fog (beams and haze banks). Phones skip mirror reflections and mesh subdivision.
