@@ -150,3 +150,6 @@ The feel follows racing-game menus in the Need for Speed line (slanted tiles, bi
 capitals, one subject shown close behind the menu, stat bars), with no names, art, fonts or sounds
 taken from those games. Settings are saved on the device. `#frame=844x390` pins the game to a phone
 size for checking layouts on a computer.
+
+Menus come in a dark and a light theme (Settings, Display, Theme: Auto, Dark or Light; Auto follows
+the phone). The match HUD stays dark in both, so it reads over the pitch. The flag stripe was removed.

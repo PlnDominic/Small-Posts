@@ -28,7 +28,14 @@ if (frameSize) Object.assign($('game').style, { width: `${frameSize[1]}px`, heig
 
 // ---- settings ----
 load();
+const lightPhone = matchMedia('(prefers-color-scheme: light)');
+/** Menus in dark or light; Auto goes with the phone. The match itself always looks the same. */
+function theme() {
+  $('menu').dataset.theme = num('theme') === 2 || (num('theme') === 0 && lightPhone.matches) ? 'light' : 'dark';
+}
+lightPhone.addEventListener('change', theme);
 function apply() {
+  theme();
   view?.setBall(num('ball'));
   view?.setZoom(num('camera'));
   view?.setWeather(value('weather') as Weather);

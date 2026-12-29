@@ -29,6 +29,7 @@ export const OPTIONS = {
   goalkick: o('Past the goal line', 'When the attackers put it wide.', [[1, 'Goal kick'], [0, 'Play on']]),
   gutter: o('Touchline', 'Gutter on the side, or a kerb you can play off.', [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']]),
   // display
+  theme: o('Theme', 'Dark or light menus. Auto follows your phone.', [[0, 'Auto'], [1, 'Dark'], [2, 'Light']], 'choices'),
   camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
   graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices'),
   map: o('Map', 'The small map of the pitch.', onOff),
@@ -48,8 +49,8 @@ export type Key = keyof typeof OPTIONS;
 export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter'],
-  display: ['camera', 'graphics', 'map', 'names', 'arrow', 'replays', 'shouts'],
-  sound: ['loud', 'crowd'],
+  display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
+  sound: ['loud', 'crowd', 'shouts'],
   controls: ['buttons', 'side'],
 } satisfies Record<string, Key[]>;
 
