@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Small Posts</title>
+<meta name="claude:search" content="Small Posts is a phone browser game of Ghanaian street football: two tiny goals made of blocks, no keeper, no referee. Play a three-a-side match against computer players with a touch stick and two buttons. Street soccer, small poles, monkey post style arcade game." />
+<meta name="theme-color" content="#1b120c" />
+</head>
+<body>
+<main id="game">
+  <header>
+    <div class="score" aria-live="polite"><span class="you">Yellow <span id="score-you">0</span></span> · <span class="them"><span id="score-them">0</span> Green</span></div>
+    <div id="clock">2:30</div>
+    <div><button id="mute" type="button">Sound on</button> <button id="pause" type="button">Pause</button></div>
+  </header>
+  <canvas id="pitch" aria-label="Street football pitch"></canvas>
+  <div id="controls">
+    <div id="pad" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
+    <div class="actions"><button id="pass" type="button">Pass</button><button id="shoot" type="button">Shoot</button></div>
+  </div>
+  <section id="menu" aria-label="Menu">
+    <h1 id="menu-title">SMALL<br />POSTS</h1>
+    <p id="menu-sub">Who you dey play?</p>
+    <button id="resume" type="button" hidden>Continue</button>
+    <button type="button" data-level="small">Small boys (easy)</button>
+    <button type="button" data-level="normal">Area boys (normal)</button>
+    <button type="button" data-level="senior">Big men (hard)</button>
+    <small id="rules-line"></small>
+    <small>Drag the left circle to run. Hold Shoot for power. Laptop: arrows or WASD, Space to shoot, J to pass.</small>
+    <small>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></small>
+  </section>
+</main>
+<script type="module" src="/src/web/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+// What every player you are not controlling does.
+import { FIELD, GOAL, type Player, type State, type Team, goalY, nearest, passTo, shoot, tackle } from './sim';
+import { difficulty } from './rules';
+import { v, add, sub, mul, len, dist, norm, rotate, clamp, type Vec } from './vec';
+
+const go = (p: Player, to: Vec, slow = 8) => { const d = sub(to, p.pos); p.aiMove = len(d) < 1 ? v() : mul(norm(d), Math.min(1, len(d) / slow)); };
+const pressure = (s: State, p: Player) => Math.min(...s.players.filter((o) => o.team !== p.team).map((o) => dist(o.pos, p.pos)));
+
+export function think(s: State, p: Player) {
+  const lvl = difficulty[s.level];
+  const ball = s.ball, owner = ball.owner;
+  const attackY = goalY((1 - p.team) as Team);
+  const ownY = goalY(p.team);
+  const dir = p.team === 0 ? -1 : 1;
+
+  if (owner === p) {
+    const goal = v(FIELD.w / 2, attackY);
+    const range = dist(p.pos, goal);
+    const inFront = (attackY - p.pos.y) * dir > 3;
+    const lined = Math.abs(p.pos.x - goal.x) < range * 0.75;
+    if (inFront && lined && range < 48 && s.rand() < 0.75) {
+      shoot(s, p, rotate(norm(sub(goal, p.pos)), (s.rand() - 0.5) * 2 * lvl.aim), 0.3 + s.rand() * 0.5);
+      return;
+    }
+    const mate = nearest(s, p.team, goal, p);
+    if (pressure(s, p) < 11 && mate !== p && pressure(s, mate) > 9 && s.rand() < 0.55) {
+      passTo(s, p, sub(mate.pos, p.pos));
+      return;
+    }
+    // Dribble to a shooting spot, curving away from the closest defender.
+    const spot = v(clamp(p.pos.x, FIELD.w / 2 - 18, FIELD.w / 2 + 18), attackY - dir * 26);
+    let move = norm(sub(spot, p.pos));
+    const foe = nearest(s, (1 - p.team) as Team, p.pos);
+    if (dist(foe.pos, p.pos) < 16) move = norm(add(move, mul(norm(sub(p.pos, foe.pos)), 0.9)));
+    p.aiMove = move;
+    return;
+  }
+
+  const post = v(FIELD.w / 2, ownY);
+  const chaser = nearest(s, p.team, ball.pos);
+  const isBack = p.slot === s.rules.teamSize - 1;
+  // A shot coming our way: step into its path.
+  if (!owner && len(ball.vel) > 30 && (ownY - ball.pos.y) * ball.vel.y > 0 && (isBack || chaser === p)) {
+    const path = norm(ball.vel), rel = sub(p.pos, ball.pos);
+    const along = rel.x * path.x + rel.y * path.y;
+    if (along > 0) { p.think = 0.05; return go(p, add(ball.pos, mul(path, along)), 1); }
+  }
+
+  // One back player on each side stays home, between the ball and our two stones.
+  if (isBack && !(chaser === p && dist(ball.pos, post) < 34)) {
+    const soon = add(ball.pos, mul(ball.vel, 0.12));
+    const off = clamp(dist(soon, post) * 0.22, s.rules.noKeeperRadius + 1.5, 24);
+    p.think = 0.08;
+    return go(p, add(post, mul(norm(sub(soon, post)), off)), 3);
+  }
+
+  if (!owner) {
+    if (chaser === p) return go(p, add(ball.pos, mul(ball.vel, 0.25)), 1);
+  } else if (owner.team !== p.team) {
+    if (chaser === p) {
+      // Come at the carrier from the side of our own stones, not from behind.
+      const lead = add(ball.pos, mul(owner.vel, 0.18));
+      go(p, add(lead, mul(norm(sub(post, lead)), dist(p.pos, lead) > 12 ? 7 : 1)), 1);
+      if (p.team === 1 && dist(p.pos, ball.pos) < 10 && s.rand() < 0.4 * lvl.tackle) { p.face = norm(sub(ball.pos, p.pos)); tackle(s, p); }
+      return;
+    }
+    return go(p, add(post, mul(norm(sub(ball.pos, post)), Math.max(s.rules.noKeeperRadius + 14, dist(ball.pos, post) * 0.6))));
+  }
+
+  // Support: spread into space ahead of or behind the ball.
+  const lane = (FIELD.w * (p.slot + 0.5)) / s.rules.teamSize;
+  const ahead = p.slot % 2 === 1 ? 26 : -16;
+  go(p, v(lane, clamp(ball.pos.y + dir * ahead, GOAL.inset + 14, FIELD.h - GOAL.inset - 14)));
+}

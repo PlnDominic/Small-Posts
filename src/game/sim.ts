@@ -1,0 +1,371 @@
+// Pure game simulation: no DOM, no canvas, no audio. The React Native
+// version later can import this folder unchanged.
+import { rules as defaultRules, difficulty, type Difficulty, type Rules } from './rules';
+import { Vec, v, add, sub, mul, len, dist, norm, clamp } from './vec';
+import { think } from './ai';
+
+export const FIELD = { w: 100, h: 150 };
+export const GOAL = { half: 6.5, inset: 12, stoneR: 1.8 };
+export const PLAYER_R = 3.2;
+export const BALL_R = 1.6;
+const RUN = 30; // units per second
+const CARRY = 0.8;
+
+export type Team = 0 | 1; // 0 = you (attacks up), 1 = them (attacks down)
+export const goalY = (team: Team) => (team === 0 ? FIELD.h - GOAL.inset : GOAL.inset); // the goal a team defends
+export const stones = (): Vec[] => ([0, 1] as Team[]).flatMap((t) => [v(FIELD.w / 2 - GOAL.half, goalY(t)), v(FIELD.w / 2 + GOAL.half, goalY(t))]);
+
+export interface Player {
+  team: Team; slot: number; pos: Vec; vel: Vec; face: Vec;
+  cooldown: number; // cannot take the ball
+  lunge: number; stun: number; think: number; aiMove: Vec; step: number;
+}
+export interface Ball { pos: Vec; vel: Vec; owner: Player | null; lastTouch: Team }
+export interface Controls { move: Vec; shoot: number | null; pass: boolean; tackle: boolean; swap: boolean }
+export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
+
+export type GameEvent =
+  | 'kick' | 'pass' | 'tackle' | 'stone' | 'goal' | 'gutter' | 'car' | 'goat' | 'whistle' | 'dark' | 'over';
+export type Phase = 'ready' | 'play' | 'goal' | 'car' | 'gutter' | 'over';
+
+export interface State {
+  rules: Rules; level: Difficulty;
+  players: Player[]; ball: Ball; active: number; // index of the player you control
+  score: [number, number]; time: number; phase: Phase; timer: number; kickoff: Team;
+  suddenDeath: boolean; message: string;
+  car: { x: number } | null; nextCar: number;
+  goat: { pos: Vec; vel: Vec } | null; nextGoat: number;
+  events: GameEvent[]; rand: () => number; swapLock: number;
+}
+
+export function createState(level: Difficulty = 'normal', rand: () => number = Math.random, rules: Rules = defaultRules): State {
+  const players: Player[] = [];
+  for (const team of [0, 1] as Team[])
+    for (let slot = 0; slot < rules.teamSize; slot++)
+      players.push({ team, slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0 });
+  const s: State = {
+    rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0 }, active: 0,
+    score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
+    message: 'Small posts! First to ' + rules.goalsToWin, car: null,
+    nextCar: between(rand, rules.carEvery), goat: null, nextGoat: 12 + rand() * 25, events: [], rand, swapLock: 0,
+  };
+  setKickoff(s, 0);
+  return s;
+}
+
+const between = (rand: () => number, [a, b]: [number, number]) => a + rand() * (b - a);
+
+export function setKickoff(s: State, team: Team) {
+  s.kickoff = team;
+  for (const p of s.players) {
+    const n = s.rules.teamSize;
+    const own = goalY(p.team);
+    const dir = p.team === 0 ? -1 : 1;
+    const taker = p.team === team && p.slot === 0;
+    const x = taker ? FIELD.w / 2 : (FIELD.w * (p.slot + 0.5)) / n;
+    const depth = taker ? FIELD.h / 2 - GOAL.inset - 4 : p.slot === n - 1 ? 16 : 36 + (p.slot % 2) * 10;
+    p.pos = v(x, own + dir * depth);
+    p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0;
+  }
+  s.ball = { pos: v(FIELD.w / 2, FIELD.h / 2), vel: v(), owner: null, lastTouch: team };
+  s.active = team === 0 ? 0 : 1 % s.rules.teamSize;
+}
+
+export function nearest(s: State, team: Team, to: Vec, skip?: Player): Player {
+  let best: Player | null = null;
+  for (const p of s.players)
+    if (p.team === team && p !== skip && (!best || dist(p.pos, to) < dist(best.pos, to))) best = p;
+  return best ?? s.players[0];
+}
+
+export function kick(s: State, p: Player, dir: Vec, speed: number) {
+  if (s.ball.owner !== p) return;
+  const d = norm(dir);
+  s.ball.owner = null;
+  s.ball.pos = add(p.pos, mul(d, PLAYER_R + 0.2)); // a man right in front can still block it
+  s.ball.vel = mul(d, speed);
+  s.ball.lastTouch = p.team;
+  p.cooldown = 0.35;
+  p.face = d;
+}
+
+export function passTo(s: State, from: Player, aim: Vec) {
+  let best: Player | null = null, bestScore = -Infinity;
+  for (const p of s.players) {
+    if (p.team !== from.team || p === from) continue;
+    const to = sub(p.pos, from.pos);
+    const align = len(aim) > 0.1 ? norm(to).x * norm(aim).x + norm(to).y * norm(aim).y : 0;
+    const score = align * 100 - len(to) * 0.3;
+    if (score > bestScore) { best = p; bestScore = score; }
+  }
+  if (!best) return;
+  const lead = add(best.pos, mul(best.vel, 0.25));
+  kick(s, from, sub(lead, from.pos), clamp(dist(lead, from.pos) * 1.5 + 22, 36, 80));
+  s.events.push('pass');
+  if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.6; }
+}
+
+/** Shot aimed where you point, nudged toward the posts when you are close to lined up. */
+export function shoot(s: State, p: Player, aim: Vec, power: number) {
+  let dir = len(aim) > 0.1 ? norm(aim) : p.face;
+  const target = v(FIELD.w / 2, goalY((1 - p.team) as Team));
+  const toGoal = norm(sub(target, p.pos));
+  if (dir.x * toGoal.x + dir.y * toGoal.y > 0.9) dir = norm(add(mul(dir, 0.35), mul(toGoal, 0.65)));
+  kick(s, p, dir, 52 + clamp(power, 0, 1) * 50);
+  s.events.push('kick');
+}
+
+export function tackle(_s: State, p: Player) {
+  if (p.lunge > 0 || p.stun > 0) return;
+  p.lunge = 0.22;
+}
+
+function movePlayer(s: State, p: Player, move: Vec, speed: number, dt: number) {
+  if (p.stun > 0) { p.stun -= dt; move = v(); }
+  const m = len(move) > 1 ? norm(move) : move;
+  let vel = mul(m, speed * (s.ball.owner === p ? CARRY : 1));
+  if (p.lunge > 0) {
+    p.lunge -= dt;
+    vel = mul(p.face, RUN * 1.9);
+    if (p.lunge <= 0) p.stun = 0.28;
+  }
+  p.vel = vel;
+  p.pos = add(p.pos, mul(vel, dt));
+  if (len(m) > 0.15 && p.lunge <= 0) p.face = norm(m);
+  p.step += len(vel) * dt;
+  p.pos.x = clamp(p.pos.x, PLAYER_R, FIELD.w - PLAYER_R);
+  p.pos.y = clamp(p.pos.y, PLAYER_R, FIELD.h - PLAYER_R);
+}
+
+/** No keeper: push a defender out of the ring around their own goal mouth. */
+function keepOutOfOwnGoal(s: State, p: Player) {
+  const c = v(FIELD.w / 2, goalY(p.team));
+  const d = dist(p.pos, c);
+  const carrying = s.ball.owner === p;
+  if (s.rules.noKeeper && !carrying && d < s.rules.noKeeperRadius && p.lunge <= 0)
+    p.pos = add(c, mul(d > 0.01 ? norm(sub(p.pos, c)) : v(0, p.team === 0 ? -1 : 1), s.rules.noKeeperRadius));
+}
+
+function collide(s: State) {
+  const ps = s.players;
+  for (let i = 0; i < ps.length; i++) {
+    for (let j = i + 1; j < ps.length; j++) {
+      const d = dist(ps[i].pos, ps[j].pos);
+      if (d < PLAYER_R * 2 && d > 0.001) {
+        const push = mul(norm(sub(ps[j].pos, ps[i].pos)), (PLAYER_R * 2 - d) / 2);
+        ps[i].pos = sub(ps[i].pos, push);
+        ps[j].pos = add(ps[j].pos, push);
+      }
+    }
+    for (const st of stones()) {
+      const d = dist(ps[i].pos, st), min = PLAYER_R + GOAL.stoneR;
+      if (d < min && d > 0.001) ps[i].pos = add(st, mul(norm(sub(ps[i].pos, st)), min));
+    }
+  }
+}
+
+function bounceOff(ball: Ball, centre: Vec, radius: number, keep: number): boolean {
+  const d = dist(ball.pos, centre), min = radius + BALL_R;
+  if (d >= min || d < 0.001) return false;
+  const n = norm(sub(ball.pos, centre));
+  ball.pos = add(centre, mul(n, min));
+  const into = ball.vel.x * n.x + ball.vel.y * n.y;
+  if (into < 0) ball.vel = mul(sub(ball.vel, mul(n, 2 * into)), keep);
+  return true;
+}
+
+/** True when the ball went between the two stones from the front. */
+export function crossedGoal(before: Vec, after: Vec, defending: Team): boolean {
+  const y = goalY(defending);
+  const forward = defending === 1 ? before.y >= y && after.y < y : before.y <= y && after.y > y;
+  if (!forward) return false;
+  const t = (y - before.y) / (after.y - before.y);
+  const x = before.x + (after.x - before.x) * t;
+  return Math.abs(x - FIELD.w / 2) < GOAL.half - GOAL.stoneR;
+}
+
+function scoreGoal(s: State, scorer: Team) {
+  s.score[scorer]++;
+  s.events.push('goal');
+  s.phase = 'goal';
+  s.timer = 2.2;
+  s.message = scorer === 0 ? 'GOAL! Chale!' : 'Ei! Dem score';
+  s.kickoff = (1 - scorer) as Team;
+}
+
+function moveBall(s: State, dt: number) {
+  const b = s.ball;
+  const before = { ...b.pos };
+  if (b.owner) {
+    const o = b.owner;
+    const touch = PLAYER_R + BALL_R * 0.6 + Math.abs(Math.sin(o.step * 0.55)) * 1.1;
+    b.pos = add(o.pos, mul(o.face, touch));
+    b.vel = o.vel;
+    b.lastTouch = o.team;
+  } else {
+    b.pos = add(b.pos, mul(b.vel, dt));
+    b.vel = mul(b.vel, Math.exp(-0.85 * dt));
+    if (len(b.vel) < 1.5) b.vel = v();
+  }
+
+  for (const t of [0, 1] as Team[])
+    if (crossedGoal(before, b.pos, t)) { b.owner = null; scoreGoal(s, (1 - t) as Team); return; }
+
+  if (!b.owner) {
+    for (const st of stones()) if (bounceOff(b, st, GOAL.stoneR, 0.7)) s.events.push('stone');
+    if (s.goat && bounceOff(b, s.goat.pos, 3.6, 0.6)) s.events.push('goat');
+  }
+
+  // Left side is the gutter, the other three sides are compound walls.
+  if (b.pos.x < BALL_R) {
+    if (s.rules.gutter) {
+      const to = (1 - b.lastTouch) as Team;
+      b.owner = null; b.vel = v(); b.pos = v(-3, clamp(b.pos.y, 6, FIELD.h - 6));
+      s.phase = 'gutter'; s.timer = 1.4; s.kickoff = to;
+      s.message = to === 0 ? 'Gutter ball! Yours' : 'Gutter ball! Theirs';
+      s.events.push('gutter');
+      return;
+    }
+    b.pos.x = BALL_R; b.vel.x = Math.abs(b.vel.x) * 0.7;
+  }
+  if (b.pos.x > FIELD.w - BALL_R) { b.pos.x = FIELD.w - BALL_R; b.vel.x = -Math.abs(b.vel.x) * 0.7; }
+  if (b.pos.y < BALL_R) { b.pos.y = BALL_R; b.vel.y = Math.abs(b.vel.y) * 0.7; }
+  if (b.pos.y > FIELD.h - BALL_R) { b.pos.y = FIELD.h - BALL_R; b.vel.y = -Math.abs(b.vel.y) * 0.7; }
+}
+
+function contest(s: State, dt: number) {
+  const b = s.ball;
+  const lvl = difficulty[s.level];
+  for (const p of s.players) {
+    if (p === b.owner || p.cooldown > 0 || p.stun > 0) continue;
+    // The computer side sticks a leg out at fast shots; how far depends on the level.
+    const reach = PLAYER_R + BALL_R + (p.lunge > 0 ? 2 : !b.owner && p.team === 1 && len(b.vel) > 40 ? lvl.block : 0.6);
+    if (dist(p.pos, b.pos) > reach) continue;
+    if (!b.owner) {
+      if (len(b.vel) > 78) { b.vel = mul(b.vel, -0.25); b.lastTouch = p.team; p.cooldown = 0.2; continue; } // blocked
+      b.owner = p; b.lastTouch = p.team;
+    } else if (b.owner.team !== p.team) {
+      // A lunge wins it outright; jogging into the ball only sometimes does.
+      const odds = p.lunge > 0 ? 1 : dt * 4 * (p.team === 1 ? lvl.tackle : 1);
+      if (s.rand() < odds) {
+        b.owner.cooldown = 0.6; b.owner.stun = 0.25;
+        b.owner = p; b.lastTouch = p.team; p.lunge = 0;
+        s.events.push('tackle');
+      }
+    }
+  }
+}
+
+function neighbourhood(s: State, dt: number) {
+  s.nextCar -= dt;
+  if (s.nextCar <= 0 && !s.car) {
+    s.car = { x: -30 }; s.phase = 'car'; s.message = 'Car dey come!';
+    s.events.push('car');
+    s.nextCar = between(s.rand, s.rules.carEvery);
+  }
+  if (s.rules.goat && !s.goat) {
+    s.nextGoat -= dt;
+    if (s.nextGoat <= 0) {
+      const fromLeft = s.rand() < 0.5;
+      s.goat = { pos: v(fromLeft ? -6 : FIELD.w + 6, 35 + s.rand() * 80), vel: v(fromLeft ? 9 : -9, 0) };
+      s.events.push('goat');
+      s.nextGoat = 30 + s.rand() * 30;
+    }
+  }
+}
+
+function updateActive(s: State, c: Controls, dt: number) {
+  s.swapLock -= dt;
+  const owner = s.ball.owner;
+  if (owner?.team === 0) { s.active = s.players.indexOf(owner); return; }
+  const current = s.players[s.active];
+  if (c.swap) { s.active = s.players.indexOf(nearest(s, 0, s.ball.pos, current)); s.swapLock = 1.2; return; }
+  if (s.swapLock > 0) return;
+  const best = nearest(s, 0, s.ball.pos);
+  if (dist(current.pos, s.ball.pos) - dist(best.pos, s.ball.pos) > 14) { s.active = s.players.indexOf(best); s.swapLock = 0.5; }
+}
+
+export function step(s: State, c: Controls, dt: number) {
+  s.events = [];
+  if (s.phase === 'over') return;
+  if (s.goat) {
+    s.goat.pos = add(s.goat.pos, mul(s.goat.vel, dt));
+    if (s.goat.pos.x < -8 || s.goat.pos.x > FIELD.w + 8) s.goat = null;
+  }
+
+  if (s.phase === 'ready') {
+    s.timer -= dt;
+    if (s.timer <= 0) {
+      s.phase = 'play'; s.message = '';
+      s.ball.owner = s.players.find((p) => p.team === s.kickoff && p.slot === 0)!;
+      s.events.push('whistle');
+    }
+    return;
+  }
+  if (s.phase === 'goal') {
+    s.timer -= dt;
+    if (s.timer > 0) return;
+    if (s.suddenDeath || s.score.some((n) => n >= s.rules.goalsToWin)) return finish(s);
+    setKickoff(s, s.kickoff);
+    s.phase = 'ready'; s.timer = 1; s.message = 'Centre!';
+    return;
+  }
+  if (s.phase === 'car') {
+    s.car!.x += 62 * dt;
+    if (s.car!.x > FIELD.w + 30) { s.car = null; s.phase = 'play'; s.message = ''; s.events.push('whistle'); }
+    return;
+  }
+  if (s.phase === 'gutter') {
+    s.timer -= dt;
+    if (s.timer > 0) return;
+    const y = clamp(s.ball.pos.y, 8, FIELD.h - 8);
+    const taker = nearest(s, s.kickoff, v(0, y));
+    for (const p of s.players) if (p !== taker && dist(p.pos, v(8, y)) < 16) p.pos = add(v(8, y), mul(norm(sub(p.pos, v(8, y))), 16));
+    taker.pos = v(PLAYER_R, y); taker.face = v(1, 0); taker.cooldown = 0; taker.stun = 0;
+    s.ball.owner = taker; s.ball.pos = v(PLAYER_R * 2, y);
+    s.phase = 'play'; s.message = '';
+    return;
+  }
+
+  // play
+  if (!s.suddenDeath) {
+    s.time = Math.max(0, s.time - dt);
+    if (s.time === 0) {
+      if (s.score[0] !== s.score[1]) return finish(s);
+      s.suddenDeath = true; s.events.push('dark');
+      s.phase = 'ready'; s.timer = 2; s.message = 'Dark don come. Next goal wins!';
+      setKickoff(s, s.rand() < 0.5 ? 0 : 1);
+      return;
+    }
+  }
+
+  updateActive(s, c, dt);
+  const me = s.players[s.active];
+  const lvl = difficulty[s.level];
+  for (const p of s.players) {
+    p.cooldown -= dt;
+    if (p === me) {
+      movePlayer(s, p, c.move, RUN, dt);
+      if (s.ball.owner === p) {
+        if (c.shoot !== null) shoot(s, p, c.move, c.shoot);
+        else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face);
+      } else if (c.tackle) tackle(s, p);
+    } else {
+      p.think -= dt;
+      if (p.think <= 0) { p.think = p.team === 1 ? lvl.think : 0.25; think(s, p); }
+      movePlayer(s, p, p.aiMove, RUN * (p.team === 1 ? lvl.speed : 0.9), dt);
+    }
+  }
+  collide(s);
+  for (const p of s.players) keepOutOfOwnGoal(s, p);
+  moveBall(s, dt);
+  if ((s.phase as Phase) !== 'play') return;
+  contest(s, dt);
+  neighbourhood(s, dt);
+}
+
+function finish(s: State) {
+  s.phase = 'over';
+  s.message = s.score[0] > s.score[1] ? 'You win! Ay3 d3' : 'You lose. Go fetch the ball';
+  s.events.push('over');
+}
