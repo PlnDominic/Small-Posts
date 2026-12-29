@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, type State } from '../../game/sim';
 import { squads } from '../../game/squad';
+import { HAIR, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, defaults, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, cyl, paint } from './kit';
-import { person, pose, setDetail, SKINS, type Person } from './people';
+import { person, pose, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street } from './street';
 import { hdrSky } from './sky';
@@ -48,13 +49,17 @@ export function buildScene(teamSize: number, mirrors = true) {
   const dry = { colour: floor.color.clone(), roughness: floor.roughness };
 
   const players: Person[] = [];
-  for (const team of [0, 1])
-    for (let slot = 0; slot < teamSize; slot++) {
-      const p = person({ shirt: KIT[team].shirt, shorts: KIT[team].shorts, skin: SKINS[(slot + team * 2) % SKINS.length], shoes: slot % 2 ? '#e8e4da' : '#1d1d24', socks: KIT[team].socks });
-      const build = squads[team][slot % squads[team].length]; // tall back, lean winger
-      p.root.scale.set(1.12 * build.width, 1.12 * build.height, 1.12 * build.width);
-      scene.add(p.root); players.push(p);
-    }
+  /** Build (or rebuild) one player from how they are meant to look. */
+  function dress(team: number, slot: number, c: Custom) {
+    const i = team * teamSize + slot, old = players[i];
+    const kit = team === 0 ? { shirt: SHIRTS[c.shirt], shorts: SHORTS[c.shorts], socks: SOCKS[c.socks] } : KIT[1];
+    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
+    const build = squads[team][slot % squads[team].length]; // tall back, lean winger
+    p.root.scale.set(1.12 * build.width, 1.12 * build.height, 1.12 * build.width);
+    if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); }
+    scene.add(p.root); players[i] = p;
+  }
+  for (const team of [0, 1]) for (let slot = 0; slot < teamSize; slot++) dress(team, slot, defaults(team * 4 + slot));
   const kicking = players.map(() => 1); // 1 = not kicking
   const gait = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
 
@@ -74,15 +79,24 @@ export function buildScene(teamSize: number, mirrors = true) {
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.82, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2; scene.add(marker);
 
-  const tags = NAMES[0].slice(0, teamSize).map((name) => {
+  const label = (name: string) => {
     const tex = paint(256, 64, (c) => {
       c.font = '800 40px system-ui, sans-serif'; c.textAlign = 'center';
       c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.7)'; c.strokeText(name, 128, 46); c.fillStyle = '#fff'; c.fillText(name, 128, 46);
     });
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, visible: !!tex }));
     s.scale.set(1.1, 0.275, 1); return s;
-  });
+  };
+  const tags = NAMES[0].slice(0, teamSize).map(label);
   const tag = new THREE.Group(); tags.forEach((t) => tag.add(t)); scene.add(tag);
+  /** Your own player: new looks and a new name tag. */
+  const customise = (slot: number, c: Custom) => {
+    if (slot >= teamSize) return;
+    dress(0, slot, c);
+    const next = label(c.name);
+    tag.remove(tags[slot]); tags[slot] = next; tag.add(next);
+  };
+  let missed = -1, sad = 0, shooter = -1;
 
   const goat = new THREE.Group();
   goat.add(box(1.3, 0.55, 0.5, '#e9dfcf', 0, 0.75, 0), box(0.45, 0.4, 0.34, '#e9dfcf', 0.8, 1.15, 0), box(0.5, 0.3, 0.52, '#4a362a', -0.2, 0.85, 0));
@@ -141,13 +155,27 @@ export function buildScene(teamSize: number, mirrors = true) {
       if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0) kicking[i] = 0.3;
       kicking[i] = Math.min(1, kicking[i] + dt * 2.6);
       const lunging = p.lunge > 0;
+      // moving against the way they face: backwards, or across
+      const v = Math.hypot(p.vel.x, p.vel.y);
+      const forward = v > 1 ? (p.vel.x * p.face.x + p.vel.y * p.face.y) / v : 1;
+      const across = v > 1 ? (p.face.x * p.vel.y - p.face.y * p.vel.x) / v : 0;
+      const falling = p.down > 0 ? clamp(1 - p.down / 1, 0.02, 0.99) : undefined;
+      m.root.rotation.x = 0; m.root.position.y = 0;
       pose(m, {
         stride: phase[i], speed: gait[i], t: clock + i,
-        kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging,
+        back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
+        arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
+        kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging, fall: falling,
+        stumble: p.stumble > 0 ? p.stumble / 0.5 : 0,
+        despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
-      m.root.rotation.x = lunging ? -0.75 : 0;
+      if (lunging) m.root.rotation.x = -0.75;
     });
+
+    // a shot off the stones: the man who hit it holds his head
+    if (s.events.includes('kick')) shooter = s.lastPlayer;
+    if (s.events.includes('stone') && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
 
     const b = s.ball.pos;
     ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
@@ -225,7 +253,7 @@ export function buildScene(teamSize: number, mirrors = true) {
     tag.visible = marker.visible = false;
   }
 
-  return { scene, camera, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, reflectors };
+  return { scene, camera, customise, update: (s: State, dt: number, snap = false) => { tag.visible = marker.visible = true; update(s, dt, snap); if (replaying) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -274,6 +302,7 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
     setZoom: world.setZoom,
     heading: world.heading,
     setReplay: world.setReplay,
+    customise: world.customise,
     setWeather: world.setWeather,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {

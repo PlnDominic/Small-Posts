@@ -1,4 +1,4 @@
-# Small Posts
+# Small Poles
 
 Ghanaian street football for the phone browser: two tiny goals, no keeper, no referee. Three a side against the computer.
 

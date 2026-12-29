@@ -2,12 +2,12 @@
 import type { State, Player } from '../game/sim';
 import type { Vec } from '../game/vec';
 
-interface Mover { pos: Vec; vel: Vec; face: Vec; step: number; lunge: number; cooldown: number; stun: number }
+interface Mover { pos: Vec; vel: Vec; face: Vec; step: number; lunge: number; cooldown: number; stun: number; down: number; stumble: number }
 export interface Frame { players: Mover[]; ball: Vec; ballVel: Vec; ballZ: number; active: number; car: number | null; goat: { pos: Vec; vel: Vec } | null; events: State['events'] }
 
 const copy = (v: Vec) => ({ x: v.x, y: v.y });
 export const capture = (s: State): Frame => ({
-  players: s.players.map((p) => ({ pos: copy(p.pos), vel: copy(p.vel), face: copy(p.face), step: p.step, lunge: p.lunge, cooldown: p.cooldown, stun: p.stun })),
+  players: s.players.map((p) => ({ pos: copy(p.pos), vel: copy(p.vel), face: copy(p.face), step: p.step, lunge: p.lunge, cooldown: p.cooldown, stun: p.stun, down: p.down, stumble: p.stumble })),
   ball: copy(s.ball.pos), ballVel: copy(s.ball.vel), ballZ: s.ball.z, active: s.active,
   car: s.car?.x ?? null, goat: s.goat ? { pos: copy(s.goat.pos), vel: copy(s.goat.vel) } : null,
   events: [...s.events],

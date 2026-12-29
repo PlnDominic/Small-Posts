@@ -1,9 +1,9 @@
-# Small Posts: game design (first version)
+# Small Poles: game design (first version)
 
 **The game in one line:** neighbourhood street football with two tiny goals, played on a phone in short, loud matches.
 
 ## Who it is for
-People in Ghana (and Ghanaians abroad) who grew up playing small posts, and anyone who likes quick arcade football.
+People in Ghana (and Ghanaians abroad) who grew up playing small poles, and anyone who likes quick arcade football.
 
 ## House rules picked for now
 All of them live in `src/game/rules.ts`, so each can be changed in one line.
@@ -82,3 +82,20 @@ bodies; free kick for a foul from behind; drums, crowd murmur, shouts; low repla
 
 Left out for now: Unreal Engine, 11-a-side and formations, referee, offside, cards, throw-ins and
 corners, career, manager and tournament modes, online play, voiced commentary, motion capture.
+
+## Small Poles brief (29 December 2026): where the build stands
+
+Built as a web game first (portable rules in src/game), not Unity. Camera stays side-on, left to right.
+Named Small Poles (the owner chose, 29 December 2026); the repository keeps its old name. No keeper in the traditional game; optional.
+
+| Stage | Done | Partial | Missing |
+|---|---|---|---|
+| 1 Core | pitch, teams, stones, movement, ball physics, passing, shooting, scoring | | |
+| 2 Characters | 7 hairstyles, face shapes, skin tones, builds, numbers, squad editor, falls, stumbles, side steps, running styles | faces are similar; feet placed by posing, not full inverse kinematics | photo-real faces, mocap, aerial control |
+| 3 AI and rules | positioning, pressing, shot blocking, 3 levels | fouls (free kick only) | rules presets, team sizes 1 to 5, goal width, penalty distance, kick-in, golden goal options, 4 levels |
+| 4 Environment | houses, walls, signs, crowd, weather, sounds | one location | 5 more locations, kiosks, poles and cables, children |
+| 5 Modes | quick match | | free play, challenges, tournament, career |
+| 6 Mobile | touch controls, lighter graphics on phones | settings saved only for squad | sprint/skill buttons, graphics levels, 30 fps mode |
+| 7 Online | | | all |
+
+Next: stage 3.

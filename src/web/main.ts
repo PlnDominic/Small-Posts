@@ -3,6 +3,7 @@ import { rules, difficulty, type Difficulty } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES, BALLS } from './three/render3d';
 import { WEATHERS, type Weather } from './three/weather';
+import { HAIR, FACES, SKIN_TONES, SHIRTS, SHORTS, SOCKS, BOOTS, loadSquad, saveSquad, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
@@ -90,18 +91,58 @@ $('camera').addEventListener('click', () => cycle('camera'));
 $('skip').addEventListener('click', () => { replay = null; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) $('pause').click(); });
 
-// ---- set pieces: choose who takes it ----
-const yourSetPiece = () => running && !replay && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter');
-const slotName = (slot: number) => `${slot + 7} ${NAMES[0][slot]}`;
-const card = (slot: number) => { const p = squads[0][slot]; return `${slotName(slot)} · ${p.role} · pace ${p.pace} shot ${p.shot} pass ${p.pass}`; };
-$('squad').textContent = squads[0].slice(0, rules.teamSize).map((_, slot) => card(slot)).join('\n');
-$('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
+const slotName = (slot: number) => `${mine[slot].number} ${NAMES[0][slot]}`;
+
+// ---- your squad: names, numbers and looks, kept on this device ----
+const mine = loadSquad();
+let editing = 0;
+const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
+  hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
+};
+const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, shirt: SHIRTS, shorts: SHORTS, socks: SOCKS, boots: BOOTS };
+const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, shirt: SHIRTS.length, shorts: SHORTS.length, socks: SOCKS.length, boots: BOOTS.length };
+function showSquad() {
+  const c = mine[editing];
+  NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
+  $('edit-who').textContent = `${c.number} ${c.name} · ${squads[0][editing].role} · pace ${squads[0][editing].pace} shot ${squads[0][editing].shot} pass ${squads[0][editing].pass}`;
+  $<HTMLInputElement>('edit-name').value = c.name;
+  for (const row of document.querySelectorAll<HTMLElement>('[data-look]')) {
+    const key = row.dataset.look as keyof Custom, value = c[key] as number, out = row.querySelector('b')!;
+    out.textContent = WORDS[key]?.(value) ?? (key === 'number' ? String(value) : '');
+    out.style.background = key !== 'skin' && SWATCH[key] ? SWATCH[key]![value] : key === 'skin' ? SKIN_TONES[value] : '';
+    out.classList.toggle('swatch', !!SWATCH[key]);
+  }
+  [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
+}
+function change(next: Partial<Custom>) {
+  mine[editing] = clean({ ...mine[editing], ...next }, editing);
+  // a kit is for the whole side
+  for (const key of ['shirt', 'shorts', 'socks'] as const) if (key in next) mine.forEach((c) => (c[key] = mine[editing][key]));
+  saveSquad(mine);
+  mine.forEach((c, slot) => { if (slot === editing || 'shirt' in next || 'shorts' in next || 'socks' in next) view?.customise(slot, c); });
+  showSquad();
+}
+for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
+  row.addEventListener('click', () => {
+    const key = row.dataset.look as keyof Custom;
+    if (key === 'number') change({ number: (mine[editing].number % 99) + 1 });
+    else change({ [key]: ((mine[editing][key] as number) + 1) % SIZES[key]! });
+  });
+$('edit-next').addEventListener('click', () => { editing = (editing + 1) % rules.teamSize; showSquad(); });
+$<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
 for (let slot = 0; slot < rules.teamSize; slot++) {
   const b = document.createElement('button');
-  b.type = 'button'; b.textContent = card(slot);
+  b.type = 'button'; b.textContent = slotName(slot);
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
   $('kicker-list').append(b);
 }
+mine.forEach((c, slot) => view?.customise(slot, c));
+showSquad();
+
+// ---- set pieces: choose who takes it ----
+const yourSetPiece = () => running && !replay && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter');
+
+$('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
 
 // short shouts from the touchline
 const CALLS: Partial<Record<GameEvent, string[]>> = {

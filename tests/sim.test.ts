@@ -146,3 +146,17 @@ describe('players and the keeper', () => {
     expect(s.ball.z).toBeGreaterThan(1);
   });
 });
+
+describe('contact', () => {
+  it('puts the carrier on the ground after a slide from the front, then lets them up', () => {
+    const s = playing();
+    const victim = s.players[0], by = s.players[s.rules.teamSize];
+    s.players.forEach((o, i) => { if (i !== 0 && i !== s.rules.teamSize) o.pos = v(95, 20 + i * 12); });
+    victim.pos = v(50, 70); victim.face = v(0, -1); victim.vel = v(); victim.cooldown = 0; s.ball.owner = victim; s.ball.pos = v(50, 68); s.active = 0; s.phase = 'play';
+    by.pos = v(50, 63.5); by.face = v(0, 1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
+    step(s, noControls(), 1 / 60);
+    expect(victim.down).toBeGreaterThan(0.5);
+    run(s, 1.2);
+    expect(victim.down).toBeLessThanOrEqual(0);
+  });
+});

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { buildScene } from '../src/web/three/render3d';
 import { pose, person } from '../src/web/three/people';
 import { toPitch } from '../src/web/three/heading';
+import { hairStyle } from '../src/web/three/hair';
+import { clean, defaults, HAIR } from '../src/web/three/look';
 import { createState, FIELD } from '../src/game/sim';
 import { hdrSky } from '../src/web/three/sky';
 import { subdivide } from '../src/web/three/subdivide';
@@ -82,4 +84,22 @@ it('rains in the middle of a changing match, and never or always when set', () =
 
 it('turns a flat height painting into a flat normal map', () => {
   expect(Array.from(normalsFrom(new Uint8ClampedArray(4 * 4 * 4).fill(200), 4, 2).slice(0, 4))).toEqual([128, 128, 255, 255]);
+});
+
+it('builds every hairstyle and checks a saved squad before using it', () => {
+  const scalp = Array.from({ length: 80 }, (_, i) => new THREE.Vector3(Math.cos(i) * 0.08, 0.14 + (i % 5) * 0.01, Math.sin(i * 1.7) * 0.09));
+  const built = HAIR.filter((style) => hairStyle(style, scalp));
+  expect(built).toEqual(['Afro', 'Short twists', 'Dreadlocks', 'Braids']);
+  expect(clean({ name: '  A very long name indeed ', number: 500, hair: 99, skin: 2 }, 0)).toEqual({ ...defaults(0), name: 'A very lon', skin: 2 });
+  expect(clean('nonsense', 1)).toEqual(defaults(1));
+});
+
+it('lays a fallen player down and stands them up again', () => {
+  const p = person({ shirt: '#000', shorts: '#000', skin: '#000' });
+  p.root.rotation.x = 0;
+  pose(p, { fall: 0.4 });
+  expect(p.root.rotation.x).toBeGreaterThan(1);
+  p.root.rotation.x = 0;
+  pose(p, { fall: 0.99 });
+  expect(p.root.rotation.x).toBeLessThan(0.2);
 });

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Small Posts</title>
-<meta name="claude:search" content="Small Posts is a phone browser game of Ghanaian street football: two tiny goals made of blocks, no keeper, no referee. Play a three-a-side match against computer players with a touch stick and two buttons. Street soccer, small poles, monkey post style arcade game." />
+<title>Small Poles</title>
+<meta name="claude:search" content="Small Poles is a phone browser game of Ghanaian street football: two tiny goals made of blocks, no keeper, no referee. Play a three-a-side match against computer players with a touch stick and three buttons. Street soccer, small poles, monkey post style arcade game." />
 <meta name="theme-color" content="#1b120c" />
 </head>
 <body>
@@ -41,11 +41,12 @@
     </div>
   </div>
   <section id="menu" aria-label="Match setup">
-    <h1>SMALL <span>POSTS</span></h1>
+    <h1>SMALL <span>POLES</span></h1>
     <p id="result" role="status"></p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="match" aria-selected="true">Match</button>
       <button type="button" role="tab" data-tab="gameplay" aria-selected="false">Gameplay</button>
+      <button type="button" role="tab" data-tab="squad" aria-selected="false">Squad</button>
     </div>
     <div class="rows" data-panel="match">
       <button type="button" data-option="level">Opponents <b></b></button>
@@ -59,8 +60,20 @@
       <button type="button" data-option="camera">Camera <b></b></button>
       <button type="button" data-option="sound">Sound <b></b></button>
       <p>Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through, hold to loft it. Tackle from behind is a foul. You attack to the right. Turn your phone sideways to see more.</p>
-      <p id="squad" style="white-space: pre-line"></p>
+      
       <p>Laptop: arrows or WASD, Space to shoot, J to pass, L for through.</p>
+    </div>
+    <div class="rows" data-panel="squad" hidden>
+      <button type="button" id="edit-next">Player <b id="edit-who"></b></button>
+      <label class="row">Name <input id="edit-name" maxlength="10" autocomplete="off" spellcheck="false"></label>
+      <button type="button" data-look="number">Number <b></b></button>
+      <button type="button" data-look="hair">Hair <b></b></button>
+      <button type="button" data-look="face">Face shape <b></b></button>
+      <button type="button" data-look="skin">Skin <b></b></button>
+      <button type="button" data-look="boots">Boots <b></b></button>
+      <button type="button" data-look="shirt">Team shirt <b></b></button>
+      <button type="button" data-look="shorts">Team shorts <b></b></button>
+      <button type="button" data-look="socks">Team socks <b></b></button>
     </div>
     <button id="resume" type="button" hidden>Continue</button>
     <button id="kickoff" type="button">Kick off</button>

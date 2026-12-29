@@ -27,6 +27,8 @@ export interface Player {
   lunge: number; stun: number; think: number; aiMove: Vec; step: number;
   energy: number; // 1 fresh .. 0 spent
   react: number; // keeper: how long a shot has been coming
+  down: number; // seconds left on the ground
+  stumble: number; // seconds left off balance
 }
 // z and vz are height; spin bends the path, in radians per second
 export interface Ball { pos: Vec; vel: Vec; owner: Player | null; lastTouch: Team; z: number; vz: number; spin: number }
@@ -52,11 +54,11 @@ export function createState(level: Difficulty = 'normal', rand: () => number = M
   const players: Player[] = [];
   for (const team of [0, 1] as Team[])
     for (let slot = 0; slot < rules.teamSize; slot++)
-      players.push({ team, slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0 });
+      players.push({ team, slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0, down: 0, stumble: 0 });
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,
     score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
-    message: 'Small posts! First to ' + rules.goalsToWin, car: null,
+    message: 'Small poles! First to ' + rules.goalsToWin, car: null,
     nextCar: between(rand, rules.carEvery), goat: null, nextGoat: 12 + rand() * 25, events: [], rand, swapLock: 0, lastPlayer: 0, scorer: 0, taker: null,
   };
   setKickoff(s, 0);
@@ -75,7 +77,7 @@ export function setKickoff(s: State, team: Team) {
     const x = taker ? FIELD.w / 2 : (FIELD.w * (p.slot + 0.5)) / n;
     const depth = taker ? FIELD.h / 2 - GOAL.inset - 4 : p.slot === n - 1 ? 16 : 36 + (p.slot % 2) * 10;
     p.pos = v(x, own + dir * depth);
-    p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0;
+    p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0; p.down = 0; p.stumble = 0;
   }
   s.ball = { pos: v(FIELD.w / 2, FIELD.h / 2), vel: v(), owner: null, lastTouch: team, z: 0, vz: 0, spin: 0 };
   s.active = team === 0 ? 0 : 1 % s.rules.teamSize;
@@ -167,6 +169,8 @@ export function tackle(_s: State, p: Player) {
 function movePlayer(s: State, p: Player, move: Vec, speed: number, dt: number) {
   const who = ratings(p);
   if (p.stun > 0) { p.stun -= dt; move = v(); }
+  if (p.down > 0) { p.down -= dt; move = v(); }
+  if (p.stumble > 0) { p.stumble -= dt; move = mul(move, 0.45); }
   // hard running uses up energy, easy running and standing give it back
   const pace = len(p.vel);
   p.energy = clamp(p.energy + dt * (pace > RUN * 1.02 ? -0.09 / boost(who.stamina, 1) : pace > 8 ? 0.02 : 0.09), 0, 1);
@@ -183,7 +187,13 @@ function movePlayer(s: State, p: Player, move: Vec, speed: number, dt: number) {
   }
   p.vel = vel;
   p.pos = add(p.pos, mul(vel, dt));
-  if (len(m) > 0.15 && p.lunge <= 0) p.face = turnTo(p.face, norm(m), TURN * dt);
+  // defending close to the carrier, a computer player keeps facing the ball and steps back or across
+  const owner = s.ball.owner;
+  const watching = p !== s.players[s.active] && owner && owner.team !== p.team && dist(p.pos, s.ball.pos) < 24 && len(vel) < RUN * 0.75;
+  if (p.lunge <= 0 && p.down <= 0) {
+    if (watching) p.face = turnTo(p.face, norm(sub(s.ball.pos, p.pos)), TURN * dt);
+    else if (len(m) > 0.15) p.face = turnTo(p.face, norm(m), TURN * dt);
+  }
   p.step += len(vel) * dt;
   p.pos.x = clamp(p.pos.x, PLAYER_R, FIELD.w - PLAYER_R);
   p.pos.y = clamp(p.pos.y, PLAYER_R, FIELD.h - PLAYER_R);
@@ -215,6 +225,11 @@ function collide(s: State) {
         const a = ratings(ps[i]).strength, share = a / (a + ratings(ps[j]).strength);
         ps[i].pos = sub(ps[i].pos, mul(apart, 1 - share));
         ps[j].pos = add(ps[j].pos, mul(apart, share));
+        // running into someone hard knocks the weaker one off balance
+        if (len(sub(ps[i].vel, ps[j].vel)) > 34) {
+          const weaker = share < 0.5 ? ps[i] : ps[j];
+          if (weaker.down <= 0 && weaker.stumble <= 0) weaker.stumble = 0.5;
+        }
       }
     }
     for (const st of stones()) {
@@ -317,7 +332,7 @@ function contest(s: State, dt: number) {
       const to = norm(sub(prey.pos, p.pos)); // going the same way he faces: that is from behind
       if (to.x * prey.face.x + to.y * prey.face.y > 0.6) return foul(s, p, prey);
     }
-    if (p.cooldown > 0 || p.stun > 0) {
+    if (p.cooldown > 0 || p.stun > 0 || p.down > 0) {
       // not ready to play it, but the ball can still strike him and come off
       if (loose && i !== s.lastPlayer && pace > 20 && bounceOff(b, p.pos, PLAYER_R * 0.7, 0.45)) b.lastTouch = p.team;
       continue;
@@ -342,6 +357,7 @@ function contest(s: State, dt: number) {
       const odds = p.lunge > 0 ? 1 : dt * 4 * (p.team === 1 ? lvl.tackle : 1) * boost(who.tackle, 0.8) / boost(ratings(carrier).control, 0.6);
       if (s.rand() < odds) {
         carrier.cooldown = 0.6; carrier.stun = 0.25;
+        if (p.lunge > 0) carrier.down = 0.9; else carrier.stumble = 0.45; // a slide takes his legs
         b.owner = p; b.lastTouch = p.team; p.lunge = 0;
         s.events.push('tackle');
       }
@@ -351,7 +367,7 @@ function contest(s: State, dt: number) {
 
 /** Street rule: lunge through someone's back and it is their free kick. */
 function foul(s: State, by: Player, on: Player) {
-  by.lunge = 0; by.stun = 0.6;
+  by.lunge = 0; by.stun = 0.6; on.down = 1.1;
   s.ball.owner = null; s.ball.vel = v(); s.ball.z = s.ball.vz = s.ball.spin = 0;
   s.ball.pos = { ...on.pos };
   s.phase = 'foul'; s.timer = on.team === 0 ? 2.4 : 1.4; s.kickoff = on.team; s.taker = null;
@@ -428,6 +444,7 @@ export function step(s: State, c: Controls, dt: number) {
     const taker = (s.kickoff === 0 && s.taker !== null ? s.players[s.taker] : null) ?? nearest(s, s.kickoff, spot);
     s.taker = null;
     // ten paces
+    for (const p of s.players) p.down = p.stumble = 0;
     for (const p of s.players) if (p.team !== s.kickoff && dist(p.pos, spot) < 16) p.pos = add(spot, mul(norm(sub(p.pos, spot)), 16));
     taker.pos = spot; taker.vel = v(); taker.face = v(0, s.kickoff === 0 ? -1 : 1); taker.cooldown = 0; taker.stun = 0;
     s.ball.owner = taker;
