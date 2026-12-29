@@ -1,6 +1,6 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
 import * as THREE from 'three';
-import { FIELD, PLAYER_R, type State } from '../../game/sim';
+import { FIELD, GOAL, PLAYER_R, type State } from '../../game/sim';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, box, ball3, cyl, paint } from './kit';
 import { person, pose, setDetail, SKINS, type Person } from './people';
@@ -54,13 +54,14 @@ export function buildScene(teamSize: number, mirrors = true) {
       scene.add(p.root); players.push(p);
     }
   const kicking = players.map(() => 1); // 1 = not kicking
-  const gait = players.map(() => 0);
+  const gait = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
 
   const ball = new THREE.Group();
   const leather = new THREE.MeshStandardMaterial({ color: BALLS[0].base, roughness: 0.55 });
   const patch = new THREE.MeshStandardMaterial({ color: BALLS[0].mark, roughness: 0.6 });
-  const skin = ball3(0.27, '#ffffff', 0, 0, 0, 32); skin.material = leather; ball.add(skin);
-  for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const spot = ball3(0.09, '#000000', x * 0.2, y * 0.2, z * 0.2); spot.material = patch; ball.add(spot); }
+  const R = 0.13; // a size 5 ball is 11 cm across the middle; a touch more so it reads
+  const skin = ball3(R, '#ffffff', 0, 0, 0, 24); skin.material = leather; ball.add(skin);
+  for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const spot = ball3(R * 0.34, '#000000', x * R * 0.74, y * R * 0.74, z * R * 0.74); spot.material = patch; ball.add(spot); }
   scene.add(ball);
   const setBall = (i: number) => { leather.color.set(BALLS[i].base); patch.color.set(BALLS[i].mark); };
   let zoom = 1;
@@ -68,7 +69,7 @@ export function buildScene(teamSize: number, mirrors = true) {
 
   const ground = contactShadows(scene, teamSize * 2 + 1);
 
-  const marker = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 32), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.82, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2; scene.add(marker);
 
   const tags = NAMES[0].slice(0, teamSize).map((name) => {
@@ -77,7 +78,7 @@ export function buildScene(teamSize: number, mirrors = true) {
       c.lineWidth = 8; c.strokeStyle = 'rgba(0,0,0,.7)'; c.strokeText(name, 128, 46); c.fillStyle = '#fff'; c.fillText(name, 128, 46);
     });
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, visible: !!tex }));
-    s.scale.set(2.2, 0.55, 1); return s;
+    s.scale.set(1.1, 0.275, 1); return s;
   });
   const tag = new THREE.Group(); tags.forEach((t) => tag.add(t)); scene.add(tag);
 
@@ -102,16 +103,16 @@ export function buildScene(teamSize: number, mirrors = true) {
   });
   scene.add(taxi);
 
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 130);
-  const look = new THREE.Vector3(0, 0, 0);
-  let cheerUntil = 0, clock = 0, near = 1;
+  // close behind your player, facing the goal you attack, as in the reference video
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 130);
+  const look = new THREE.Vector3(0, 0, 0); // the spot on the ground the camera stands behind
+  let cheerUntil = 0, clock = 0, near = 1, yaw = 0, distance = 6.4, tilt = 0.2;
 
-  let distance = 17;
   function setAspect(aspect: number) {
-    // Keep a useful width on tall phones, and come closer when the phone is on its side.
-    const wide = 2 * Math.atan(Math.tan((24 * Math.PI) / 180) / aspect) * (180 / Math.PI);
-    distance = aspect < 1 ? 17 : 13.5;
-    camera.aspect = aspect; camera.fov = clamp(wide, 38, 68); camera.updateProjectionMatrix();
+    const fov = aspect < 1 ? 60 : 42; // tall phones need more height to keep some width
+    distance = aspect < 1 ? 5.6 : 6.4;
+    tilt = Math.atan(0.56 * Math.tan((fov * Math.PI) / 360)); // keeps the horizon near the top fifth
+    camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
   }
 
   /** Move everything to match the game. `dt` is seconds since the last frame. */
@@ -123,14 +124,21 @@ export function buildScene(teamSize: number, mirrors = true) {
       const turn = Math.atan2(p.face.x, p.face.y);
       const d = Math.atan2(Math.sin(turn - m.root.rotation.y), Math.cos(turn - m.root.rotation.y));
       m.root.rotation.y += snap ? d : d * Math.min(1, dt * 14);
-      const moving = s.phase === 'play' ? clamp(Math.hypot(p.vel.x, p.vel.y) / 19, 0, 1) : 0;
+      // ground actually covered since the last frame, so feet do not slide
+      const x = m.root.position.x, z = m.root.position.z;
+      let went = Math.hypot(x - last[i].x, z - last[i].z);
+      if (went > 2 || snap) went = 0; // placed for a kickoff, not run
+      last[i].x = x; last[i].z = z;
+      if (dt > 0) gait[i] += (went / dt - gait[i]) * Math.min(1, dt * 9); // metres per second
+      phase[i] += (went / (1.3 + 0.28 * gait[i])) * Math.PI * 2; // longer strides as they speed up
+      // lean into bends, as a runner does
+      const bend = clamp((-d * gait[i]) * 0.09, -0.2, 0.2);
+      m.root.rotation.z += (bend - m.root.rotation.z) * Math.min(1, dt * 8);
       if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0) kicking[i] = 0.3;
       kicking[i] = Math.min(1, kicking[i] + dt * 2.6);
       const lunging = p.lunge > 0;
-      // ease the run in and out so the legs never snap
-      gait[i] += (moving - gait[i]) * (snap ? 1 : Math.min(1, dt * 10));
       pose(m, {
-        stride: p.step * 0.56, run: gait[i], t: clock + i,
+        stride: phase[i], speed: gait[i], t: clock + i,
         kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging,
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
@@ -138,15 +146,17 @@ export function buildScene(teamSize: number, mirrors = true) {
     });
 
     const b = s.ball.pos;
-    ball.position.set(wx(b.x), 0.29, wz(b.y));
+    ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
+    const owner = s.ball.owner; // at the right foot when dribbled, so it shows past the legs
+    if (owner) { ball.position.x -= owner.face.y * 0.2; ball.position.z += owner.face.x * 0.2; }
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
-    if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / 0.27);
+    if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
 
     const me = s.players[s.active];
     marker.position.set(wx(me.pos.x), 0.03, wz(me.pos.y));
     marker.scale.setScalar((PLAYER_R * S) / 0.9);
     tags.forEach((t, i) => (t.visible = i === me.slot));
-    tag.position.set(wx(me.pos.x), 2.6, wz(me.pos.y));
+    tag.position.set(wx(me.pos.x), 2.4, wz(me.pos.y));
 
     goat.visible = !!s.goat;
     if (s.goat) { goat.position.set(wx(s.goat.pos.x), 0, wz(s.goat.pos.y)); goat.rotation.y = s.goat.vel.x > 0 ? 0 : Math.PI; }
@@ -189,18 +199,32 @@ export function buildScene(teamSize: number, mirrors = true) {
     beams.opacity = beams.map ? 0.11 * (1 - late) * (1 - wet) : 0;
     puff(s, dt);
     drift(dt, Math.max(late, wet));
-    ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.32 }]);
+    ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
 
-    // camera: on the touchline, following the ball, so you attack left to right
-    const fx = clamp(wx(b.x) * 0.7, -9, 9), fz = clamp(wz(b.y), -17, 17);
-    const k = snap ? 1 : 1 - Math.exp(-dt * 4);
-    look.x += (fx - look.x) * k; look.z += (fz - look.z) * k;
+    // camera: behind your player, turned a little toward the ball and the goal
+    const you = { x: wx(me.pos.x), z: wz(me.pos.y) }, at = { x: ball.position.x, z: ball.position.z };
+    const hx = (FIELD.w / 2) * S;
+    const k = snap ? 1 : 1 - Math.exp(-dt * 6);
+    look.x += (clamp(you.x * 0.75 + at.x * 0.25, -hx, hx) - look.x) * k;
+    // if the ball is behind you, step back far enough to keep it in view
+    look.z += (clamp(at.z - 1, you.z, you.z + 16) - look.z) * k;
     near += (zoom - near) * k;
-    camera.position.set(look.x + distance * near, distance * near * 0.46, look.z);
-    camera.lookAt(look.x, 0.6, look.z);
+    const back = distance * near;
+    const toward = (x: number, z: number) => Math.atan2(x - look.x, look.z + back - z);
+    const aim = clamp(toward(0, -(FIELD.h / 2 - GOAL.inset) * S) * 0.5 + (at.z < look.z + 2 ? toward(at.x, at.z) * 0.6 : 0), -0.55, 0.55);
+    yaw += (aim - yaw) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
+    const fx = Math.sin(yaw), fz = -Math.cos(yaw);
+    camera.position.set(clamp(look.x - fx * back, -hx - 2.5, hx + 2.5), 3.25 * (0.4 + 0.6 * near), look.z - fz * back);
+    // anyone standing right between the camera and you would fill the screen: leave them out
+    const mine = (you.x - camera.position.x) * fx + (you.z - camera.position.z) * fz;
+    players.forEach((m, i) => {
+      const dx = m.root.position.x - camera.position.x, dz = m.root.position.z - camera.position.z;
+      m.root.visible = i === s.active || !(dx * fx + dz * fz < mine - 1.2 && Math.abs(dx * fz - dz * fx) < 1);
+    });
+    camera.lookAt(camera.position.x + fx * 10, camera.position.y - 10 * Math.tan(tilt), camera.position.z + fz * 10);
   }
 
-  return { scene, camera, update, setAspect, setBall, setZoom, setWeather, reflectors };
+  return { scene, camera, update, heading: () => yaw, setAspect, setBall, setZoom, setWeather, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -247,6 +271,7 @@ export function createView3D(canvas: HTMLCanvasElement, teamSize: number) {
   return {
     setBall: world.setBall,
     setZoom: world.setZoom,
+    heading: world.heading,
     setWeather: world.setWeather,
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {

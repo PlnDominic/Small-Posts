@@ -59,3 +59,12 @@ Rigged human meshes, procedural noise, normal and roughness maps, baked ambient 
 computed HDR sky, soft shadows, planar reflections, particles, emissive bloom, colour grading
 and changing weather with rain. Approximated: subsurface scattering (warm rim light), volumetric
 light and fog (beams and haze banks). Phones skip mirror reflections and mesh subdivision.
+
+## Camera and feel (29 December 2026)
+
+- Camera: close behind the controlled player, facing the goal you attack (replaces the side-on view).
+  It turns a little toward the ball, and steps back when the ball is behind you. Stick directions
+  follow the camera. A Wide option remains in setup.
+- Feel, learnt from how current console football plays (our own code): momentum and turn rate,
+  sprint with a full push of the stick, dribbling in touches that run further at a sprint, shot
+  power lifts the ball, shots aimed just outside the posts curl back, the ball bounces.

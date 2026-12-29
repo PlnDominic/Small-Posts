@@ -51,7 +51,9 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
       if (owning && !haveBall) shootStart = null;
       owning = haveBall;
       const key = v(axis(['a', 'arrowleft'], ['d', 'arrowright']), axis(['w', 'arrowup'], ['s', 'arrowdown']));
-      const c: Controls = { move: len(key) ? norm(key) : stick, shoot: shot, pass, through, tackle, swap };
+      const move = len(key) ? norm(key) : stick;
+      // push the stick all the way (or hold shift) to sprint
+      const c: Controls = { move, shoot: shot, pass, through, tackle, swap, sprint: keys.has('shift') || (!len(key) && len(move) > 0.97) };
       shot = null; pass = through = tackle = swap = false;
       return c;
     },

@@ -82,3 +82,24 @@ describe('set pieces and passing', () => {
     expect(s.lastPlayer).toBe(0);
   });
 });
+
+describe('ball and body', () => {
+  it('takes a moment to reach full pace', () => {
+    const s = playing();
+    const me = s.players[s.active];
+    me.vel = v();
+    step(s, { ...noControls(), move: v(1, 0), sprint: true }, 1 / 60);
+    expect(me.vel.x).toBeLessThan(5);
+  });
+  it('lifts a hard shot, brings it down again and lets it bounce', () => {
+    const s = playing();
+    const me = s.players[0];
+    s.ball.owner = me; s.active = 0;
+    for (const o of s.players) if (o !== me) o.pos = v(95, 10 + o.slot * 8);
+    step(s, { ...noControls(), shoot: 1 }, 1 / 60);
+    let high = 0;
+    for (let i = 0; i < 240; i++) { step(s, noControls(), 1 / 60); high = Math.max(high, s.ball.z); }
+    expect(high).toBeGreaterThan(2);
+    expect(s.ball.z).toBeLessThan(1);
+  });
+});

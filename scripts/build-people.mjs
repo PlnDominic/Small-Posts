@@ -51,7 +51,7 @@ for (const [name, list] of Object.entries(weights)) {
 }
 
 const SKIN = 0, JERSEY = 1, SHORTS = 2, SOCK = 3, BOOT = 4, HAIR = 5, LIPS = 6, EYE = 7, IRIS = 8;
-const OFFSET = [0, 0.13, 0.17, 0.05, 0.16, 0.11, 0.01, 0, 0]; // cloth and hair sit off the skin (decimetres)
+const OFFSET = [0, 0.19, 0.24, 0.05, 0.16, 0.11, 0.01, 0, 0]; // cloth and hair sit off the skin (decimetres)
 
 await MeshoptSimplifier.ready;
 
@@ -175,9 +175,39 @@ function build(name, targets, female, budget) {
   }
 
   const region = triangles.map(regionOf);
+  // Cloth hangs over the muscles instead of following them: smooth everything under a kit,
+  // and let shorts and sleeves stand a little loose toward their hems.
+  const next = pos.map(() => new Set()), bare = new Set();
+  triangles.forEach((t, i) => {
+    const cloth = region[i] === JERSEY || region[i] === SHORTS;
+    for (let k = 0; k < 3; k++) {
+      if (!cloth) bare.add(t[k]);
+      next[t[k]].add(t[(k + 1) % 3]); next[t[k]].add(t[(k + 2) % 3]);
+    }
+  });
+  const covered = pos.map((_, v) => v).filter((v) => next[v].size && !bare.has(v));
+  for (let pass = 0; pass < 8; pass++) {
+    const moved = covered.map((v) => pos[v].map((x, k) => x * 0.4 + ([...next[v]].reduce((s, n) => s + pos[n][k], 0) / next[v].size) * 0.6));
+    covered.forEach((v, i) => (pos[v] = moved[i]));
+  }
+  normal.forEach((n) => n.fill(0));
+  for (const [a, b, c] of triangles) {
+    const n = cross(sub(pos[b], pos[a]), sub(pos[c], pos[a]));
+    for (const v of [a, b, c]) for (let k = 0; k < 3; k++) normal[v][k] += n[k];
+  }
+  normal.forEach((n, i) => (normal[i] = unit(n)));
   const lift = pos.map(() => 0);
   triangles.forEach((t, i) => t.forEach((v) => (lift[v] = Math.max(lift[v], OFFSET[region[i]]))));
-  const skinned = pos.map((_, v) => pos[v].map((x, k) => x + normal[v][k] * lift[v]));
+  const loose = pos.map(() => 0);
+  triangles.forEach((t, i) => {
+    if (region[i] !== SHORTS && region[i] !== JERSEY) return;
+    for (const v of t) {
+      const bone = main(v);
+      if (bone === 11 || bone === 14) loose[v] = Math.min(1, Math.max(0, along(pos[v], bone, bone + 1))) * 0.28;
+      if (bone === 5 || bone === 8) loose[v] = Math.min(1, Math.max(0, along(pos[v], bone, bone + 1) / 0.55)) * 0.12;
+    }
+  });
+  const skinned = pos.map((_, v) => pos[v].map((x, k) => x + normal[v][k] * (lift[v] + loose[v])));
 
   const lods = budget.map(([bodyRatio, headRatio]) => {
     const out = { position: [], normal: [], bone: [], weight: [], region: [], index: [] };
@@ -239,7 +269,7 @@ const pack = (m) => ({
 });
 
 const shapes = [
-  ['player', [['african-male-young.target', 1], ['universal-male-young-maxmuscle-averageweight.target', 0.55]], false, [[0.3, 0.6], [0.09, 0.14]]],
+  ['player', [['african-male-young.target', 1], ['universal-male-young-maxmuscle-averageweight.target', 0.55]], false, [[0.5, 0.8], [0.09, 0.14]]],
   ['elder', [['african-male-old.target', 1], ['universal-male-old-averagemuscle-maxweight.target', 0.6]], false, [[0.09, 0.14]]],
   ['woman', [['african-female-young.target', 1], ['universal-female-young-averagemuscle-averageweight.target', 1]], true, [[0.12, 0.18]]],
 ];

@@ -1,10 +1,9 @@
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { buildScene } from '../src/web/three/render3d';
-import { person } from '../src/web/three/people';
-import { sideOn } from '../src/web/three/sideOn';
-import { wz } from '../src/web/three/kit';
-import { createState } from '../src/game/sim';
+import { pose, person } from '../src/web/three/people';
+import { toPitch } from '../src/web/three/heading';
+import { createState, FIELD } from '../src/game/sim';
 import { hdrSky } from '../src/web/three/sky';
 import { subdivide } from '../src/web/three/subdivide';
 import { rainAt } from '../src/web/three/weather';
@@ -28,16 +27,31 @@ it('builds every body shape with full skin weights', () => {
     }
 });
 
-it('maps the stick to the side-on camera', () => {
+it('stands behind your player facing goal, and turns the stick with the camera', () => {
   const world = buildScene(3, false);
-  world.setAspect(1.8);
-  world.update(createState(), 0.016, true);
+  world.setAspect(1);
+  const s = createState();
+  world.update(s, 0.016, true);
   world.camera.updateMatrixWorld(true);
-  const screen = (y: number) => new THREE.Vector3(0, 0, wz(y)).project(world.camera).x;
-  // your side attacks toward y = 0, which must be to the right on screen
-  expect(screen(40)).toBeGreaterThan(screen(110));
-  expect(sideOn({ x: 1, y: 0 }).y).toBe(-1); // stick right runs that way
-  expect(sideOn({ x: 0, y: -1 }).x).toBe(-1); // stick up goes to the far side
+  const me = s.players[s.active];
+  const you = new THREE.Vector3((me.pos.x - FIELD.w / 2) * 0.3, 1, (me.pos.y - FIELD.h / 2) * 0.3);
+  expect(world.camera.position.z).toBeGreaterThan(you.z + 4); // behind, toward your own goal
+  expect(world.camera.position.distanceTo(you)).toBeLessThan(9); // and close
+  expect(Math.abs(you.clone().project(world.camera).x)).toBeLessThan(0.7);
+  expect(toPitch({ x: 0, y: -1 }, 0).y).toBe(-1); // stick up attacks
+  expect(toPitch({ x: 0, y: -1 }, 0.5).x).toBeGreaterThan(0); // and follows the camera round
+});
+
+it('keeps the planted foot on the ground while walking and running', () => {
+  const p = person({ shirt: '#000', shorts: '#000', skin: '#000' });
+  for (const speed of [0, 1.5, 6])
+    for (let i = 0; i < 16; i++) {
+      pose(p, { speed, stride: (i / 16) * Math.PI * 2 });
+      p.root.updateMatrixWorld(true);
+      const low = Math.min(...(['footL', 'footR'] as const).map((n) => p.bones[n].getWorldPosition(new THREE.Vector3()).y));
+      expect(low).toBeGreaterThan(-0.02);
+      expect(low).toBeLessThan(0.25);
+    }
 });
 
 it('patches the body shader where three.js expects it, and makes a finite HDR sky', () => {

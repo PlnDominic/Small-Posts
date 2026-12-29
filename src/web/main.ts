@@ -3,7 +3,7 @@ import { rules, difficulty, type Difficulty } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES, BALLS } from './three/render3d';
 import { WEATHERS, type Weather } from './three/weather';
-import { sideOn } from './three/sideOn';
+import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput } from './input';
@@ -21,7 +21,7 @@ const options = {
   level: [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label]],
   goals: [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2']],
   length: [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']],
-  camera: [[1, 'Wide'], [0.74, 'Close']],
+  camera: [[1, 'Close'], [1.45, 'Wide']],
   weather: WEATHERS.map((w) => [w, w]),
   sound: [[1, 'On'], [0, 'Off']],
 } as const;
@@ -136,8 +136,8 @@ function tick() {
   }
   const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active])
     : state.phase === 'ready' && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
-  // the 3D camera is on the touchline: screen right is up the pitch
-  if (view) controls.move = sideOn(controls.move);
+  // stick directions are screen directions: turn them by the way the camera faces
+  if (view) controls.move = toPitch(controls.move, view.heading());
   const was = state.phase;
   step(state, controls, STEP);
   state.events.forEach(play);
