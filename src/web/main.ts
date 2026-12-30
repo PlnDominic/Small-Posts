@@ -590,9 +590,8 @@ function hud() {
   if (shootout) {
     const n = shootout.taken[shootout.turn].length + (shootout.stage === 'after' ? 0 : 1);
     $('clock').textContent = n > 5 ? 'SUDDEN DEATH' : `KICK ${Math.max(1, n)} OF 5`;
-    $('target').textContent = 'PENS';
   }
-  $('target').textContent = state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
+  $('target').textContent = shootout ? 'PENS' : state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
   const haveBall = !!pinned || (shootout ? shootout.turn === 0 : state.ball.owner === state.players[state.active]);
   const up = haveBall || shootout ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
   $('shoot').textContent = haveBall ? 'Shoot' : shootout ? 'Dive' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle';
@@ -774,7 +773,7 @@ function steer() {
   const c = input.read(state.ball.owner === state.players[state.active]);
   if (view) c.move = toPitch(c.move, view.heading());
   c.move = { x: c.move.x, y: -c.move.y }; // the guest sees the pitch turned round
-  if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
+  if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || c.skill || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
 }
 const handlers = (role: 'host' | 'guest'): Handlers => ({
   code: (code) => { $('online-code').textContent = code; $('online-status').textContent = 'Send your friend this code. Waiting for them to join...'; },

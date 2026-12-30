@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createState, step, noControls, give, chip, strike, skill, aerial, goalY, FIELD, type State } from '../src/game/sim';
+import { createState, step, noControls, give, chip, strike, skill, aerial, invite, goalY, FIELD, type State } from '../src/game/sim';
 import { pack, unpack, cleanControls, hold, used } from '../src/game/online';
 
 const DT = 1 / 60;
@@ -84,5 +84,28 @@ describe('new moves', () => {
     }
     expect([...seen]).toEqual(expect.arrayContaining(['chip', 'skill']));
     expect(seen.has('head') || seen.has('volley')).toBe(true);
+  });
+
+  it('a friend stays in step through a match full of the new moves', () => {
+    const rand = seeded(41), host = createState('normal', seeded(11)), guest = createState('normal', seeded(12));
+    invite(host); invite(guest);
+    const press = () => cleanControls(JSON.parse(JSON.stringify({ move: { x: rand() * 2 - 1, y: rand() * 2 - 1 }, shoot: rand() < 0.03 ? rand() : null, chip: rand() < 0.4, pass: rand() < 0.02, skill: rand() < 0.03, tackle: rand() < 0.04, swap: rand() < 0.01 })));
+    const half = host.players.length / 2, seen = new Set<string>();
+    let events: typeof host.events = [];
+    for (let i = 0; i < 60 * 150 && host.phase !== 'over' && host.phase !== 'half'; i++) {
+      step(host, press(), DT, press());
+      events.push(...host.events);
+      if (i % 3) continue;
+      expect(unpack(JSON.parse(JSON.stringify(pack(host, events))), guest)).toBe(true);
+      events.forEach((e) => seen.add(e)); events = [];
+      host.players.forEach((p, k) => {
+        const g = guest.players[(k + half) % (half * 2)]!;
+        expect(g.act).toBe(p.act);
+        expect(g.pos.x).toBeCloseTo(p.pos.x, 1);
+        expect(FIELD.h - g.pos.y).toBeCloseTo(p.pos.y, 1);
+      });
+      expect(guest.score).toEqual([host.score[1], host.score[0]]);
+    }
+    expect([...seen]).toEqual(expect.arrayContaining(['skill', 'chip']));
   });
 });
