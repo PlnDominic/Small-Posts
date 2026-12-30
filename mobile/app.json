@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Small Poles",
+    "slug": "small-poles",
+    "version": "0.1.0",
+    "orientation": "landscape",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#1b120c",
+    "ios": { "bundleIdentifier": "com.ecstasytechnologies.smallpoles", "supportsTablet": true },
+    "android": { "package": "com.ecstasytechnologies.smallpoles" }
+  }
+}
