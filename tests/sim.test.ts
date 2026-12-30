@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createState, step, noControls, give, crossedGoal, goalY, secondHalf, substitute, bench, ratings, FIELD, GOAL, type State, LOFT_AT } from '../src/game/sim';
+import { createState, step, noControls, give, crossedGoal, goalY, secondHalf, substitute, bench, ratings, invite, FIELD, GOAL, type State, LOFT_AT } from '../src/game/sim';
 import { rules } from '../src/game/rules';
 import { v, dist } from '../src/game/vec';
 
@@ -477,5 +477,19 @@ describe('other kinds of pole', () => {
   it('has no bar or net to hit', () => {
     const wide = shot(2, FIELD.w / 2 + 12, 0);
     expect(wide.score[0]).toBe(0);
+  });
+});
+
+describe('two on one phone', () => {
+  it('lets the right-hand player drive their own man', () => {
+    const s = createState('normal', seeded(), rules);
+    invite(s);
+    run(s, 4);
+    const him = () => s.players[s.friend!.active]!;
+    expect(him().team).toBe(1);
+    const before = { ...him().pos }, who = s.friend!.active;
+    s.friend!.swapLock = 9;
+    for (let i = 0; i < 30; i++) step(s, noControls(), 1 / 60, { ...noControls(), move: v(1, 0) });
+    expect(s.players[who]!.pos.x).toBeGreaterThan(before.x);
   });
 });

@@ -47,6 +47,11 @@ function marker(group: THREE.Group, kind: number, x: number) {
       for (const z of [-0.06, 0.06]) pipe(sole, [lean * 0.03, long * 0.72, 0], [lean * 0.03, long * 0.45, z], 0.012, '#f2f0ea');
       group.add(sole);
     }
+  } else if (kind === 5) { // two cement-and-clay blocks, the top one set a little askew
+    for (let k = 0; k < 2; k++) {
+      const brick = mesh(new THREE.BoxGeometry(0.4 - k * 0.04, tall / 2 - 0.012, 0.19), k ? '#b4472a' : '#c4512f', x + k * 0.02 * side, tall / 4 + (tall / 2) * k, 0);
+      brick.rotation.y = 0.18 * side + k * 0.22; group.add(brick);
+    }
   } else { // two old tyres, one on the other
     for (let k = 0; k < 2; k++) {
       const tyre = mesh(new THREE.TorusGeometry(0.19, tall / 4, 10, 24), '#1d1d1f', x + k * 0.03 * side, tall / 4 + (tall / 2) * k, 0);

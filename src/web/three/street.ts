@@ -18,7 +18,7 @@ export function pitchLines(): Line[] {
   const lines: Line[] = [{ x: 0, z: 0, w: 0.11, d: 0, ring: 3.4 }, { x: 0, z: 0, w: HX * 2, d: 0.11 }];
   for (const z of [wz(GOAL.inset), wz(FIELD.h - GOAL.inset)]) lines.push({ x: 0, z, w: HX * 2, d: 0.11 });
   for (const x of [-HX, HX]) lines.push({ x, z: 0, w: 0.11, d: HZ * 2 });
-  if (rules.noKeeper) for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) lines.push({ x: 0, z: wz(y), w: 0.1, d: 0, ring: rules.noKeeperRadius * S });
+  if (rules.noKeeper) for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) lines.push({ x: 0, z: wz(y), w: 0.1, d: 0, ring: rules.noKeeperRadius * S, half: wz(y) < 0 ? 1 : -1 }); // in front of the poles only
   return lines;
 }
 

@@ -7,7 +7,7 @@ export const rules = {
   noKeeper: true, // nobody may camp in their own goal mouth
   noKeeperRadius: 10,
   goalHalf: 5.6, // half the width of the goal
-  poles: 0, // what the goals are made of: 0 pipes and net, 1 bamboo sticks, 2 stones, 3 sandals, 4 old tyres
+  poles: 0, // what the goals are made of: 0 pipes and net, 1 bamboo sticks, 2 stones, 3 sandals, 4 old tyres, 5 bricks
   fouls: true,
   goalKick: true, // an attacker putting it past the goal line gives the defenders a kick
   penalty: 0, // 0: free kick only; else how far out a penalty is taken (15 feet is 15.2)

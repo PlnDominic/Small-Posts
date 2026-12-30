@@ -7,6 +7,7 @@ const PICTURES = [
   post((x) => `<ellipse cx="${x}" cy="26" rx="8" ry="5" fill="#8d8a83"/><ellipse cx="${x + 1}" cy="20" rx="5.5" ry="4" fill="#a9a59c"/>`),
   post((x) => `<g transform="translate(${x} 29)"><path d="M-7 0L-1 -15" stroke="#1f8a5b" stroke-width="5" stroke-linecap="round"/><path d="M7 0L1 -15" stroke="#d8552f" stroke-width="5" stroke-linecap="round"/></g>`),
   post((x) => `<g fill="none" stroke="#1b1b1d" stroke-width="4.5"><ellipse cx="${x}" cy="25" rx="7" ry="3"/><ellipse cx="${x}" cy="18" rx="7" ry="3"/></g>`),
+  post((x) => `<g fill="#c4512f" stroke="#f1d2bd" stroke-width=".8"><rect x="${x - 8}" y="23" width="16" height="6"/><rect x="${x - 6}" y="17" width="12" height="6"/></g>`),
 ];
 
 export const goalPicture = (kind: number) => `<svg viewBox="0 0 72 32" width="54" height="24" aria-hidden="true"><rect width="72" height="32" rx="4" fill="#a4542f"/>${PICTURES[kind] ?? PICTURES[0]}</svg>`;

@@ -16,7 +16,7 @@ import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, defaults, 
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
-import { createInput } from './input';
+import { createInput, KEYS } from './input';
 import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
 import { music, footsteps, groundOf } from './music';
@@ -25,7 +25,7 @@ import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
 import { KITS, cloth, clash, theirKit, type Kit } from './kits';
-import { MAX_SIDE } from './three/look';
+import { MAX_SIDE, SQUAD } from './three/look';
 import { squads } from '../game/squad';
 import './style.css';
 import './menu.css';
@@ -34,7 +34,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
 const view = createView3D(canvas);
 if (!view) $('game').classList.add('flat');
-const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'));
+const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'), () => (duo ? KEYS.left : KEYS.one));
+const second = createInput($('pad2'), $('knob2'), $('shoot2'), $('pass2'), $('through2'), () => KEYS.right);
 
 // #frame=844x390 pins the game to that size, to look over a phone layout on a computer
 const frameSize = location.hash.match(/^#frame=(\d{3,4})x(\d{3,4})/);
@@ -77,6 +78,7 @@ function dressSides() {
   wear();
 }
 function wear() {
+  view?.setClothes(num('clothes') === 1);
   view?.setKits(...kits);
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
@@ -131,9 +133,29 @@ function lineUp() {
   if (cupMatch || leagueMatch) { cupMatch = leagueMatch = false; dressSides(); }
   $('rematch').textContent = 'Rematch';
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
+  duo = false; view?.setDuo(false); $('game').classList.remove('duo');
   running = false; paused = false; picking = false; replay = null; history = []; pending = [];
   previous = current = capture(state);
 }
+
+// ---- two players, one phone: yours on the left of the screen, theirs on the right ----
+let duo = false;
+function startDuo() {
+  unlockAudio();
+  surprise = Math.random();
+  lineUp();
+  dressSides();
+  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), away: undefined, halfTime: false });
+  invite(state);
+  duo = true; view?.setDuo(true); $('game').classList.add('duo'); $('controls2').hidden = false;
+  previous = current = capture(state);
+  streetSeed = 1 + Math.floor(Math.random() * 100000);
+  view?.newMatch(streetSeed);
+  running = true; goals = [];
+  menu.go(null);
+  input.read(false); second.read(false);
+}
+$('duo').addEventListener('click', startDuo);
 
 // ---- the first match lesson ----
 let lesson: Lesson | null = null;
@@ -355,7 +377,7 @@ function start(again = false, teach = !learnt(), forCup = false, forLeague = fal
 function pause() {
   if (!running || paused) return;
   paused = !net; // a match with a friend goes on behind the menu
-  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout;
+  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout || duo;
   hush();
   $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
@@ -364,13 +386,14 @@ const resume = () => { paused = false; menu.go(null); input.read(false); };
 for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
 $('rematch').addEventListener('click', () => {
   if (net) { if (net.role === 'host') hostMatch(); return; }
-  if (shootout) startShootout(shootout.keeper);
+  if (duo) startDuo();
+  else if (shootout) startShootout(shootout.keeper);
   else if (practice) startPractice(practice.id);
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
   else if (leagueMatch) { lineUp(); menu.go('home'); menu.open('modes'); showLeague(); menu.open('league'); }
   else start(true);
 });
-$('restart').addEventListener('click', () => (shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
+$('restart').addEventListener('click', () => (duo ? startDuo() : shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
@@ -541,12 +564,12 @@ const menu = createMenu(
       for (const e of document.querySelectorAll('[data-help]')) e.textContent = `${picked.name} looks too much like your ${kits[0].name}: they wear ${kits[1].name}.`;
   },
   // the menus show one of your players close up; the match and its pause show the pitch
-  (screen) => { if (screen === 'modes') showDrills(); if (screen !== 'squad') giveBack(); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? stand(editing) : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
+  (screen) => { if (screen === 'modes') showDrills(); if (screen !== 'squad') giveBack(); if (screen === 'home') view?.setSixth(mine[SQUAD - 1]!); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? stand(editing) : screen === 'home' ? 'lineup' : screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
 );
 showSquad();
 
 // ---- set pieces: choose who takes it ----
-const yourSetPiece = () => running && !replay && !net && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
+const yourSetPiece = () => running && !replay && !net && !duo && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
 
 $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
 
@@ -632,6 +655,17 @@ function hud() {
     $('power-name').textContent = (hold as { move?: string }).move || (lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through');
     $('power-value').textContent = `${Math.round(hold.power * 100)}%`;
   }
+  if (duo && state.friend) {
+    const his = state.players[state.friend.active]!, has = state.ball.owner === his, high = has ? null : aerial(state, his, 16);
+    $('shoot2').textContent = has ? 'Shoot' : high === 'head' ? 'Head' : high === 'volley' ? 'Volley' : 'Tackle';
+    $('pass2').textContent = has ? 'Pass' : high ? 'Nod on' : 'Switch';
+    $('through2').classList.toggle('off', !has);
+    const his2 = running && !paused && !replay ? second.charging() : null;
+    for (const id of ['shoot', 'pass', 'through'] as const) {
+      $(id + '2').classList.toggle('charging', his2?.kind === id);
+      $(id + '2').style.setProperty('--charge', String(his2?.kind === id ? his2.power : 0));
+    }
+  }
   $('banner').textContent = view && running && !replay && !lesson ? state.message : '';
   if (practice) $('banner').textContent = '';
   $('who').textContent = NAMES[0][state.players[state.active].slot];
@@ -650,7 +684,7 @@ function hud() {
 function end() {
   running = false;
   const [a, b] = state.score;
-  $('result').textContent = a > b ? 'You win' : 'You lose';
+  $('result').textContent = duo ? `${teamName(a > b ? 0 : 1)} win` : a > b ? 'You win' : 'You lose';
   $('final').textContent = `${teamName(0)} ${a} - ${b} ${teamName(1)}`;
   $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
@@ -669,13 +703,19 @@ function tick() {
   }
   if (shootout) return shoot(shootout);
   const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active])
-    : state.phase === 'ready' && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
+    : state.phase !== 'goal' && (state.phase === 'ready' || duo) && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
   // stick directions are screen directions: turn them by the way the camera faces
   if (view) controls.move = toPitch(controls.move, view.heading());
   const was = state.phase;
   if (lesson) prepare(lesson, state, STEP);
   if (practice) ready(practice, state, STEP);
-  step(state, controls, STEP, net ? friend : undefined);
+  let across: Controls | undefined;
+  if (duo) { // the right-hand player: heard in play and at his own restart
+    across = state.phase === 'play' ? second.read(state.ball.owner === state.players[state.friend!.active])
+      : state.phase !== 'goal' && state.kickoff === 1 ? second.read(false) : (second.read(false), noControls());
+    if (view) across.move = toPitch(across.move, view.heading());
+  }
+  step(state, controls, STEP, net ? friend : across);
   if (net) {
     friend = used(friend);
     outbox.push(...state.events);
@@ -857,6 +897,12 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
+// a line while the players arrive; the game can be played meanwhile
+view?.watchLoading((done) => {
+  $('loading').hidden = done >= 1;
+  $('loading').style.setProperty('--done', String(done));
+  $('loading-text').textContent = done < 0.35 ? 'Chalking the pitch' : done < 0.75 ? 'Calling the boys' : 'Pumping the ball';
+});
 apply();
 lineUp();
 menu.go('home');

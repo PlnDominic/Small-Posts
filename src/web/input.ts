@@ -2,7 +2,15 @@
 import { CHARGE_MS, LOFT_AT, type Controls } from '../game/sim';
 import { v, len, norm, mul } from '../game/vec';
 
-export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLElement, passBtn: HTMLElement, throughBtn: HTMLElement) {
+export interface Keys { up: string[]; down: string[]; left: string[]; right: string[]; shoot: string[]; pass: string[]; through: string[]; chip: string; skill: string; sprint: string }
+/** One player has the whole keyboard; two share it, left side and right side. */
+export const KEYS: Record<'one' | 'left' | 'right', Keys> = {
+  one: { up: ['w', 'arrowup'], down: ['s', 'arrowdown'], left: ['a', 'arrowleft'], right: ['d', 'arrowright'], shoot: [' ', 'k'], pass: ['j', 'x'], through: ['l', 'c'], chip: 'u', skill: 'i', sprint: 'shift' },
+  left: { up: ['w'], down: ['s'], left: ['a'], right: ['d'], shoot: [' ', 'f'], pass: ['g'], through: ['h'], chip: 'r', skill: 't', sprint: 'shift' },
+  right: { up: ['arrowup'], down: ['arrowdown'], left: ['arrowleft'], right: ['arrowright'], shoot: ['k'], pass: ['l'], through: [';'], chip: 'o', skill: 'p', sprint: 'enter' },
+};
+
+export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLElement, passBtn: HTMLElement, throughBtn: HTMLElement, mine: () => Keys = () => KEYS.one) {
   let stick = v(), stickId: number | null = null, origin = v();
   let shootStart: number | null = null, shot: number | null = null, pass = false, through = false, loft = false, passStart = 0, throughStart = 0, power = 0, tackle = false, swap = false, owning = false;
   let chip = false, chipped = false, skill = false, shootY = 0, passY = 0, slid = false;
@@ -47,17 +55,17 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
 
   addEventListener('keydown', (e) => {
     if (document.getElementById('menu')?.hidden === false) return; // the menus keep their keys
-    const k = e.key.toLowerCase();
+    const k = e.key.toLowerCase(), m = mine();
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     if (e.repeat) return;
     keys.add(k);
-    if (k === ' ' || k === 'k') pressShoot();
-    if (k === 'j' || k === 'x') pressPass();
-    if (k === 'l' || k === 'c') pressThrough();
-    if (k === 'u') { pressShoot(); chipped = true; }
-    if (k === 'i') skill = true;
+    if (m.shoot.includes(k)) pressShoot();
+    if (m.pass.includes(k)) pressPass();
+    if (m.through.includes(k)) pressThrough();
+    if (k === m.chip) { pressShoot(); chipped = true; }
+    if (k === m.skill) skill = true;
   });
-  addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ' || k === 'k') releaseShoot(); if (k === 'j' || k === 'x') releasePass(); if (k === 'l' || k === 'c') releaseThrough(); if (k === 'u') releaseShoot(); });
+  addEventListener('keyup', (e) => { const k = e.key.toLowerCase(), m = mine(); keys.delete(k); if (m.shoot.includes(k) || k === m.chip) releaseShoot(); if (m.pass.includes(k)) releasePass(); if (m.through.includes(k)) releaseThrough(); });
   addEventListener('blur', () => { keys.clear(); chipped = slid = false; shootStart = null; passStart = throughStart = 0; stick = v(); stickId = null; moveKnob(0, 0); });
 
   const axis = (a: string[], b: string[]) => (b.some((k) => keys.has(k)) ? 1 : 0) - (a.some((k) => keys.has(k)) ? 1 : 0);
@@ -68,10 +76,10 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
     read(haveBall: boolean): Controls {
       if (owning && !haveBall) { shootStart = null; passStart = throughStart = 0; }
       owning = haveBall;
-      const key = v(axis(['a', 'arrowleft'], ['d', 'arrowright']), axis(['w', 'arrowup'], ['s', 'arrowdown']));
+      const m = mine(), key = v(axis(m.left, m.right), axis(m.up, m.down));
       const move = len(key) ? norm(key) : stick;
       // push the stick all the way (or hold shift) to sprint
-      const c: Controls = { move, shoot: shot, pass, through, loft, power, tackle, swap, chip, skill, sprint: keys.has('shift') || (!len(key) && len(move) > 0.97) };
+      const c: Controls = { move, shoot: shot, pass, through, loft, power, tackle, swap, chip, skill, sprint: keys.has(m.sprint) || (!len(key) && len(move) > 0.97) };
       shot = null; pass = through = loft = tackle = swap = chip = skill = false; power = 0;
       return c;
     },

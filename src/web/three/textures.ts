@@ -59,7 +59,7 @@ function normalMap(size: number, height: (u: number, v: number) => number, stren
   return t;
 }
 
-export interface Line { x: number; z: number; w: number; d: number; ring?: number }
+export interface Line { x: number; z: number; w: number; d: number; ring?: number; half?: 1 | -1 } // half: only the side of a ring towards +z or -z
 
 /**
  * The whole ground in one painting: pale sandy earth with fine grain, darker worn patches,
@@ -81,6 +81,7 @@ export function ground(W: number, D: number, redFrom: number, lines: Line[], res
     let paint = 0;
     for (const l of lines) {
       const off = l.ring ? Math.abs(Math.hypot(x - l.x, z - l.z) - l.ring) - l.w / 2 : Math.max(Math.abs(x - l.x) - l.w / 2, Math.abs(z - l.z) - l.d / 2);
+      if (l.half && (z - l.z) * l.half < 0) continue;
       paint = Math.max(paint, 1 - step(-0.01, 0.05, off));
     }
     return paint;

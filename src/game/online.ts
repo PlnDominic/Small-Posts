@@ -90,7 +90,7 @@ export function readSetup(raw: unknown): Setup | null {
   const rules = out as unknown as Rules;
   if (!Number.isInteger(rules.teamSize) || rules.teamSize < 1 || rules.teamSize > 5) return null;
   rules.away = undefined; rules.halfTime = false;
-  if (![0, 1, 2, 3, 4].includes(rules.poles)) rules.poles = 0;
+  if (![0, 1, 2, 3, 4, 5].includes(rules.poles)) rules.poles = 0;
   const names = x.names.map((t) => (Array.isArray(t) ? t.slice(0, 8).map((n) => String(n).slice(0, 14)) : []));
   if (names.length !== 2 || !x.kits.every((k) => Number.isInteger(k) && k >= 0 && k < 100) || x.kits.length !== 2) return null;
   return {

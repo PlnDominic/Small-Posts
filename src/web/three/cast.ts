@@ -102,9 +102,13 @@ function followed(light: Body, fine: Body, mine: Body, map: Int32Array): Body {
   return { meta: light.meta, geometry: g };
 }
 
-export async function loadCast(): Promise<Cast> {
+export async function loadCast(step: (done: number) => void = () => {}): Promise<Cast> {
+  // two body files, one pair for each mate and three pictures: each tells the loading line as it lands
+  const all = 2 + WHO.flat().length - 1 + 3;
+  let done = 0;
+  const landed = <T>(x: T) => { step(++done / all); return x; };
   const base = Object.fromEntries(await Promise.all((['near', 'far'] as const).map(async (level) => {
-    const [meta, data] = await Promise.all([json<Part[]>(`/players/${level}.json`), bytes(`/players/${level}.bin.gz`)]);
+    const [meta, data] = await Promise.all([json<Part[]>(`/players/${level}.json`), bytes(`/players/${level}.bin.gz`)]).then(landed);
     return [level, meta.map((p) => ({ meta: p, geometry: geometry(p, data) }))] as const;
   }))) as Record<Level, Body[]>;
   const [first, ...rest] = WHO.flat();
@@ -112,7 +116,7 @@ export async function loadCast(): Promise<Cast> {
   const skinOf = (list: Body[]) => list.find((b) => b.meta.kind === 'skin')!;
   const map = pairs(skinOf(base.far).geometry, skinOf(base.near).geometry);
   await Promise.all(rest.map(async (who) => {
-    const [own, data] = await Promise.all([json<Own>(`/players/${who}.json`), bytes(`/players/${who}.bin.gz`)]);
+    const [own, data] = await Promise.all([json<Own>(`/players/${who}.json`), bytes(`/players/${who}.bin.gz`)]).then(landed);
     const at = (level: Level) => base[level].map((b) => {
       const mine = own[`${level}:${b.meta.kind}`];
       if (!mine) return b;
@@ -122,7 +126,7 @@ export async function loadCast(): Promise<Cast> {
     const near = at('near'), far = at('far').map((b) => (b.meta.kind === 'skin' ? followed(b, skinOf(base.near), skinOf(near), map) : b));
     levels.set(who, { near, far });
   }));
-  const [skin, normal, rough] = await Promise.all([picture('skin', true), picture('normal', false), picture('rough', false)]);
+  const [skin, normal, rough] = await Promise.all([picture('skin', true).then(landed), picture('normal', false).then(landed), picture('rough', false).then(landed)]);
   return { levels, skin, normal, rough };
 }
 
@@ -170,7 +174,7 @@ function dusty(material: THREE.MeshStandardMaterial, much: number, extra?: (shad
 function shirtPaint(p: Part, look: Dressing) {
   const [l, r] = p.sleeves!, v = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
   const at = p.print!, cut = Math.max(0, PATTERNS.indexOf(look.pattern));
-  const crest = badge(look.team, look.shirt, look.trim), back = lettering(look.name, look.number, look.shirt);
+  const crest = look.team ? badge(look.team, look.shirt, look.trim) : null, back = look.team ? lettering(look.name, look.number, look.shirt) : null;
   const extra = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, {
       atL: { value: v(l!.at) }, alongL: { value: v(l!.along) }, atR: { value: v(r!.at) }, alongR: { value: v(r!.along) },

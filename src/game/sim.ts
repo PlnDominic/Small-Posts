@@ -458,7 +458,7 @@ function keepOffFrame(p: Player, t: Team, half: number) {
 }
 
 /** How high each kind of pole stands. Only the netted pipe goal has a bar and a net; the rest are two markers. */
-export const POLE_TOP = [GOAL.height, GOAL.height, 1.5, 1.2, 1.6];
+export const POLE_TOP = [GOAL.height, GOAL.height, 1.5, 1.2, 1.6, 1.4];
 const bare = (s: State) => s.rules.poles > 0;
 
 /** A shot that meets an upright or the bar comes back off it. */

@@ -18,7 +18,8 @@ export const OPTIONS = {
   length: o('Until dark', 'Level when it gets dark? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']]),
   players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
   park: o('Place', 'Three parks and five towns.', PARKS),
-  poles: o('Poles', 'What the goals are made of.', [[0, 'Pipes and net'], [1, 'Bamboo sticks'], [2, 'Stones'], [3, 'Sandals'], [4, 'Old tyres']]),
+  poles: o('Poles', 'What the goals are made of.', [[0, 'Pipes and net'], [1, 'Bamboo sticks'], [2, 'Stones'], [3, 'Sandals'], [4, 'Old tyres'], [5, 'Bricks']]),
+  clothes: o('Clothes', 'Team shirts, or whatever each man left home in.', [[0, 'Team kits'], [1, 'Street clothes']]),
   time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
   weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
   ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),
@@ -56,7 +57,7 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'kit', 'rival'],
+  match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'clothes', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'music', 'crowd', 'talk', 'voice', 'shouts'],
