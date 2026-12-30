@@ -4,7 +4,7 @@ import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/onli
 import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
-import { rules, difficulty, type Difficulty, type Rules } from '../game/rules';
+import { rules, TIMED, difficulty, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
@@ -120,12 +120,12 @@ function apply() {
   $('preview').style.setProperty('--size', String(value('buttons')));
   $('preview').style.setProperty('--loud', String(value('loud')));
   $('preview-note').textContent = `${label('angle')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
-  $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')}` : 'Starts with a short lesson';
+  $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')} · ${label('length')}` : 'Starts with a short lesson';
 }
 const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
-    ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'), poles: num('poles'),
+    ...rules, goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'), poles: num('poles'),
     keeper, noKeeper: !keeper, formation: num('formation'), defence: num('defence'), attack: num('attack'), assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
@@ -147,6 +147,8 @@ let goals: string[] = [];
 const STEP = 1 / 60;
 
 const showClipTiles = () => { for (const b of document.querySelectorAll<HTMLElement>('.clips')) b.hidden = !moments.length || !!net; };
+/** The winning score given to matches played without you. */
+const typicalScore = () => (state.rules.goalsToWin >= TIMED ? 3 : state.rules.goalsToWin);
 const clockNow = () => { const t = Math.max(0, Math.floor(state.rules.matchSeconds - state.time)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 function keepClip(kind: Moment<Frame>['kind'], who: string, clock: string, frames: Frame[]) {
   if (lesson || net || frames.length < 30) return;
@@ -361,7 +363,7 @@ function startLeague() {
 }
 function endLeague() {
   const [a, b] = state.score, lost = teamName(1);
-  league = recordDay(league!, a, b, Math.random, state.rules.goalsToWin);
+  league = recordDay(league!, a, b, Math.random, typicalScore());
   keepLeague();
   const top = table(league)[0]!.side;
   $('result').textContent = seasonOver(league) ? (top === YOU ? 'Champions' : 'Season over') : a > b ? 'Three points' : 'You lose';
@@ -412,7 +414,7 @@ function startCup() {
 }
 function endCup() {
   const [a, b] = state.score, lost = teamName(1);
-  cup = record(cup!, a, b, Math.random, state.rules.goalsToWin);
+  cup = record(cup!, a, b, Math.random, typicalScore());
   keepCup();
   const won = champion(cup);
   $('result').textContent = won === YOU ? 'Champions' : alive(cup) ? 'You go through' : 'Knocked out';
@@ -436,7 +438,7 @@ function startCareer() {
 }
 function endCareer() {
   const [a, b] = state.score, lost = teamName(1), where = career.stage();
-  const r = career.finish(a, b, ownGoals, state.rules.goalsToWin);
+  const r = career.finish(a, b, ownGoals, typicalScore());
   $('result').textContent = r.season === 'won' ? 'League won' : r.season === 'lost' ? 'Season over' : a > b ? 'Three points' : 'You lose';
   $('final').textContent = `${teamName(0)} ${a} - ${b} ${lost}`;
   $('custom').textContent = `+${r.earned} XP${r.levelled ? ' and an upgrade to spend' : ''}. ${r.season === 'won' ? `You topped ${where.area}. Next stop awaits.` : r.season === 'lost' ? `You finished ${nth(r.place)} in ${where.area}. Play the league again.` : `You are ${nth(r.place)} in ${where.area}.`}`;
@@ -766,7 +768,7 @@ function hud() {
     const n = shootout.taken[shootout.turn].length + (shootout.stage === 'after' ? 0 : 1);
     say('clock', n > 5 ? 'SUDDEN DEATH' : `KICK ${Math.max(1, n)} OF 5`);
   }
-  say('target', shootout ? 'PENS' : state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`);
+  say('target', shootout ? 'PENS' : state.rules.goalsToWin === 1 ? 'GOLDEN' : state.rules.goalsToWin >= TIMED ? 'ON TIME' : `TO ${state.rules.goalsToWin}`);
   const haveBall = !!pinned || (shootout ? shootout.turn === 0 : state.ball.owner === state.players[state.active]);
   const up = haveBall || shootout ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
   say('shoot', haveBall ? 'Shoot' : shootout ? 'Dive' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle');

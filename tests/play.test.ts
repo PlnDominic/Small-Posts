@@ -91,3 +91,24 @@ describe('team mates and tactics', () => {
     expect(back(2)[0]).toBeGreaterThan(back(0)[0]!);
   });
 });
+
+describe('winning on time', () => {
+  const at = (score: [number, number]) => {
+    const s = open({ goalsToWin: 99 }); s.score = [...score]; s.time = 0.01;
+    run(s, 0.1);
+    return s;
+  };
+  it('gives the match to the side with more goals when the clock runs out', () => {
+    expect(at([4, 2]).phase).toBe('over');
+    expect(at([1, 5]).phase).toBe('over');
+  });
+  it('plays on for the next goal when level', () => {
+    const s = at([2, 2]);
+    expect(s.phase).not.toBe('over'); expect(s.suddenDeath).toBe(true);
+  });
+  it('does not stop early however many goals go in', () => {
+    const s = open({ goalsToWin: 99 }); s.score = [7, 0];
+    run(s, 0.5);
+    expect(s.phase).toBe('play');
+  });
+});

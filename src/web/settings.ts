@@ -1,5 +1,5 @@
 // Everything the player can choose, and how it is remembered on this device.
-import { difficulty } from '../game/rules';
+import { difficulty, TIMED } from '../game/rules';
 import { PARKS } from './three/park';
 import { WEATHERS } from './three/weather';
 import { BALLS } from './three/render3d';
@@ -14,8 +14,9 @@ const o = (label: string, help: string, list: List, as: Control = list === onOff
 export const OPTIONS = {
   // match
   level: o('Opponents', 'How good the other side is.', [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label], ['expert', difficulty.expert.label]]),
-  goals: o('Winner', 'How many goals win the match.', [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
-  length: o('Until dark', 'Level when it gets dark? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']]),
+  // a new name, so a phone that saved the old choice starts on the timed match
+  win: o('Winner', 'Most goals when the time is up, or end early at a goal target.', [[TIMED, 'Most goals on time'], [3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
+  length: o('Match time', 'When time is up, more goals wins. Level? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30'], [360, '6 min']]),
   players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
   park: o('Place', 'Three parks and five towns.', PARKS),
   poles: o('Poles', 'What the goals are made of.', [[0, 'Pipes and net'], [1, 'Bamboo sticks'], [2, 'Stones'], [3, 'Sandals'], [4, 'Old tyres'], [5, 'Bricks']]),
@@ -59,7 +60,7 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
+  match: ['level', 'win', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   tactics: ['formation', 'defence', 'attack'],
   display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],

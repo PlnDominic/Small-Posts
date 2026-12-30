@@ -1,4 +1,6 @@
 // House rules and tuning. Every "how we played it" choice lives here.
+/** A goal target nobody reaches: the clock alone decides. */
+export const TIMED = 99;
 export const rules = {
   teamSize: 3, // players per side (try 4)
   away: undefined as number | undefined, // how many of the other side, if not the same (practice)

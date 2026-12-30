@@ -1,6 +1,6 @@
 // Pure game simulation: no DOM, no canvas, no audio. The React Native
 // version later can import this folder unchanged.
-import { rules as defaultRules, difficulty, type Difficulty, type Rules } from './rules';
+import { rules as defaultRules, TIMED, difficulty, type Difficulty, type Rules } from './rules';
 import { Vec, v, add, sub, mul, len, dist, norm, rotate, clamp } from './vec';
 import { think } from './ai';
 import { squads, boost } from './squad';
@@ -98,7 +98,7 @@ export function createState(level: Difficulty = 'normal', rand: () => number = M
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,
     penalty: false, swing: null, expect: null, runs: [0, 0], help: [false, false], score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
-    message: rules.goalsToWin === 1 ? 'Golden goal! First goal wins' : 'Small poles! First to ' + rules.goalsToWin,
+    message: rules.goalsToWin === 1 ? 'Golden goal! First goal wins' : rules.goalsToWin >= TIMED ? 'Small poles! Most goals on time wins' : 'Small poles! First to ' + rules.goalsToWin,
     events: [], rand, swapLock: 0, wantTackle: 0, lastPlayer: 0, scorer: 0, taker: null, half: 1, started: 0, changes: [], friend: null,
   };
   setKickoff(s, 0);
@@ -1018,7 +1018,7 @@ export function step(s: State, c: Controls, dt: number, other: Controls = noCont
     if (s.time === 0) {
       if (s.score[0] !== s.score[1]) return finish(s);
       s.suddenDeath = true; s.events.push('dark');
-      s.phase = 'ready'; s.timer = 2; s.message = 'Dark don come. Next goal wins!';
+      s.phase = 'ready'; s.timer = 2; s.message = 'Time up, still level. Next goal wins!';
       setKickoff(s, s.rand() < 0.5 ? 0 : 1);
       return;
     }
