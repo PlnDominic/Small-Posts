@@ -911,6 +911,8 @@ let net: { role: 'host' | 'guest'; link: Link } | null = null, dropLink: (() => 
 let friend = noControls(), outbox: GameEvent[] = [], ticks = 0, gotAt = 0;
 declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : '';
+// so anyone can see which build their phone is showing
+$('version').textContent = version ? `Updated ${version.replace('T', ' ')} GMT` : '';
 
 function leaveOnline() {
   if (!dropLink) return;

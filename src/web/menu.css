@@ -93,7 +93,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 @media (prefers-reduced-motion: reduce) { .tiles, .rows { animation: none; } .tile { transition: none; } }
 
 /* while a screen is up, the match's scoreboard and buttons stay out of the way */
-#stage:has(+ #menu:not([hidden])) > :not(#pitch) { visibility: hidden; }
+#stage:has(~ #menu:not([hidden])) > :not(#pitch) { visibility: hidden; }
 .tile { white-space: nowrap; }
 .tile small { white-space: normal; }
 .tabs { overflow: visible; padding: 0 6px; max-width: 100%; }

@@ -6,7 +6,7 @@ import { S, box, cyl, mat, paint } from './kit';
 import { ground } from './textures';
 import { pitchLines } from './street';
 
-export const PARKS = [['sand', 'Community park'], ['clay', 'School park'], ['astro', 'Astro turf'], ['accra', 'Accra'], ['kumasi', 'Kumasi'], ['bibiani', 'Bibiani'], ['village', 'Village'], ['market', 'Market']] as const;
+export const PARKS = [['sand', 'Community park'], ['clay', 'School park'], ['astro', 'Astro turf'], ['accra', 'Accra'], ['kumasi', 'Kumasi'], ['bibiani', 'Enchi'], ['village', 'Village'], ['market', 'Market']] as const;
 export type Park = (typeof PARKS)[number][0];
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S;

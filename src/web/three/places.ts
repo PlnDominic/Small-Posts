@@ -1,5 +1,5 @@
 // What stands behind the pitch in each named place. Drawn from photographs looked at on
-// Wikimedia Commons (Nima and High Street in Accra, Kejetia in Kumasi, village houses); Bibiani from
+// Wikimedia Commons (Nima and High Street in Accra, Kejetia in Kumasi, village houses); Enchi from
 // descriptions of a mining and cocoa town in forest hills, as no photograph of it was found.
 // Every shop, board and building here is made up.
 import * as THREE from 'three';
@@ -19,7 +19,7 @@ export type Board = [string, string, string, string];
 export const BOARDS: Record<Town, Board[]> = {
   accra: [['KELEWELE CORNER', 'Hot every evening', '#e8e4da', '#8f2a1d'], ['RING ROAD PHONES', 'Screens · Batteries', '#1f4c8c', '#f3ead0'], ['CHALE CAR WASH', 'Open Sundays', '#2e8a86', '#ffffff'], ['POST NO BILL', 'A.M.A. order', '#d8d8d4', '#262626']],
   kumasi: [['ADUM CLOTH HOUSE', 'Kente · Wax prints', '#7c2f35', '#f3d27a'], ['NYAME ADOM SPARES', 'All motor parts', '#e0b21c', '#17395f'], ['OSEI PHONE CLINIC', 'We repair all', '#2e6b52', '#f3ead0'], ['LIGHT SOUP BASE', 'Fufu from 11', '#efe0b0', '#8f2a1d']],
-  bibiani: [['COCOA BUYING SHED', 'Scales checked', '#6b4423', '#f3ead0'], ['GOLD CITY HARDWARE', 'Boots · Ropes · Pumps', '#d8a93a', '#2a1c10'], ['FOREST VIEW CHOP BAR', 'Ampesi · Kontomire', '#2e6b52', '#f3ead0'], ['SEEDLINGS FOR SALE', 'Cocoa · Plantain', '#e6e0cc', '#2c5a1e']],
+  bibiani: [['COCOA BUYING SHED', 'Scales checked', '#6b4423', '#f3ead0'], ['ENCHI HARDWARE', 'Boots · Ropes · Pumps', '#d8a93a', '#2a1c10'], ['FOREST VIEW CHOP BAR', 'Ampesi · Kontomire', '#2e6b52', '#f3ead0'], ['SEEDLINGS FOR SALE', 'Cocoa · Plantain', '#e6e0cc', '#2c5a1e']],
   village: [['COMMUNITY CENTRE', 'Meeting on Friday', '#e6e0cc', '#1f4c8c']],
   market: [['TOMATO SELLERS', 'Association', '#c9302c', '#ffffff'], ['YAM LANE', 'Best Puna yams', '#e0b21c', '#3a2410'], ['SMOKED FISH', 'Fresh from the oven', '#1f4c8c', '#f3ead0'], ['NO CREDIT TODAY', 'Come tomorrow', '#efe0b0', '#262626']],
 };
@@ -118,17 +118,6 @@ function cocoaRack(x: number, z: number, rand: Rand) {
   return g;
 }
 
-/** The winding tower of a mine, on the skyline. */
-function headframe(x: number, z: number, y: number) {
-  const g = new THREE.Group(), steel = '#8a3b2a';
-  for (const dz of [-1.3, 1.3]) { const leg = box(0.22, 7.4, 0.22, steel, 0, 3.6, dz * 0.62); leg.rotation.x = -dz * 0.1; g.add(leg); const stay = box(0.18, 8.2, 0.18, steel, -1.7, 3.5, dz * 0.62); stay.rotation.z = -0.42; g.add(stay); }
-  for (const h of [2, 4, 6, 7.2]) g.add(box(0.14, 0.14, 1.9, steel, 0, h, 0));
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.09, 8, 24), mat('#2c3138'));
-  wheel.rotation.y = Math.PI / 2; wheel.position.y = 7.9; g.add(wheel);
-  g.add(box(3, 1.6, 3.4, '#b9ac90', -3.6, 0.8, 0), box(3.3, 0.2, 3.7, '#7a3a22', -3.6, 1.7, 0));
-  g.position.set(x, y, z);
-  return g;
-}
 
 /** A round room under straw. */
 function thatch(x: number, z: number) {
@@ -262,12 +251,11 @@ export function backdrop(scene: THREE.Scene, town: Town, rand: Rand, lit: THREE.
     ends((x, z, i) => house(x, z, 5.2, ['#d79a5c', '#e6d29c', '#c9745e', '#d8cdb4'][i]!, 0, i));
     trees(3, 2, 3, 3.8);
   } else if (town === 'bibiani') {
-    // a mining and cocoa town in forest: hills all round, the winding tower, beans drying on racks
+    // Enchi, a cocoa town in forest: hills all round and beans drying on racks
     hill(scene, FAR - 30, -16, 18, 9.5, '#35501f', rand);
     hill(scene, FAR - 34, 12, 22, 12, '#2d4520', rand);
     hill(scene, FAR - 22, 34, 14, 6.5, '#3f5c26', rand);
     forestEdge(scene, rand);
-    const winding = headframe(FAR - 3.2, -2.6, 0); winding.scale.setScalar(0.66); scene.add(winding);
     for (let i = 0; i < 5; i++) if (i !== 2) scene.add(house(FAR - 5 - jig(1), -HZ + 2 + i * 9.4 + jig(1), 5 + rand(), ['#e8dcc0', '#d9b98a', '#e8dcc0', '#c9d0c0', '#d9b98a'][i]!, Math.PI / 2, i));
     ends((x, z, i) => house(x, z, 5, ['#e8dcc0', '#d9b98a', '#c9d0c0', '#e8dcc0'][i]!, 0, i + 1));
     for (let i = 0; i < 4; i++) scene.add(cocoaRack(FAR - 1.3, -HZ + 4 + i * 10.5 + jig(1.5), rand));

@@ -199,7 +199,7 @@ High 525 to 694, High replay 499 to 1338, Fast 341 to 396, phone Auto 349 to 404
 `Place` in Match setup offers the three parks and five towns (`src/web/three/places.ts`). A town has
 its own ground, walls, buildings, plants, boards and daylight. Looked at for them: photographs on
 Wikimedia Commons of Nima and High Street (Accra), Kejetia (Kumasi) and village houses. No photograph
-of Bibiani was found, so it follows written descriptions of a mining and cocoa town in forest hills.
+of Enchi was used: it follows a general picture of a cocoa town in forest hills.
 No photograph is copied into the game, and every shop and brand name is made up. The glass towers
 now stand in Accra.
 
