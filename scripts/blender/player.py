@@ -6,6 +6,7 @@ import sys, os, json, math, struct
 import numpy as np
 import bpy, bmesh
 from mathutils import Vector, noise
+from mathutils.bvhtree import BVHTree
 
 src, out = sys.argv[1], sys.argv[2]
 RENDER = '--render' in sys.argv
@@ -35,7 +36,9 @@ def morph(p, name, amount):
     i, d = target(name); keep = i < len(p); p[i[keep]] += d[keep] * amount
 
 # The same body as the game's players: builds do not change.
-SHAPE = [('macrodetails/african-male-young', 1), ('macrodetails/universal-male-young-maxmuscle-averageweight', 0.55)]
+SHAPE = [('macrodetails/african-male-young', 1), ('macrodetails/universal-male-young-maxmuscle-averageweight', 0.55),
+         ('measure/measure-calf-circ-incr', 0.55), ('measure/measure-thigh-circ-incr', 0.4), ('measure/measure-knee-circ-decr', 0.25),
+         ('measure/measure-upperarm-circ-incr', 0.15), ('torso/torso-vshape-incr', 0.35), ('torso/torso-muscle-pectoral-incr', 0.3), ('torso/torso-muscle-dorsi-incr', 0.3)]
 def lr(n, a): return [(n.replace('?', 'l'), a), (n.replace('?', 'r'), a)]
 # An original face, no real person: calm and friendly at rest, a round skull, a small mouth.
 FACE = [('head/head-oval', 0.55), ('head/head-round', 0.35), ('head/head-scale-vert-decr', 0.55), ('head/head-back-scale-depth-incr', 0.6),
@@ -199,6 +202,18 @@ def band(ob, pick, width, out_by, up, mat=None):
         for f in [x for x in r['geom'] if isinstance(x, bmesh.types.BMFace)]: f.material_index = mat
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
 
+def smooth_edges(ob, passes, pick=lambda c: True):
+    """Draw an opening as one clean curve: each edge point moves towards its two neighbours along it."""
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    ring = {}
+    for e in bm.edges:
+        if e.is_boundary and pick((e.verts[0].co + e.verts[1].co) / 2):
+            for v in e.verts: ring.setdefault(v, []).append(e.other_vert(v))
+    for _ in range(passes):
+        new = {v: v.co.lerp((n[0].co + n[1].co) / 2, 0.5) for v, n in ring.items() if len(n) == 2}
+        for v, c in new.items(): v.co = c
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+
 def step(a, b, x):
     t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
 
@@ -220,30 +235,81 @@ collar_co = Vector((0, neck_base.y, (collar_front + collar_back) / 2))
 shirt, _ = make('shirt', of({0, 1, 2, 3, 5, 8, 6, 9}), pos, uvs=False)
 for s in 'LR':
     a, b = arm[s]
-    cut(shirt, a.lerp(b, 0.56), b - a, near=a.lerp(b, 0.7), radius=0.2)
+    cut(shirt, a.lerp(b, 0.58), b - a, near=a.lerp(b, 0.72), radius=0.2)
 cut(shirt, collar_co, collar_no, near=Vector((0, neck_base.y, neck_base.z + 0.03)), radius=0.15)
 cut(shirt, (0, 0, waist - 0.075), (0, 0, -1))
 islands_keep_largest(shirt)
 apply_mod(shirt, 'SUBSURF', levels=1)
-smooth_cloth(shirt, 22, lambda p: (0.012 + 0.012 * step(waist + 0.26, waist - 0.05, p.z)) * (1 - 0.72 * step(0.13, 0.075, math.hypot(p.x, p.y - neck_base.y)) * step(neck_base.z - 0.12, neck_base.z - 0.05, p.z)))
+def shoulder(p):   # 1 on the point of the shoulder, where cloth lies on the body
+    return step(0.14, 0.05, min((p - arm[s_][0].lerp(arm[s_][1], 0.08)).length for s_ in 'LR'))
+smooth_cloth(shirt, 22, lambda p: (0.012 + 0.012 * step(waist + 0.26, waist - 0.05, p.z)) * (1 - 0.72 * step(0.13, 0.075, math.hypot(p.x, p.y - neck_base.y)) * step(neck_base.z - 0.12, neck_base.z - 0.05, p.z)) * (1 - 0.55 * shoulder(p)))
 def shirt_folds(p):
     side = abs(p.x)
     low = step(waist + 0.2, waist + 0.02, p.z)                         # cloth gathering above the hem
     arm_fold = math.exp(-((side - 0.17) / 0.05) ** 2 - ((p.z - (neck_base.z - 0.13)) / 0.09) ** 2)
     n = noise.noise(Vector((p.x * 14, p.y * 14, p.z * 38)))
     m = noise.noise(Vector((p.x * 26 + p.z * 30, p.y * 20, p.z * 20 - p.x * 26)))
-    return low * n * 0.012 + arm_fold * m * 0.012 + noise.noise(p * 13) * 0.0035
+    return (low * n * 0.007 + arm_fold * m * 0.012 + noise.noise(p * 13) * 0.0035) * (1 - shoulder(p))
 displace(shirt, shirt_folds)
+full = BVHTree.FromPolygons([B(pos[i]) for i in range(len(pos))], [f for f, _ in body])
+def clear_of_body(ob, room):
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    for v in bm.verts:
+        hit, n, _, far = full.find_nearest(v.co)
+        if far < 0.03 and (v.co - hit).dot(n) < room: v.co = hit + n * room
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+clear_of_body(shirt, 0.007)
 up = Vector((0, 0, 1))
-band(shirt, lambda c: c.z > neck_base.z - 0.09 and abs(c.x) < 0.12, 0.016, 0.002, lambda c: Vector((0, 0, 0.55)) + (Vector((0, neck_base.y, c.z)) - c).normalized() * 0.7, mat=1)
-# the seam where the white sleeve meets the body of the shirt
+smooth_edges(shirt, 40)
+# the seam where the white sleeve meets the body of the shirt, far enough down the arm to be a plain tube
+SEAM = 0.4
 for s_ in 'LR':
     a, b = arm[s_]
     bm = bmesh.new(); bm.from_mesh(shirt.data)
-    mid = a.lerp(b, 0.22)
-    fs = [f for f in bm.faces if (f.calc_center_median() - mid).length < 0.19 and (f.calc_center_median().x > 0) == (mid.x > 0)]
+    mid = a.lerp(b, SEAM)
+    fs = [f for f in bm.faces if (f.calc_center_median() - mid).length < 0.13 and (f.calc_center_median().x > 0) == (mid.x > 0)]
     bmesh.ops.bisect_plane(bm, geom=list({v for f in fs for v in f.verts}) + list({e for f in fs for e in f.edges}) + fs, plane_co=mid, plane_no=(b - a).normalized(), dist=0.0004)
     bm.to_mesh(shirt.data); bm.free()
+
+# the collar: a band of its own round the neck opening, lying against the neck so no gap shows
+def collar_band():
+    bm = bmesh.new(); bm.from_mesh(shirt.data); bm.normal_update()
+    edges = [e for e in bm.edges if e.is_boundary and ((e.verts[0].co + e.verts[1].co) / 2).z > neck_base.z - 0.1 and abs((e.verts[0].co.x + e.verts[1].co.x) / 2) < 0.12]
+    near_ = {}
+    for e in edges:
+        for v in e.verts: near_.setdefault(v, []).append(e.other_vert(v))
+    start = next(iter(near_)); loop, last = [start], None
+    while True:
+        here = loop[-1]; step_ = next((n for n in near_[here] if n != last and n != start), None)
+        if step_ is None or step_ in loop: break
+        last = here; loop.append(step_)
+    outer, mid_, inner, vids = [], [], [], [v.index for v in loop]
+    for v in loop:
+        at = v.co.copy(); n = v.normal.copy()
+        hit, hn, _, dist_ = full.find_nearest(at)
+        to = (hit + hn * 0.0025) - at
+        if to.length > 0.022: to *= 0.022 / to.length
+        inward = Vector((-at.x, neck_base.y - at.y, 0)).normalized()
+        outer.append(at - inward * 0.004 - up * 0.008 + n * 0.0035)
+        mid_.append(at + n * 0.005 + up * 0.002)
+        inner.append(at + to + up * 0.006)
+    bm.free()
+    n = len(loop); rows = outer + mid_ + inner; faces = []
+    for r in range(2):
+        for k in range(n): faces.append([r * n + k, r * n + (k + 1) % n, (r + 1) * n + (k + 1) % n, (r + 1) * n + k])
+    me = bpy.data.meshes.new('collar'); me.from_pydata(rows, [], faces)
+    ob = bpy.data.objects.new('collar', me); scene.collection.objects.link(ob)
+    # it moves with the cloth it is sewn to
+    for g_ in shirt.vertex_groups: ob.vertex_groups.new(name=g_.name)
+    for k, i in enumerate(vids):
+        for g_ in shirt.data.vertices[i].groups:
+            ob.vertex_groups[g_.group].add([k, n + k, 2 * n + k], g_.weight, 'REPLACE')
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if sum((f.normal.dot(f.calc_center_median() - Vector((0, neck_base.y, neck_base.z - 0.1))) for f in bm.faces)) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    for p_ in me.polygons: p_.use_smooth = True
+    return ob
+collar = collar_band()
 
 # ---- shorts ----
 shorts, _ = make('shorts', of({0, 1, 11, 14, 12, 15}), pos, uvs=False)
@@ -253,9 +319,40 @@ for s in 'LR':
     cut(shorts, a.lerp(b, 0.8), b - a, near=a.lerp(b, 1.0), radius=0.17)
 islands_keep_largest(shorts)
 apply_mod(shorts, 'SUBSURF', levels=1)
-smooth_cloth(shorts, 12, lambda p: 0.008 + 0.012 * step(waist - 0.12, thigh['L'][1].z + 0.1, p.z))
-displace(shorts, lambda p: noise.noise(Vector((p.x * 30, p.y * 18, p.z * 14))) * 0.005 * step(waist - 0.03, waist - 0.2, p.z))
-band(shorts, lambda c: c.z < waist - 0.1, 0.012, 0.001, lambda c: -up)
+smooth_cloth(shorts, 14, lambda p: 0.01)
+def hang(ob):
+    """Cloth below the crotch stands off each thigh as a tube, a little wider at the hem."""
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    hips = max(abs(v.co.x) for v in bm.verts if waist - 0.16 < v.co.z < waist - 0.06)
+    for s_ in 'LR':
+        a, b = thigh[s_]; axis = (b - a).normalized()
+        mine = [v for v in bm.verts if (v.co.x > 0) == (a.x > 0)]
+        def radial(v): d = v.co - a; return d - axis * d.dot(axis)
+        ring = sorted(radial(v).length for v in mine if 0.3 < along(v.co, (a, b)) < 0.5)
+        wide = ring[int(len(ring) * 0.7)]
+        for v in mine:
+            t = along(v.co, (a, b)); w = step(0.05, 0.4, t)
+            if w <= 0: continue
+            r = radial(v); length = r.length
+            want = wide + 0.004 - 0.003 * step(0.4, 0.8, t)      # a touch narrower at the knee end
+            grow = r.normalized() * (want - length) * w
+            if grow.x * a.x < 0:   # towards the other leg there is little room
+                room = max(0.0, abs(v.co.x) - 0.006)
+                grow.x = math.copysign(min(abs(grow.x), room), grow.x)
+            v.co += grow
+    for v in bm.verts:
+        most = hips + 0.004 + 0.03 * step(waist - 0.12, waist - 0.34, v.co.z)
+        if abs(v.co.x) > most: v.co.x = math.copysign(most, v.co.x)
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+smooth_edges(shorts, 12)
+hang(shorts)
+def shorts_folds(p):
+    low = step(waist - 0.04, waist - 0.2, p.z)
+    hanging = noise.noise(Vector((p.x * 34, p.y * 34, p.z * 7)))                    # long creases down the leg
+    crotch = noise.noise(Vector(((abs(p.x) + p.z) * 40, p.y * 12, (abs(p.x) - p.z) * 8)))  # pulled from between the legs
+    return low * (hanging * 0.0055 + crotch * 0.006 * step(waist - 0.34, waist - 0.14, p.z))
+displace(shorts, shorts_folds)
+band(shorts, lambda c: c.z < waist - 0.1, 0.014, 0.002, lambda c: -up)
 
 # ---- socks ----
 socks, _ = make('socks', of({12, 15, 13, 16}), pos, uvs=False)
@@ -278,12 +375,21 @@ apply_mod(boots, 'REMESH', mode='VOXEL', voxel_size=0.006, use_smooth_shade=True
 apply_mod(boots, 'SMOOTH', factor=0.8, iterations=14)
 displace(boots, lambda p: 0.009)
 bm = bmesh.new(); bm.from_mesh(boots.data)
+sides = {}
+for side, bi in (('l', 13), ('r', 16)):
+    mine = [v for v in bm.verts if (v.co.x > 0) == (J[bi].x > 0)]
+    cx = sum(v.co.x for v in mine) / len(mine); front = min(v.co.y for v in mine); back = max(v.co.y for v in mine)
+    for v in mine:
+        k = (v.co.y - front) / (back - front)      # 0 at the toe
+        v.co.x = cx + (v.co.x - cx) * (0.8 + 0.2 * step(0.0, 0.38, k))
+        if v.co.z > 0.03: v.co.z = 0.03 + (v.co.z - 0.03) * (0.8 + 0.2 * step(0.1, 0.45, k))
+    sides[side] = (cx, front, back)
 for v in bm.verts:
-    if v.co.z < 0.014: v.co.z = 0.0
+    if v.co.z < 0.018: v.co.z = 0.007       # the sole plate stands on its studs
 bm.to_mesh(boots.data); bm.free()
 apply_mod(boots, 'DECIMATE', ratio=0.3)
 bm = bmesh.new(); bm.from_mesh(boots.data)
-bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), plane_co=(0, 0, 0.016), plane_no=(0, 0, 1), dist=0.0004)
+bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), plane_co=(0, 0, 0.02), plane_no=(0, 0, 1), dist=0.0004)
 bm.to_mesh(boots.data); bm.free()
 for p in boots.data.polygons: p.use_smooth = True
 boots.vertex_groups.clear()
@@ -299,7 +405,8 @@ def covered(f):
     if all(b in (13, 16) for b in bones): return c.z < 0.09
     if all(b in (0, 1, 2) for b in bones): return c.z < neck_base.z - 0.06
     for s, (bi, th, sh) in {'L': (5, 11, 12), 'R': (8, 14, 15)}.items():
-        if all(b == bi for b in bones): return along(c, arm[s]) < 0.45
+        if all(b in (2, bi) for b in bones): return along(c, arm[s]) < 0.47 and c.z < neck_base.z - 0.02
+        if all(b == bi for b in bones): return along(c, arm[s]) < 0.47
         if all(b in (th, 0) for b in bones): return along(c, thigh[s]) < 0.68
         if all(b == sh for b in bones): return along(c, shin[s]) > 0.58
     return False
@@ -335,11 +442,13 @@ eyeballs, _ = make('eyes', [(f, t) for n in ('helper-l-eye', 'helper-r-eye') for
 
 # ---- hair: a close crop with a clean, curved hairline ----
 def scalp_weight(p):
+    """How much hair grows here: 1 on top, fading away down the sides and back, sharp on the forehead."""
     x, y, z = abs(p.x), p.z - eye_mid.z, -(p.y - eye_mid.y)   # sideways, up, forward from the eyes
-    hairline = 0.066 + 0.01 * step(0.018, 0.05, x) - 0.012 * step(0.052, 0.066, x)
-    # the edge falls from the forehead, past the temple, over the ear and down to the nape
-    edge = np.interp(z, [-0.2, -0.15, -0.128, -0.11, -0.065, -0.03, -0.012, 0.1], [-0.046, -0.042, -0.008, 0.034, 0.034, 0.03, hairline, hairline])
-    return step(edge - 0.004, edge + 0.004, y)
+    hairline = 0.064 + 0.01 * step(0.018, 0.05, x) - 0.012 * step(0.052, 0.066, x)
+    edge = np.interp(z, [-0.2, -0.15, -0.128, -0.11, -0.065, -0.03, -0.012, 0.1], [-0.046, -0.042, -0.008, 0.03, 0.03, 0.028, hairline, hairline])
+    front = step(-0.04, -0.008, z) * step(0.04, 0.055, y)     # the barber's line: no fade there
+    soft = step(edge - 0.014, edge + 0.034, y)
+    return soft * (1 - front) + step(edge - 0.004, edge + 0.004, y) * front
 def reach(files):
     m = np.zeros(len(verts))
     for f in files:
@@ -349,10 +458,11 @@ ears = np.array([B(pos[i]) for i in np.nonzero(np.maximum(reach(['ears/l-ear-sca
 hair, _ = make('hair', [(f, t) for f, t in body if all(main[i] in (3, 4) for i in f) and sum(B(pos[i]).z for i in f) / len(f) > eye_mid.z - 0.09], pos, uvs=False)
 apply_mod(hair, 'SUBSURF', levels=3)
 bm = bmesh.new(); bm.from_mesh(hair.data); bm.normal_update()
-w = {v: scalp_weight(v.co) for v in bm.verts}
-bmesh.ops.delete(bm, geom=[f for f in bm.faces if sum(w[v] for v in f.verts) / len(f.verts) < 0.5], context='FACES')
+w = {v: scalp_weight(v.co) + noise.noise(v.co * 260) * 0.14 for v in bm.verts}
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if sum(w[v] for v in f.verts) / len(f.verts) < 0.8], context='FACES')
 bm.normal_update()
-moves = {v: v.normal * (0.0003 + 0.0015 * step(0.5, 1.0, scalp_weight(v.co)) + max(0, noise.noise(v.co * 420)) * 0.0018) for v in bm.verts}
+# nothing stands up at the edge: the length grows from the skin, with a short curl on top
+moves = {v: v.normal * (0.0002 + step(0.78, 1.0, scalp_weight(v.co)) * (0.0012 + max(0, noise.noise(v.co * 380)) * 0.0022)) for v in bm.verts}
 for v, m in moves.items(): v.co += m
 bm.to_mesh(hair.data); bm.free()
 apply_mod(hair, 'DECIMATE', ratio=0.3)
@@ -363,7 +473,8 @@ SIZE = 1024
 def raster(ob):
     me = ob.data; me.calc_loop_triangles()
     uv = me.uv_layers.active.data
-    where = np.zeros((SIZE, SIZE, 3)); hit = np.zeros((SIZE, SIZE), bool)
+    where = np.zeros((SIZE, SIZE, 3)); hit = np.zeros((SIZE, SIZE), bool); normals_ = np.zeros((SIZE, SIZE, 3))
+    no = np.array([v.normal for v in me.vertices])
     co = np.array([v.co for v in me.vertices])
     for t in me.loop_triangles:
         p = np.array([uv[l].uv for l in t.loops]) * SIZE
@@ -377,9 +488,11 @@ def raster(ob):
         inside = (a >= -0.02) & (b >= -0.02) & (c >= -0.02)
         pts = a[..., None] * co[t.vertices[0]] + b[..., None] * co[t.vertices[1]] + c[..., None] * co[t.vertices[2]]
         yi, xi = np.nonzero(inside)
+        ns = a[..., None] * no[t.vertices[0]] + b[..., None] * no[t.vertices[1]] + c[..., None] * no[t.vertices[2]]
+        normals_[yi + lo[1], xi + lo[0]] = ns[yi, xi]
         where[yi + lo[1], xi + lo[0]] = pts[yi, xi]; hit[yi + lo[1], xi + lo[0]] = True
-    return where, hit
-where, hit = raster(skin)
+    return where, hit, normals_
+where, hit, nrm = raster(skin)
 
 lip_w = np.maximum(reach(['mouth/mouth-upperlip-volume-incr', 'mouth/mouth-upperlip-height-incr']), reach(['mouth/mouth-lowerlip-volume-incr', 'mouth/mouth-lowerlip-height-incr']))
 lip_pts = np.array([B(pos[i]) for i in np.nonzero(lip_w > 0.35)[0] if main[i] == 4])
@@ -409,6 +522,16 @@ col = mix(col, hexc('#5c3a28'), 0.5 * vnoise(P, 22, 2) - 0.18)     # uneven tone
 X, Y, Z = np.abs(P[:, 0]), P[:, 2] - eye_mid.z, -(P[:, 1] - eye_mid.y)
 face = (Z > -0.02).astype(float)
 col = mix(col, hexc('#7c4a34'), 0.55 * near(np.array([nose_tip]), P, 0.03) + 0.4 * near(ears, P, 0.012))
+# palms paler than the backs of the hands, knees and elbows a shade deeper
+Nm = nrm[hit]
+for S_ in 'LR':
+    hand = J[7 if S_ == 'L' else 10]; a_, b_ = arm[S_]; d_ = np.array((b_ - a_).normalized())
+    palm_side = np.array((0.0, 0.0, -1.0)) - d_ * -d_[2]
+    palm_side = palm_side / np.linalg.norm(palm_side)
+    reach_ = np.clip(1 - (np.linalg.norm(P - np.array(hand + (hand - a_).normalized() * 0.07), axis=1) - 0.07) / 0.03, 0, 1)
+    col = mix(col, hexc('#a5745a'), reach_ * np.clip(Nm @ palm_side * 1.6, 0, 1) * 0.55)
+    col = mix(col, hexc('#4a2f20'), near(np.array([b_]), P, 0.045) * 0.3)
+    col = mix(col, hexc('#4a2f20'), near(np.array([thigh[S_][1]]), P, 0.065) * 0.3)
 lips = near(lip_pts, P, 0.006)
 col = mix(col, hexc('#67392f'), lips * 0.95)
 brow_line = 0.0215 + 0.0055 * np.sin(np.clip((X - 0.01) / 0.05, 0, 1) * math.pi)
@@ -420,8 +543,8 @@ col = mix(col, hexc('#54342a'), np.clip(lid * 1.6, 0, 1) * 0.35)
 jaw = face * np.clip((-0.062 - Y) / 0.02, 0, 1) * np.clip((Y + 0.135) / 0.02, 0, 1) * (1 - np.clip(lips * 3, 0, 1))
 col = mix(col, hexc('#3a261b'), jaw * 0.08 * vnoise(P, 700, 4) * 2)
 scalp = np.array([scalp_weight(Vector(p)) if p[2] > eye_mid.z - 0.1 else 0 for p in P])
-col = mix(col, hexc('#1f140e'), scalp * 0.9)
-rough = 0.68 + 0.1 * (vnoise(P, 300, 5) - 0.5) - 0.08 * lips - 0.08 * near(np.array([nose_tip]), P, 0.035)
+col = mix(col, hexc('#140d09'), scalp * (0.82 + 0.3 * vnoise(P, 640, 6)))     # stubble under and below the crop
+rough = 0.68 + 0.22 * scalp + 0.1 * (vnoise(P, 300, 5) - 0.5) - 0.08 * lips - 0.08 * near(np.array([nose_tip]), P, 0.035)
 
 def save(name, rgb, alpha=None):
     full = np.zeros((SIZE, SIZE, 4)); done = hit.copy()
@@ -466,7 +589,7 @@ nt.links.new(tex(skin_img).outputs['Color'], bsdf.inputs['Base Color'])
 nt.links.new(tex(rough_img, True).outputs['Color'], bsdf.inputs['Roughness'])
 nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 bsdf.inputs['Subsurface Weight'].default_value = 0.15; bsdf.inputs['Subsurface Scale'].default_value = 0.004
-bsdf.inputs['Specular IOR Level'].default_value = 0.3
+bsdf.inputs['Specular IOR Level'].default_value = 0.07   # any more and the cropped sides glare
 
 # ---------------- plain materials for kit, hair and eyes ----------------
 def lin(h): return tuple(((c / 12.92) if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in hexc(h)) + (1,)
@@ -474,22 +597,22 @@ def plain(ob, h, r, name=None):
     m = bpy.data.materials.new(name or ob.name); m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = lin(h); b.inputs['Roughness'].default_value = r
     ob.data.materials.clear(); ob.data.materials.append(m); return m
-collar_faces = [p.index for p in shirt.data.polygons if p.material_index == 1]
 plain(shirt, '#1668d8', 0.85); plain(shorts, '#14213d', 0.88); plain(socks, '#14213d', 0.9); plain(boots, '#9bd01a', 0.45); plain(hair, '#100b08', 0.95)
 hair.data.materials[0].node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0.15
 # white sleeves, as the Blue kit has, and a white collar
 trim = bpy.data.materials.new('trim'); trim.use_nodes = True
 tb = trim.node_tree.nodes['Principled BSDF']; tb.inputs['Base Color'].default_value = lin('#f4f4f0'); tb.inputs['Roughness'].default_value = 0.85
 shirt.data.materials.append(trim)
-for i in collar_faces: shirt.data.polygons[i].material_index = 1
 for p in shirt.data.polygons:
     c = p.center
     for s_ in 'LR':
         a, b = arm[s_]
-        if (c - a.lerp(b, 0.22)).dot(b - a) > 0 and (c.x > 0) == (a.x > 0) and (c - a - (b - a) * along(c, (a, b))).length < 0.082 and along(c, (a, b)) < 0.75: p.material_index = 1
+        t = along(c, (a, b))
+        if t > SEAM and t < 0.75 and (c.x > 0) == (a.x > 0) and (c - a - (b - a) * t).length < 0.095: p.material_index = 1
+collar.data.materials.clear(); collar.data.materials.append(trim)
 boots.data.materials.append(bpy.data.materials['trim'])
 for p in boots.data.polygons:
-    if p.center.z < 0.016: p.material_index = 1
+    if p.center.z < 0.02: p.material_index = 1
 n_boot = len(boots.data.polygons)
 # eyes: white, iris and pupil painted by where each point faces
 vc = eyeballs.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
@@ -511,28 +634,62 @@ eyeballs.data.materials.clear(); eyeballs.data.materials.append(em)
 
 # laces: short pale cords over the top of each boot
 laces = []
-top_of = lambda x, y: max((v.co.z for v in boots.data.vertices if abs(v.co.x - x) < 0.012 and abs(v.co.y - y) < 0.008), default=None)
+surface = BVHTree.FromPolygons([v.co.copy() for v in boots.data.vertices], [list(p.vertices) for p in boots.data.polygons])
+def top_of(x, y):
+    hit = surface.ray_cast(Vector((x, y, 0.3)), Vector((0, 0, -1)))[0]
+    return hit.z if hit else None
 for bi in (13, 16):
     mine = [v.co for v in boots.data.vertices if (v.co.x > 0) == (J[bi].x > 0)]
     cx = sum(c.x for c in mine) / len(mine); front = min(c.y for c in mine); back = max(c.y for c in mine)
     for k in range(4):
         y = front + (back - front) * (0.36 + k * 0.075)
-        pts = [(cx + dx, y + (0.004 if dx < 0 else -0.004) * 1, top_of(cx + dx, y)) for dx in (-0.019, -0.007, 0.007, 0.019)]
+        pts = [(cx + dx, y + 0.004 - 0.008 * j / 8, top_of(cx + dx, y + 0.004 - 0.008 * j / 8)) for j, dx in enumerate(np.linspace(-0.019, 0.019, 9))]
         if any(q[2] is None for q in pts): continue
-        cu = bpy.data.curves.new('lace', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = 0.0022; cu.bevel_resolution = 1; cu.resolution_u = 4
+        cu = bpy.data.curves.new('lace', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = 0.0018; cu.bevel_resolution = 1; cu.resolution_u = 4
         sp = cu.splines.new('POLY'); sp.points.add(len(pts) - 1)
-        for n, q in enumerate(pts): sp.points[n].co = (q[0], q[1], q[2] + 0.001, 1)
+        for n, q in enumerate(pts): sp.points[n].co = (q[0], q[1], q[2] + 0.0002, 1)
         o = bpy.data.objects.new('lace', cu); scene.collection.objects.link(o); active(o); bpy.ops.object.convert(target='MESH')
         o = bpy.context.view_layer.objects.active
         o.vertex_groups.new(name='foot_l' if bi == 13 else 'foot_r').add(range(len(o.data.vertices)), 1, 'REPLACE')
         laces.append(o)
+def piece(name, verts_, faces_, foot):
+    me = bpy.data.meshes.new(name); me.from_pydata(verts_, [], faces_); o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    o.vertex_groups.new(name=foot).add(range(len(verts_)), 1, 'REPLACE')
+    for p_ in me.polygons: p_.use_smooth = True
+    return o
+def tube(points, radius, foot, sides_=8, closed=True):
+    n = len(points); vs, fs = [], []
+    for k, c in enumerate(points):
+        ahead = (points[(k + 1) % n] - points[(k - 1) % n]).normalized(); u = ahead.orthogonal().normalized(); w_ = ahead.cross(u)
+        vs += [c + (u * math.cos(2 * math.pi * j / sides_) + w_ * math.sin(2 * math.pi * j / sides_)) * radius for j in range(sides_)]
+    for k in range(n if closed else n - 1):
+        for j in range(sides_): fs.append([k * sides_ + j, k * sides_ + (j + 1) % sides_, (k + 1) % n * sides_ + (j + 1) % sides_, (k + 1) % n * sides_ + j])
+    return piece('ring', vs, fs, foot)
+studs = []
+for side, (cx, front, back) in sides.items():
+    for k, off in ((0.14, 0.017), (0.3, 0.028), (0.46, 0.026), (0.78, 0.02), (0.92, 0.018)):
+        for dx in (-off, off):
+            y = front + (back - front) * k
+            vs = [Vector((cx + dx + r * math.cos(j * math.pi / 4), y + r * math.sin(j * math.pi / 4), z)) for z, r in ((0.0, 0.0042), (0.008, 0.0062)) for j in range(8)]
+            fs = [[j, (j + 1) % 8, (j + 1) % 8 + 8, j + 8] for j in range(8)] + [list(range(7, -1, -1))]
+            studs.append(piece('stud', vs, fs, f'foot_{side}'))
+pads = []
+for side, bi in (('l', 13), ('r', 16)):
+    mine = [v.co for v in socks.data.vertices if (v.co.x > 0) == (J[bi].x > 0) and 0.095 < v.co.z < 0.125]
+    lo_x, hi_x = min(c.x for c in mine), max(c.x for c in mine); lo_y, hi_y = min(c.y for c in mine), max(c.y for c in mine)
+    ring_ = [Vector(((lo_x + hi_x) / 2 + math.cos(k * math.pi / 12) * ((hi_x - lo_x) / 2 + 0.005),
+                     (lo_y + hi_y) / 2 + math.sin(k * math.pi / 12) * ((hi_y - lo_y) / 2 + 0.005),
+                     0.108 + 0.009 * math.sin(k * math.pi / 12))) for k in range(24)]   # higher at the heel
+    pads.append(tube(ring_, 0.0062, f'foot_{side}'))
 if laces:
+    n_lace = sum(len(o.data.polygons) for o in laces)
+    laces += pads + studs
     active(boots)
     for o in laces: o.select_set(True)
     bpy.ops.object.join()
     boots.data.materials.clear(); boots.data.materials.append(bpy.data.materials['boots']); boots.data.materials.append(bpy.data.materials['trim'])
     for p in boots.data.polygons:
-        p.material_index = 1 if p.center.z < 0.016 or p.index >= n_boot else 0
+        p.material_index = 1 if p.center.z < 0.02 or (n_boot <= p.index < n_boot + n_lace) else 0
 
 # ---------------- armature ----------------
 arm_data = bpy.data.armatures.new('rig'); rig = bpy.data.objects.new('Armature', arm_data); scene.collection.objects.link(rig)
@@ -548,7 +705,7 @@ for i, (name, parent, src_) in enumerate(UE):
     if parent: b.parent = made[NAMES.index(parent)]
     made.append(b)
 bpy.ops.object.mode_set(mode='OBJECT')
-parts = [skin, eyeballs, hair, shirt, shorts, socks, boots]
+parts = [skin, eyeballs, hair, shirt, collar, shorts, socks, boots]
 for ob in [hair, eyeballs]:
     ob.vertex_groups.clear(); ob.vertex_groups.new(name='head').add(range(len(ob.data.vertices)), 1, 'REPLACE')
 for ob in parts:
@@ -598,8 +755,7 @@ def export(objects, name):
                      'skinIndex': put(bi), 'skinWeight': put(bw), 'index': put(np.array(index, np.uint32))}
             if kind == 'shirt':
                 axes = lambda v: [v.x, v.z, -v.y]
-                entry['sleeves'] = [{'at': axes(arm[S][0].lerp(arm[S][1], 0.22)), 'along': axes((arm[S][1] - arm[S][0]).normalized())} for S in 'LR']
-                entry['collar'] = [neck_base.z - 0.035, -neck_base.y]
+                entry['sleeves'] = [{'at': axes(arm[S][0].lerp(arm[S][1], SEAM)), 'along': axes((arm[S][1] - arm[S][0]).normalized())} for S in 'LR']
             if uv: entry['uv'] = put(np.array([uv[li].uv for _, li in order], np.float32))
             if cols: entry['color'] = put(np.array([cols.data[v].color[:3] for v, _ in order], np.float32))
             if keys:
@@ -617,9 +773,9 @@ def thinner(ob, ratio):
     if ratio < 1: apply_mod(dup, 'DECIMATE', ratio=ratio, use_collapse_triangulate=True)
     for p in dup.data.polygons: p.use_smooth = True
     return dup
-kinds = [('eyes', eyeballs), ('hair', hair), ('shirt', shirt), ('shorts', shorts), ('socks', socks), ('boots', boots)]
-for level, ratios, face in (('near', {'eyes': 0.08, 'hair': 0.22, 'shirt': 0.35, 'shorts': 0.3, 'socks': 0.5, 'boots': 0.5}, None),
-                            ('far', {'eyes': 0.02, 'hair': 0.06, 'shirt': 0.1, 'shorts': 0.1, 'socks': 0.15, 'boots': 0.2}, 0.28)):
+kinds = [('eyes', eyeballs), ('hair', hair), ('shirt', shirt), ('trim', collar), ('shorts', shorts), ('socks', socks), ('boots', boots)]
+for level, ratios, face in (('near', {'eyes': 0.08, 'hair': 0.22, 'shirt': 0.35, 'trim': 1, 'shorts': 0.32, 'socks': 0.5, 'boots': 0.8}, None),
+                            ('far', {'eyes': 0.02, 'hair': 0.06, 'shirt': 0.1, 'trim': 0.35, 'shorts': 0.12, 'socks': 0.15, 'boots': 0.3}, 0.28)):
     made_ = [('skin', plain_skin if face is None else thinner(plain_skin, face))] + [(k, thinner(o, ratios[k])) for k, o in kinds]
     export(made_, level)
     for _, o in made_:
@@ -640,7 +796,7 @@ if RENDER:
         if kind == 'AREA': l.size = size
         o = bpy.data.objects.new('l', l); scene.collection.objects.link(o); o.location = loc
         o.rotation_euler = (Vector((0, 0, 1.2)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); return o
-    light_('AREA', (-1.6, -2.2, 2.6), 90, (1, 0.93, 0.84), 1.5); light_('AREA', (2.2, -1.0, 1.6), 35, (0.98, 0.96, 0.94), 2); light_('AREA', (0.8, 2.0, 2.4), 22, (1, 0.9, 0.8), 1)
+    light_('AREA', (-1.6, -2.2, 2.6), 90, (1, 0.93, 0.84), 1.5); light_('AREA', (1.0, -2.6, 1.5), 22, (0.98, 0.96, 0.94), 2); light_('AREA', (0.8, 2.0, 2.4), 22, (1, 0.9, 0.8), 1)
     cam = bpy.data.cameras.new('c'); c = bpy.data.objects.new('c', cam); scene.collection.objects.link(c); scene.camera = c
     def shot(name, loc, look, lens, w=700, h=900):
         scene.render.resolution_x, scene.render.resolution_y = w, h
@@ -648,6 +804,8 @@ if RENDER:
         c.rotation_euler = (Vector(look) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
         scene.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True)
     shot('render_body', (1.2, -4.0, 1.25), (0, 0, 0.9), 70)
+    shot('render_front', (0, -4.2, 1.0), (0, 0, 0.9), 70, 700, 900)
+    shot('render_profile', (4.2, 0, 1.0), (0, 0, 0.9), 70, 500, 900)
     shot('render_face', (0.28, eye_mid.y - 0.85, eye_mid.z + 0.02), (0, eye_mid.y + 0.05, eye_mid.z - 0.035), 85, 700, 800)
     shot('render_back', (-0.5, eye_mid.y + 1.25, eye_mid.z + 0.08), (0, eye_mid.y + 0.05, eye_mid.z - 0.12), 70, 700, 800)
     shot('render_side', (1.3, eye_mid.y + 0.02, eye_mid.z), (0, eye_mid.y + 0.04, eye_mid.z - 0.1), 85, 700, 800)

@@ -2,7 +2,7 @@
 // own skeleton. Not part of the live game yet: it waits for the owner to have seen him.
 import * as THREE from 'three';
 
-interface Part { kind: string; verts: number; tris: number; position: number; normal: number; skinIndex: number; skinWeight: number; index: number; uv?: number; color?: number; morphs?: number[]; sleeves?: { at: number[]; along: number[] }[]; collar?: [number, number] }
+interface Part { kind: string; verts: number; tris: number; position: number; normal: number; skinIndex: number; skinWeight: number; index: number; uv?: number; color?: number; morphs?: number[]; sleeves?: { at: number[]; along: number[] }[] }
 export interface Maps { skin: THREE.Texture; normal: THREE.Texture; rough: THREE.Texture }
 export interface Kit { shirt: string; trim: string; shorts: string; socks: string; boots: string }
 
@@ -37,22 +37,21 @@ export function hero(body: THREE.SkinnedMesh, meta: Part[], data: ArrayBuffer, m
   return group;
 }
 
-/** Sleeves and collar in the second colour, cut per pixel on the standing figure. */
+/** Sleeves in the second colour, cut per pixel on the standing figure (the collar is its own band). */
 function trim(material: THREE.MeshStandardMaterial, p: Part, colour: THREE.Color) {
   const [l, r] = p.sleeves!, v = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       atL: { value: v(l!.at) }, alongL: { value: v(l!.along) }, atR: { value: v(r!.at) }, alongR: { value: v(r!.along) },
-      collar: { value: new THREE.Vector2(p.collar![0], p.collar![1]) }, second: { value: colour },
+      second: { value: colour },
     });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStand = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vStand; uniform vec3 atL, alongL, atR, alongR, second; uniform vec2 collar;
-        float sleeve(vec3 at, vec3 along){ vec3 d = vStand - at; float t = dot(d, along); return step(0.0, t) * step(length(d - along * t), 0.085); }`)
+        varying vec3 vStand; uniform vec3 atL, alongL, atR, alongR, second;
+        float sleeve(vec3 at, vec3 along){ vec3 d = vStand - at; float t = dot(d, along); return step(0.0, t) * step(length(d - along * t), 0.095); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float round_ = step(collar.x, vStand.y) * step(length(vStand.xz - vec2(0.0, collar.y)), 0.088);
-        diffuseColor.rgb = mix(diffuseColor.rgb, second, max(max(sleeve(atL, alongL), sleeve(atR, alongR)), round_));`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, second, max(sleeve(atL, alongL), sleeve(atR, alongR)));`)
       // white cloth in full sun stops short of the level that blooms
       .replace('#include <opaque_fragment>', 'outgoingLight *= min(1.0, 0.82 / max(0.001, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b))));\n#include <opaque_fragment>');
   };
