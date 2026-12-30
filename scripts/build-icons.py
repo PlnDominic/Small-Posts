@@ -1,5 +1,5 @@
 """The app icon and the link picture, drawn from scratch: a small white pipe goal and a ball on red
-earth at evening. Run from the repo: python scripts/build-icons.py <game-render.png>"""
+earth at evening. Run from the repo: python scripts/build-icons.py <street-render.png> <player-with-alpha.png>"""
 import math, sys
 from PIL import Image, ImageDraw, ImageFont
 
@@ -52,27 +52,48 @@ def icon():
         d.line([(cx + r * 0.34 * math.cos(a), cy + r * 0.34 * math.sin(a)), (cx + r * 0.62 * math.cos(a), cy + r * 0.62 * math.sin(a))], fill=(28, 20, 16), width=12)
     return im
 
-def share(render):
+def share(render, player):
+    """A street scene from the game, one whole player on the ball, and the name in the home screen's lettering."""
     im = Image.open(render).convert('RGB')
     w = round(im.height * 1200 / 630)
-    left = (im.width - w) // 2
-    im = im.crop((left, 0, left + w, im.height)).resize((1200, 630), Image.LANCZOS)
+    im = im.crop((40, 0, 40 + w, im.height)).resize((1200, 630), Image.LANCZOS)
     veil = Image.new('L', (1, 630), 0)
     for y in range(630):
-        veil.putpixel((0, y), int(225 * max(0, 1 - y / 300) ** 0.8))
-    im.paste((24, 12, 6), (0, 0), veil.resize((1200, 630)))
+        veil.putpixel((0, y), int(215 * max(0, (y - 340) / 290) ** 0.7))
+    left = Image.new('L', (1200, 1), 0)
+    for x in range(1200):
+        left.putpixel((x, 0), int(255 * min(1, max(0, (900 - x) / 260))))
+    from PIL import ImageChops, ImageFilter
+    im.paste((22, 11, 5), (0, 0), ImageChops.multiply(veil.resize((1200, 630)), left.resize((1200, 630))))
+
+    man = Image.open(player).convert('RGBA')
+    man = man.crop(man.getbbox())
+    tall = 590
+    man = man.resize((round(man.width * tall / man.height), tall), Image.LANCZOS)
+    x, y = 1010 - man.width // 2, 618 - tall
+    shade = Image.new('L', (1200, 630), 0)
+    ImageDraw.Draw(shade).ellipse([x + 10, 588, x + man.width + 30, 628], fill=150)
+    ImageDraw.Draw(shade).ellipse([856, 596, 960, 624], fill=170)
+    im.paste((40, 20, 8), (0, 0), shade.filter(ImageFilter.GaussianBlur(9)))
+    im.paste(man, (x, y), man)
+    ball = icon().crop([int(S * 0.393), int(S * 0.628), int(S * 0.607), int(S * 0.842)]).resize((96, 96), Image.LANCZOS)
+    round_ = Image.new('L', (384, 384), 0)
+    ImageDraw.Draw(round_).ellipse([2, 2, 381, 381], fill=255)
+    shine = Image.new('L', (96, 96), 120)
+    ImageDraw.Draw(shine).ellipse([-10, -14, 74, 66], fill=0)
+    ball.paste((40, 20, 8), (0, 0), shine.filter(ImageFilter.GaussianBlur(14)))
+    im.paste(ball, (858, 522), round_.resize((96, 96), Image.LANCZOS))
+
     d = ImageDraw.Draw(im)
-    bold = lambda n: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', n)
-    d.text((48, 28), 'SMALL POLES', font=bold(92), fill=(255, 250, 240))
-    d.text((52, 136), 'Ghana street football', font=bold(34), fill=(255, 196, 66))
-    d.text((52, 180), 'by Ecstasy Technologies', font=bold(28), fill=(255, 240, 222))
-    badge = icon().resize((132, 132), Image.LANCZOS)
-    mask = Image.new('L', (132, 132), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, 131, 131], 30, fill=255)
-    im.paste(badge, (1020, 40), mask)
+    face = lambda style, n: ImageFont.truetype(f'/usr/share/fonts/truetype/roboto/unhinted/RobotoCondensed-{style}.ttf', n)
+    big_ = face('BoldItalic', 128)
+    d.text((52, 392), 'SMALL ', font=big_, fill=(246, 243, 234), stroke_width=2, stroke_fill=(246, 243, 234))
+    d.text((52 + d.textlength('SMALL ', font=big_), 392), 'POLES', font=big_, fill=(245, 184, 28), stroke_width=2, stroke_fill=(245, 184, 28))
+    d.text((56, 532), 'GHANA STREET FOOTBALL', font=face('BoldItalic', 42), fill=(246, 243, 234))
+    d.text((56, 582), 'by Ecstasy Technologies', font=face('Regular', 28), fill=(232, 220, 204))
     return im
 
 big = icon()
 for name, size in (('icon-512.png', 512), ('icon-192.png', 192), ('apple-touch-icon.png', 180), ('favicon.png', 48)):
     big.resize((size, size), Image.LANCZOS).save('public/' + name, optimize=True)
-share(sys.argv[1]).save('public/share.jpg', quality=86)
+share(sys.argv[1], sys.argv[2]).save('public/share.jpg', quality=86)

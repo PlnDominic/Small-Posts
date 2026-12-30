@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Small Poles: skin and face test</title>
+<link rel="icon" type="image/png" href="/favicon.png" />
+</head>
+<body>
+<main>
+  <header><h1>Skin and face test</h1><a href="/">Back to the game</a></header>
+  <div id="stage"><canvas id="view" aria-label="3D player"></canvas><p id="tags" aria-hidden="true"></p><p id="state" role="status">Loading players…</p></div>
+  <p id="note"></p>
+  <div id="panel">
+    <div class="row" id="who" role="group" aria-label="Player"></div>
+    <div class="row">
+      <label>View <select id="shot"><option value="face">Face close up</option><option value="body">Full body</option></select></label>
+      <label>Light <select id="light"></select></label>
+      <label>Quality <select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <label>Compare <select id="compare"><option value="none">Off</option><option value="sweat">Dry and sweaty</option><option value="quality">High and low</option></select></label>
+    </div>
+    <label class="wide">Sweat <input id="sweat" type="range" min="0" max="1" step="0.01" value="0" /> <output id="sweat-name">Dry</output></label>
+    <p class="small">Drag to turn. Original faces, no real person. Head and body shapes: MakeHuman (CC0). <span id="speed"></span></p>
+    <p class="small">Developed by: <a href="https://www.ecstasytechnologies.com" rel="noopener">Ecstasy Technologies</a></p>
+  </div>
+</main>
+<script type="module" src="/src/web/skin/viewer.ts"></script>
+</body>
+</html>

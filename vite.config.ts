@@ -5,5 +5,6 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 // `npm run build:single` makes one self-contained HTML file for quick sharing.
 export default defineConfig(({ mode }) => ({
   plugins: mode === 'single' ? [viteSingleFile()] : [],
-  build: mode === 'single' ? { outDir: 'dist-single' } : {},
+  // the single file is the game alone; the web build also carries the skin and face test page
+  build: mode === 'single' ? { outDir: 'dist-single', copyPublicDir: false } : { rollupOptions: { input: ['index.html', 'skin.html'] } },
 }));

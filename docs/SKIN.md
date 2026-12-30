@@ -1,0 +1,33 @@
+# Skin and face system (stage 1)
+
+Five original players in a test scene: `/skin.html` on the web build. No real person's face, photo
+or likeness is used, and nothing comes from NBA 2K.
+
+## Pieces
+- `scripts/build-skin.mjs <makehuman clone>`: head and body shapes (MakeHuman, CC0), five faces from
+  its shape targets, smoothed once (Catmull-Clark), twists and locks, baked occlusion. Writes `public/skin/`.
+- `src/web/skin/glsl/`: the shaders. `bake.frag` paints each player's maps on the device
+  (albedo + roughness; specular, thickness, height). `skin.frag` does bumped normals, softened red
+  light under the skin, light through ears and nose, two lobes of shine, sweat film, drops and runs.
+  `hair.frag` is shell hair; `strand.*` draws twists and locks.
+- `src/web/skin/scene.json`: players, seven lights plus side and shade, scatter settings, quality levels.
+- `src/web/skin/viewer.ts`: the page. `render.py` draws the same shaders offline for review pictures
+  (Python with moderngl, numpy and pillow; software OpenGL).
+
+## Quality levels
+| Level | Mesh | Maps | Hair shells | Shadows | Scatter and micro detail |
+|---|---|---|---|---|---|
+| High | smoothed | 2048 | 36 | 2048 | yes |
+| Medium | smoothed | 1024 | 14 | 1024 | yes |
+| Low | base | 512 | 6 | none | no |
+
+## Not yet
+Blinking and expressions (stage 3), use in matches (stage 2), eyelids and lips still look stylised,
+hairlines are hard edged, no photographic texture detail. MakeHuman's CC0 skin photographs are on a
+host this build machine cannot reach; dropping them in would be the next step up.
+
+## Scanning a real person (needs a person and written consent first)
+About 60 sharp photos around the head (three heights) in flat light, plus front, both profiles and
+three-quarter references with a neutral face; written consent stating use in a public game and the
+right to withdraw. Then photogrammetry, retopology onto this mesh so the UVs match, texture
+projection, and baking of normal, occlusion, height and colour with lighting removed.
