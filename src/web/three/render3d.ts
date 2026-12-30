@@ -258,7 +258,7 @@ export function buildScene(mirrors = true) {
   /** Move everything to match the game. `dt` is seconds since the last frame. */
   function update(s: State, dt: number, snap = false) {
     clock += dt;
-    goals.forEach((g) => g.set(s.rules.goalHalf * S));
+    goals.forEach((g) => g.set(s.rules.goalHalf * S, s.rules.poles));
     players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < (i < MAX_SIDE ? s.rules.teamSize : s.rules.away ?? s.rules.teamSize)));
     s.players.forEach((p) => {
       const i = p.team * MAX_SIDE + p.slot, m = players[i];

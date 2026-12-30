@@ -457,11 +457,15 @@ function keepOffFrame(p: Player, t: Team, half: number) {
   else p.pos.y = goalY(t) + back * (least === out[0] ? front : rear);
 }
 
+/** How high each kind of pole stands. Only the netted pipe goal has a bar and a net; the rest are two markers. */
+export const POLE_TOP = [GOAL.height, GOAL.height, 1.5, 1.2, 1.6];
+const bare = (s: State) => s.rules.poles > 0;
+
 /** A shot that meets an upright or the bar comes back off it. */
 function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
   const b = s.ball, half = s.rules.goalHalf, line = goalY(t), back = behind(t);
   const height = b.z + SEEN_R;
-  if (height < GOAL.height + FRAME_R) for (const x of [FIELD.w / 2 - half, FIELD.w / 2 + half]) {
+  if (height < (POLE_TOP[s.rules.poles] ?? GOAL.height) + FRAME_R) for (const x of [FIELD.w / 2 - half, FIELD.w / 2 + half]) {
     const post = v(x, line), path = sub(b.pos, before), along = len(path) ** 2;
     // the nearest the ball came to the post on its way, so a hard shot cannot slip past between steps
     const k = along ? clamp(((post.x - before.x) * path.x + (post.y - before.y) * path.y) / along, 0, 1) : 1;
@@ -471,6 +475,7 @@ function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
     if (bounceOff(b, post, GOAL.postR, 0.7, FRAME_R) && len(b.vel) > 8) s.events.push('post');
     return;
   }
+  if (bare(s)) return; // no bar to hit
   const d0 = (before.y - line) * back, d1 = (b.pos.y - line) * back;
   if ((d0 < 0) === (d1 < 0)) return;
   const k = d0 / (d0 - d1), x = before.x + (b.pos.x - before.x) * k, z = beforeZ + (b.z - beforeZ) * k + SEEN_R;
@@ -487,7 +492,7 @@ function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
 function outsideNet(s: State, before: Vec, beforeZ: number, t: Team) {
   const b = s.ball, half = s.rules.goalHalf, line = goalY(t), back = behind(t), c = FIELD.w / 2;
   const d = (b.pos.y - line) * back, u = b.pos.x - c;
-  if (d <= 0 || d >= GOAL.depth || Math.abs(u) >= half || b.z + SEEN_R >= roofAt(d)) return;
+  if (bare(s) || d <= 0 || d >= GOAL.depth || Math.abs(u) >= half || b.z + SEEN_R >= roofAt(d)) return;
   const u0 = before.x - c, d0 = (before.y - line) * back, hard = len(b.vel) > 10;
   if (Math.abs(u0) >= half) { b.pos.x = c + Math.sign(u0) * (half + 0.1); b.vel.x *= -0.35; }
   else if (beforeZ + SEEN_R >= roofAt(d0) - 0.3) { // lands on the net and rolls off the back
@@ -505,6 +510,11 @@ function netted(s: State, dt: number) {
   b.vz -= GRAVITY * dt; b.z += b.vz * dt;
   if (b.z <= 0) { b.z = 0; b.vz = b.vz < -5 ? -b.vz * 0.4 : 0; b.vel = mul(b.vel, 0.8); }
   b.vel = mul(b.vel, Math.exp(-2 * dt));
+  if (bare(s)) { // nothing to catch it: it runs on until it dies, short of the end wall
+    const past = (b.pos.y - line) * back;
+    if (past > GOAL.inset - 2) { b.pos.y = line + back * (GOAL.inset - 2); b.vel.y *= -0.3; }
+    return;
+  }
   let touched = 0;
   const side = half - SEEN_R - 0.2;
   if (Math.abs(b.pos.x - c) > side) { touched = Math.abs(b.vel.x); b.pos.x = c + Math.sign(b.pos.x - c) * side; b.vel.x *= -0.15; }

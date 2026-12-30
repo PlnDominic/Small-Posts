@@ -41,6 +41,7 @@ header h2 { font-size: 24px; font-style: italic; font-weight: 900; }
 .row > span { display: flex; align-items: center; padding-left: 10px; font-weight: 700; }
 .pick { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 10px; background: none; text-align: left; font-family: var(--face); text-transform: uppercase; }
 .pick span { font-weight: 700; color: var(--sub); font-size: 14px; }
+.goal-pic { display: flex; margin-left: auto; }
 .pick b { font-style: italic; font-size: 16px; text-align: right; white-space: nowrap; }
 .step { width: 38px; background: rgba(var(--tint),.08); font-size: 20px; color: var(--accent); }
 .name input { flex: 1; min-width: 0; margin-right: 10px; font: inherit; font-weight: 800; text-align: right; background: none; color: inherit; border: 0; user-select: text; -webkit-user-select: text; }

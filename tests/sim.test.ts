@@ -460,3 +460,22 @@ describe('half-time and substitutions', () => {
     expect(bench(createState('normal', seeded(), { ...rules, teamSize: 5 }), 0)).toEqual([5]);
   });
 });
+
+describe('other kinds of pole', () => {
+  const shot = (poles: number, x: number, z: number) => {
+    const s = createState('normal', seeded(), { ...rules, poles });
+    run(s, 4);
+    for (const p of s.players) p.pos = { x: 5, y: 75 }; // everyone well out of the way
+    s.ball.owner = null; s.ball.pos = { x, y: goalY(1) + 6 }; s.ball.vel = { x: 0, y: -60 }; s.ball.z = z; s.ball.vz = 0; s.ball.spin = 0;
+    run(s, 0.5);
+    return s;
+  };
+  it('scores between two stones as between pipes, and lets the ball run on', () => {
+    for (const poles of [0, 1, 2, 3, 4]) expect(shot(poles, FIELD.w / 2, 0).score[0]).toBe(1);
+    expect(shot(2, FIELD.w / 2, 0).ball.pos.y).toBeLessThan(goalY(1) - 3.8);
+  });
+  it('has no bar or net to hit', () => {
+    const wide = shot(2, FIELD.w / 2 + 12, 0);
+    expect(wide.score[0]).toBe(0);
+  });
+});
