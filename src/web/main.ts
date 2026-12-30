@@ -112,7 +112,7 @@ function apply() {
   for (const k of ['map', 'names', 'arrow', 'replays', 'side', 'crowd', 'graphics'] as Key[]) shot[k] = String(value(k));
   $('preview').style.setProperty('--size', String(value('buttons')));
   $('preview').style.setProperty('--loud', String(value('loud')));
-  $('preview-note').textContent = `${label('camera')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
+  $('preview-note').textContent = `${label('angle')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
   $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')}` : 'Starts with a short lesson';
 }
 const rulesNow = (): Rules => {
@@ -403,7 +403,12 @@ $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
 $('pause').addEventListener('click', pause);
-$('camera').addEventListener('click', () => { cycle('camera'); apply(); });
+let angleSaid = 0;
+$('camera').addEventListener('click', () => {
+  cycle('angle'); apply();
+  $('angle-name').textContent = label('angle'); $('angle-name').hidden = false;
+  clearTimeout(angleSaid); angleSaid = window.setTimeout(() => ($('angle-name').hidden = true), 1600);
+});
 $('skip').addEventListener('click', () => { replay = null; });
 $('reset').addEventListener('click', () => { reset(); apply(); menu.refresh(); });
 for (const b of document.querySelectorAll<HTMLElement>('[data-home]'))
@@ -903,6 +908,8 @@ function frame(now: number) {
   music(screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   if (running && !paused && !replay && !document.hidden)
     footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
+  // the lesson speaks of left and right, and online both ends share one picture: those stay side on
+  view?.setAngle(lesson || net ? 0 : num('angle'));
   if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
   pending = [];
   drawMap(map, shown, flags());

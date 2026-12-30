@@ -36,7 +36,8 @@ export const OPTIONS = {
   half: o('Half-time', 'A break to rest and change players.', onOff),
   // display
   theme: o('Theme', 'Dark or light menus. Auto follows your phone.', [[0, 'Auto'], [1, 'Dark'], [2, 'Light']], 'choices'),
-  camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
+  angle: o('Camera angle', 'Where you watch from. The stick always follows the screen.', [[0, 'Side on'], [1, 'Broadcast'], [2, 'Follow'], [3, 'Behind goal']]),
+  camera: o('Zoom', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
   graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices'),
   map: o('Map', 'The small map of the pitch.', onOff),
   names: o('Player name', 'The name over the player you control.', onOff),
@@ -57,7 +58,7 @@ export type Key = keyof typeof OPTIONS;
 export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
-  display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
+  display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'music', 'crowd'],
   controls: ['assist', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;

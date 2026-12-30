@@ -156,3 +156,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 #loading[hidden] { display: none; }
 #loading i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); overflow: hidden; }
 #loading u { display: block; height: 100%; width: 100%; background: #f5b81c; transform-origin: left; transform: scaleX(var(--done, 0)); transition: transform .25s; }
+
+/* the name of the camera angle, just after it is changed */
+#angle-name { position: fixed; top: 58px; right: 10px; padding: 5px 12px; border-radius: 14px; background: rgba(16,26,51,.8); color: #fff; font-weight: 800; font-size: 13px; pointer-events: none; }

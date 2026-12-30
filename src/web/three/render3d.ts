@@ -250,6 +250,14 @@ export function buildScene(mirrors = true) {
   };
   const setNames = (on: boolean) => { names = on; };
   const setZoom = (z: number) => { zoom = z; };
+  // where the match is watched from: 0 side on, 1 high broadcast, 2 behind your player, 3 behind your goal
+  let angle = 0;
+  const setAngle = (a: number) => { angle = a; };
+  /** Two on one phone and penalties are always watched side on. */
+  const watched = () => (duo || penalty !== null ? 0 : angle);
+  /** Which way is "up" on the screen, for the stick. */
+  const heading = () => (watched() >= 2 ? 0 : -Math.PI / 2);
+  const aim = { x: 0, z: 0 }; // what the cameras behind look at, eased
 
   const ground = contactShadows(scene, MAX_SIDE * 2 + 1);
 
@@ -306,12 +314,14 @@ export function buildScene(mirrors = true) {
   let framing = 0;
   let reshape: () => void = () => {};
   let lift = 4.6, reach = 2.5; // camera height, and how far past your player it looks
+  let wide = 40; // the side-on view's field of view
   function setAspect(aspect: number) {
     const tall = aspect < 1;
     const fov = tall ? 52 : 38;
     distance = tall ? 10.2 : 10.4;
     lift = tall ? 4.5 : 4.1; reach = tall ? 2.6 : 2;
     half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
+    wide = fov;
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
     reshape();
     setShowcase(showcase);
@@ -490,14 +500,36 @@ export function buildScene(mirrors = true) {
     look.z += (z - look.z) * k;
     // never so far across that your own player drops under the thumbs at the foot of the screen
     look.x += ((penalty !== null ? at.x : Math.max((you.x + at.x) / 2, you.x - 0.4)) - look.x) * k;
-    const back = distance * pull;
-    camera.position.set(look.x + back, lift * pull, look.z);
-    camera.lookAt(look.x - reach, 0.9, look.z);
+    const from = watched(), tall = camera.aspect < 1, ease = snap || dt === 0 ? 1 : k;
+    let fov = wide;
+    if (from >= 2) {
+      // both look up the pitch at the goal you attack; the side-to-side eases, so a pass does not jerk it
+      const x = from === 2 ? you.x * 0.7 + at.x * 0.3 : at.x * 0.6;
+      const z = from === 2 ? Math.max(you.z, at.z - 3) : at.z;
+      aim.x += (x - aim.x) * ease; aim.z += (z - aim.z) * ease;
+      if (from === 2) {
+        camera.position.set(aim.x * 0.85, 3.6 * near, aim.z + (tall ? 9 : 7) * near);
+        camera.lookAt(aim.x, 0.6, aim.z - 4);
+      } else {
+        // the camera stays put behind your goal and the lens closes in as play goes away from it
+        const end = wz(goalY(0));
+        camera.position.set(0, 7.5, end + 7);
+        camera.lookAt(aim.x, 0.4, aim.z - 1);
+        const away = Math.hypot(end + 7 - aim.z, 7.5);
+        fov = clamp((2 * Math.atan(((tall ? 8.5 : 5) * near) / away) * 180) / Math.PI, 13, 55);
+      }
+    } else {
+      const back = distance * pull * (from === 1 ? 1.25 : 1);
+      camera.position.set(look.x + back, lift * pull * (from === 1 ? 2.5 : 1), look.z);
+      camera.lookAt(look.x - reach * (from === 1 ? 0.55 : 1), from === 1 ? 0.2 : 0.9, look.z);
+    }
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); reshape(); }
   }
 
   const seen = new THREE.Vector3();
   /** When the goal you attack is out of the picture: which way it is, and how many metres. */
   function goalOff(): { side: 'left' | 'right'; metres: number } | null {
+    if (watched() >= 2) return null; // it is straight ahead
     camera.updateMatrixWorld();
     seen.set(0, 0.4, wz(goalY(1))).project(camera);
     if (Math.abs(seen.x) < 0.95 && seen.z < 1) return null;
@@ -627,7 +659,7 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -712,6 +744,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setBall: world.setBall,
     setZoom: world.setZoom,
     heading: world.heading,
+    setAngle: world.setAngle,
     setReplay: world.setReplay,
     customise: world.customise,
     newMatch: world.newMatch,
