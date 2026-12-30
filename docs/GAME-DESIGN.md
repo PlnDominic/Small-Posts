@@ -169,3 +169,8 @@ getting behind or wide is drawn back into stride. It is only lost to an opponent
 poke when the ball is close and a slide from further out, turned toward the ball; the ball comes loose
 where the foot meets it, a press made while busy is kept for 0.2 s, and a miss costs a short recovery.
 
+
+## Power meter (30 December 2026)
+While Shoot, Pass or Through is held the button glows, a ring outside it fills and a bar above the
+buttons shows the power as a percentage, the same reading the kick uses (full at 0.6 s). A pass under
+25% is the usual short ball; from there it is struck up to 45% harder; from 80% it is lofted (Lob).

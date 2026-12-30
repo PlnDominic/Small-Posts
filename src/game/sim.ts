@@ -43,7 +43,7 @@ export interface Ball { pos: Vec; vel: Vec; owner: Player | null; lastTouch: Tea
 // the leg is swinging: the ball goes when the boot reaches it
 export interface Swing { p: number; dir: Vec; speed: number; lift: number; spin: number; t: number; sound: 'kick' | 'pass' }
 const WINDUP = 0.09;
-export interface Controls { move: Vec; shoot: number | null; pass: boolean; through?: boolean; sprint?: boolean; loft?: boolean; tackle: boolean; swap: boolean }
+export interface Controls { move: Vec; shoot: number | null; pass: boolean; through?: boolean; sprint?: boolean; loft?: boolean; power?: number; tackle: boolean; swap: boolean }
 export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
 
 export type GameEvent =
@@ -138,7 +138,12 @@ function followThrough(s: State, dt: number) {
   s.events.push(w.sound);
 }
 
-export function passTo(s: State, from: Player, aim: Vec, loft = false) {
+/** How long Shoot or Pass is held to reach full power, and from where up a pass is lofted. */
+export const CHARGE_MS = 600, LOFT_AT = 0.8, TAP = 0.25;
+/** How much harder than a tap a held pass is struck: nothing for a quick tap, up to 45% more. */
+const drive = (power: number) => 1 + 0.45 * clamp((power - TAP) / (1 - TAP), 0, 1);
+
+export function passTo(s: State, from: Player, aim: Vec, loft = false, power = 0) {
   let best: Player | null = null, bestScore = -Infinity;
   for (const p of s.players) {
     if (p.team !== from.team || p === from) continue;
@@ -148,19 +153,19 @@ export function passTo(s: State, from: Player, aim: Vec, loft = false) {
     if (score > bestScore) { best = p; bestScore = score; }
   }
   if (!best) { // one against one: knock it ahead and run
-    kick(s, from, len(aim) > 0.1 ? aim : from.face, 34, 0, 0, 'pass');
+    kick(s, from, len(aim) > 0.1 ? aim : from.face, 34 * drive(power), 0, 0, 'pass');
     return;
   }
   const lead = add(best.pos, mul(best.vel, 0.25));
   const far = dist(lead, from.pos), skill = ratings(from).pass;
   // lofted: up and over whoever is in the way; on the floor: faster and flatter
-  if (loft) kick(s, from, stray(s, sub(lead, from.pos), skill), clamp(far * 0.95 + 6, 22, 70), 15, 0, 'pass');
-  else kick(s, from, stray(s, sub(lead, from.pos), skill), clamp(far * 1.5 + 22, 36, 80), far > 45 ? 9 : 0, 0, 'pass');
+  if (loft) kick(s, from, stray(s, sub(lead, from.pos), skill), clamp(far * 0.95 + 6, 22, 70) * (1 + 0.6 * Math.max(0, power - LOFT_AT)), 15, 0, 'pass');
+  else kick(s, from, stray(s, sub(lead, from.pos), skill), clamp(far * 1.5 + 22, 36, 80) * drive(power), far > 45 ? 9 : 0, 0, 'pass');
   if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.6; }
 }
 
 /** Through ball: into the space ahead of the best-placed teammate, for them to run onto. */
-export function throughTo(s: State, from: Player, aim: Vec, loft = false) {
+export function throughTo(s: State, from: Player, aim: Vec, loft = false, power = 0) {
   const ahead = from.team === 0 ? -1 : 1;
   let best: Player | null = null, bestScore = -Infinity;
   for (const p of s.players) {
@@ -170,9 +175,9 @@ export function throughTo(s: State, from: Player, aim: Vec, loft = false) {
     const score = align * 80 + to.y * ahead;
     if (score > bestScore) { best = p; bestScore = score; }
   }
-  if (!best) return passTo(s, from, aim);
+  if (!best) return passTo(s, from, aim, loft, power);
   const spot = v(clamp(best.pos.x, 8, FIELD.w - 8), clamp(best.pos.y + ahead * 18, 8, FIELD.h - 8));
-  kick(s, from, stray(s, sub(spot, from.pos), ratings(from).pass), clamp(dist(spot, from.pos) * (loft ? 0.9 : 1.1) + (loft ? 6 : 18), loft ? 22 : 34, 76), loft ? 14 : 0, 0, 'pass');
+  kick(s, from, stray(s, sub(spot, from.pos), ratings(from).pass), clamp(dist(spot, from.pos) * (loft ? 0.9 : 1.1) + (loft ? 6 : 18), loft ? 22 : 34, 76) * (loft ? 1 + 0.6 * Math.max(0, power - LOFT_AT) : drive(power)), loft ? 14 : 0, 0, 'pass');
   if (from.team === 0) { s.active = s.players.indexOf(best); s.swapLock = 0.8; }
 }
 
@@ -678,8 +683,8 @@ export function step(s: State, c: Controls, dt: number) {
       if (s.ball.owner === p) {
         if (s.swing) { /* already kicking */ }
         else if (c.shoot !== null) shoot(s, p, c.move, c.shoot);
-        else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face, c.loft);
-        else if (c.through) throughTo(s, p, c.move, c.loft);
+        else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face, c.loft, c.power);
+        else if (c.through) throughTo(s, p, c.move, c.loft, c.power);
         s.wantTackle = 0;
       } else {
         if (c.tackle) s.wantTackle = 0.2;

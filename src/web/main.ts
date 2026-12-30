@@ -1,4 +1,4 @@
-import { createState, step, noControls, type State, type GameEvent } from '../game/sim';
+import { createState, step, noControls, type State, type GameEvent, LOFT_AT } from '../game/sim';
 import { rules, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
@@ -25,7 +25,10 @@ if (!view) $('game').classList.add('flat');
 const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'));
 
 // #frame=844x390 pins the game to that size, to look over a phone layout on a computer
-const frameSize = location.hash.match(/^#frame=(\d{3,4})x(\d{3,4})$/);
+const frameSize = location.hash.match(/^#frame=(\d{3,4})x(\d{3,4})/);
+// &meter=pass:0.5 holds the power meter there, to look it over in a still picture
+const still = location.hash.match(/&meter=(shoot|pass|through):([\d.]+)$/);
+const pinned = still ? { kind: still[1] as 'shoot' | 'pass' | 'through', power: Math.min(1, Number(still[2])) } : null;
 if (frameSize) Object.assign($('game').style, { width: `${frameSize[1]}px`, height: `${frameSize[2]}px` });
 
 // ---- settings ----
@@ -253,7 +256,19 @@ function hud() {
   $('pass').textContent = haveBall ? 'Pass' : 'Switch';
   $('through').textContent = 'Through';
   $('through').classList.toggle('off', !haveBall);
-  $('shoot').style.setProperty('--charge', String(input.charge()));
+  const hold = running && !paused && !replay ? (pinned ?? input.charging()) : null;
+  for (const id of ['shoot', 'pass', 'through'] as const) {
+    $(id).classList.toggle('charging', hold?.kind === id);
+    $(id).style.setProperty('--charge', String(hold?.kind === id ? hold.power : 0));
+  }
+  $('power').hidden = !hold;
+  if (hold) {
+    const lob = hold.kind !== 'shoot' && hold.power >= LOFT_AT;
+    $('power').className = hold.kind + (lob ? ' lob' : '') + (hold.power >= 1 ? ' full' : '');
+    $('power').style.setProperty('--charge', String(hold.power));
+    $('power-name').textContent = lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through';
+    $('power-value').textContent = `${Math.round(hold.power * 100)}%`;
+  }
   $('banner').textContent = view && running && !replay ? state.message : '';
   $('who').textContent = NAMES[0][state.players[state.active].slot];
   const set = yourSetPiece();

@@ -46,10 +46,27 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.82); border: 6px solid rgba(79,157,255,.8); }
 .actions { position: relative; width: 156px; height: 156px; pointer-events: auto; flex: none; }
 .actions button { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); background: rgba(16,26,51,.34); font-weight: 800; font-size: 13px; text-shadow: 0 1px 3px #000; touch-action: none; }
-#shoot { --charge: 0; right: 0; top: 14px; width: 84px; height: 84px; box-shadow: 0 0 0 calc(var(--charge) * 10px) rgba(245,184,28,.6); }
+#shoot { right: 0; top: 14px; width: 84px; height: 84px; }
 #pass { right: 34px; bottom: 0; width: 66px; height: 66px; }
 #through { left: 0; top: 50px; width: 66px; height: 66px; }
 #through.off { opacity: .35; }
+/* a held kick: the button glows and a ring outside it fills; the bar sits above the thumb */
+.actions button { --charge: 0; --glow: #ffc21a; }
+#pass, #through { --glow: #4fe0a0; }
+.actions button.charging { border-color: #fff; box-shadow: 0 0 14px 4px var(--glow), inset 0 0 18px var(--glow); }
+.actions button.charging::before { content: ''; position: absolute; inset: -13px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--glow) calc(var(--charge) * 1turn), rgba(8,12,24,.62) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 8px)); }
+#power { --fill: #ffc21a; position: absolute; right: 0; bottom: calc(100% + 8px); width: 164px; padding: 5px 7px 7px; border-radius: 9px; background: rgba(8,12,24,.82); border: 2px solid var(--fill); color: #fff; box-shadow: 0 0 12px var(--fill); pointer-events: none; }
+#power[hidden] { display: none; }
+#power.pass, #power.through { --fill: #4fe0a0; }
+#power.lob { --fill: #6fb6ff; }
+#power.shoot.full { --fill: #ff5a3c; }
+#power span { display: flex; justify-content: space-between; font-size: 13px; line-height: 1.2; text-transform: uppercase; letter-spacing: .04em; }
+#power i { display: block; position: relative; height: 12px; margin-top: 4px; border-radius: 6px; background: rgba(255,255,255,.22); overflow: hidden; }
+#power u { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--charge) * 100%); background: var(--fill); }
+/* where a held pass turns into a lob */
+#power.pass i::after, #power.through i::after { content: ''; position: absolute; left: 80%; top: 0; bottom: 0; width: 2px; background: #fff; }
 .middle { align-self: flex-end; text-align: center; min-width: 0; flex: 0 1 110px; }
 #map { width: 100%; max-width: 110px; background: rgba(16,26,51,.55); border-radius: 6px; }
 #who { font-size: 13px; font-weight: 800; text-shadow: 0 1px 3px #000; }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createState, step, noControls, give, crossedGoal, goalY, FIELD, GOAL, type State } from '../src/game/sim';
+import { createState, step, noControls, give, crossedGoal, goalY, FIELD, GOAL, type State, LOFT_AT } from '../src/game/sim';
 import { rules } from '../src/game/rules';
 import { v, dist } from '../src/game/vec';
 
@@ -396,5 +396,30 @@ describe('tackling', () => {
     them.face = v(0, -1); give(s, them); me.face = v(0, -1);
     go(0.3, true);
     expect(s.phase).toBe('foul');
+  });
+});
+
+describe('holding Pass', () => {
+  const speed = (power: number, loft = false, through = false) => {
+    const s = createState('normal', () => 0.5);
+    for (let i = 0; i < 200 && s.phase !== 'play'; i++) step(s, noControls(), 1 / 60);
+    const me = s.players[s.active];
+    s.ball.owner = me; s.ball.pos = { ...me.pos }; s.ball.vel = { x: 0, y: 0 }; s.swing = null;
+    step(s, { ...noControls(), pass: !through, through, loft, power }, 1 / 60);
+    for (let i = 0; i < 60 && s.ball.owner; i++) step(s, noControls(), 1 / 60);
+    return { pace: Math.hypot(s.ball.vel.x, s.ball.vel.y), height: s.ball.vz };
+  };
+
+  it('drives it harder the longer it is held, and leaves a tap as it was', () => {
+    for (const through of [false, true]) {
+      expect(speed(0.2, false, through).pace).toBeCloseTo(speed(0, false, through).pace, 5);
+      expect(speed(0.5, false, through).pace).toBeGreaterThan(speed(0.2, false, through).pace * 1.08);
+      expect(speed(0.75, false, through).pace).toBeGreaterThan(speed(0.5, false, through).pace * 1.08);
+    }
+  });
+
+  it('lofts from the mark at the top of the meter', () => {
+    expect(speed(LOFT_AT, true).height).toBeGreaterThan(12);
+    expect(speed(0.6).height).toBeLessThan(10); // long ground passes already skip a little
   });
 });

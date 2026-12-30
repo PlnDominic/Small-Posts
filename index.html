@@ -36,6 +36,7 @@
       <div id="pad" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
       <div class="middle"><div id="who" aria-hidden="true"></div><div id="energy" aria-hidden="true"></div><canvas id="map" width="220" height="140" aria-label="Map of the pitch"></canvas></div>
       <div class="actions">
+        <div id="power" role="status" aria-label="Kick power" hidden><span><b id="power-name">Shot</b><b id="power-value">0%</b></span><i><u></u></i></div>
         <button id="through" type="button">Through</button>
         <button id="shoot" type="button">Shoot</button>
         <button id="pass" type="button">Pass</button>
@@ -80,7 +81,7 @@
         <div class="rows" data-panel="sound" data-rows="sound" hidden></div>
         <div data-panel="controls" hidden>
           <div class="rows" data-rows="controls"></div>
-          <p class="how">Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through, hold to loft it. Tackle from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, J to pass, L for through, P to pause.</p>
+          <p class="how">Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it. The bar above the buttons shows the power. Tackle from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, J to pass, L for through, P to pause.</p>
         </div>
       </div>
       <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button></footer>
