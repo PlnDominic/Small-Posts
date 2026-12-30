@@ -3,7 +3,7 @@ export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'D
 export type Hair = (typeof HAIR)[number];
 export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow'] as const;
 export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616'];
-export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222'];
+export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222', '#dc2135', '#1849bf'];
 
 export interface Custom {
   name: string; number: number; hair: number; face: number; skin: number;
@@ -17,7 +17,7 @@ export const lookIndex = (team: number, slot: number) => (slot < 4 ? team * 4 + 
 /** Ten different people to start with. */
 export const defaults = (i: number): Custom => ({
   build: 0, name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [1, 5, 0, 4, 2, 6, 3, 0, 2, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
-  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], boots: [3, 0, 2, 4][i % 4],
+  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], boots: [5, 6, 2, 4][i % 4],
 });
 
 // The first option keeps the original role-dependent variation for existing saves.
@@ -31,8 +31,8 @@ export function proportions(c: Custom) {
 
 // A preset only changes appearance. The roster and match ratings stay with the slot.
 export const AVATARS = [
-  { title: 'Kweku', build: 1, hair: 7, face: 0, skin: 3, boots: 0 },
-  { title: 'Mensah', build: 2, hair: 8, face: 3, skin: 4, boots: 2 },
+  { title: 'Kweku', build: 1, hair: 7, face: 0, skin: 3, boots: 5 },
+  { title: 'Mensah', build: 2, hair: 8, face: 3, skin: 4, boots: 6 },
   { title: 'Tetteh', build: 3, hair: 9, face: 2, skin: 1, boots: 3 },
   { title: 'Kobby', build: 4, hair: 3, face: 1, skin: 5, boots: 4 },
   { title: 'Sena', build: 5, hair: 4, face: 4, skin: 2, boots: 0 },

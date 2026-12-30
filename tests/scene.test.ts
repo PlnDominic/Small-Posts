@@ -4,7 +4,7 @@ import { buildScene } from '../src/web/three/render3d';
 import { pose, person } from '../src/web/three/people';
 import { toPitch } from '../src/web/three/heading';
 import { hairStyle } from '../src/web/three/hair';
-import { AVATARS, avatarIndex, clean, defaults, HAIR, proportions } from '../src/web/three/look';
+import { AVATARS, avatarIndex, BOOTS, clean, defaults, HAIR, proportions } from '../src/web/three/look';
 import { createState, goalY, FIELD } from '../src/game/sim';
 import { hdrSky } from '../src/web/three/sky';
 import { subdivide } from '../src/web/three/subdivide';
@@ -158,4 +158,18 @@ it('keeps the football boots on the animated feet and shares the pair geometry',
   player.root.updateMatrixWorld(true);
   expect(right.getWorldPosition(new THREE.Vector3()).distanceTo(player.bones.footR.getWorldPosition(new THREE.Vector3()))).toBeCloseTo(0.008);
   expect(person({ ...kit, far: true }).root.getObjectByName('BootL')).toBeUndefined();
+});
+
+it('keeps the two laceless designs selectable without changing older colour slots', () => {
+  expect(BOOTS.slice(0, 5)).toEqual(['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222']);
+  const designs = AVATARS.slice(0, 2).map((avatar, i) => {
+    const look = clean(avatar, i);
+    expect(look.boots).toBe(5 + i);
+    const p = person({ shirt: '#fff', shorts: '#111', skin: '#63391f', shoes: BOOTS[look.boots], number: 7 });
+    const boot = p.bones.footL.getObjectByName('BootL') as THREE.Mesh;
+    expect(boot.geometry.attributes.uv.count).toBe(boot.geometry.attributes.position.count);
+    return boot;
+  });
+  expect(designs[0].geometry).toBe(designs[1].geometry);
+  expect(designs[0].material).not.toBe(designs[1].material);
 });
