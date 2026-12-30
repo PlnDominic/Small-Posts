@@ -443,6 +443,7 @@ function stand(who: number) {
 // all twelve as they look, and which six are yours
 const everyone = loadSquad();
 let team = loadTeam(), order: number[] = [], mine: Custom[] = [], theirs: Custom[] = [];
+let dressed = ''; // who was last seen on the pitch, to spot a substitution
 /** Put a six on your side and the other six on theirs. */
 function useTeam(six: number[]) {
   giveBack();
@@ -455,6 +456,7 @@ function useTeam(six: number[]) {
   mine.slice(0, MAX_SIDE).forEach((c, slot) => view?.customise(slot, c));
   dressed = '';
 }
+useTeam(team); // before anything reads your six
 
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
@@ -510,7 +512,6 @@ for (let slot = 0; slot < MAX_SIDE; slot++) {
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
   $('kicker-list').append(b);
 }
-useTeam(team);
 
 // ---- pick your six from all twelve ----
 let choosing: number[] = [];
@@ -548,7 +549,6 @@ $('pick-done').addEventListener('click', () => {
 });
 
 // ---- half time and substitutions ----
-let dressed = '';
 /** After a change, the man who came on is the one seen and named. */
 function lineupSeen() {
   const now = state.players.map((p) => p.who).join();
