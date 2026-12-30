@@ -225,3 +225,9 @@ With Half-time on (Match setup, Rules) play stops when half the time is gone. Yo
 so you still go left to right; the other side kicks off and everyone gets some energy back. The squad
 is five, so at 1 to 4 a side there is a bench: change players at the break, or from the pause screen
 (it happens at the next stop). The computer changes its most tired man at the break.
+
+## Practice
+
+Home, Game modes (`src/game/practice.ts`): free play (two of you, no clock), spot shooting (8 shots,
+further and wider, a man in the way from the fifth), beat your man (goals in 60 seconds) and keep
+ball (passes in 45 seconds with one chaser). Best scores are kept on the device.

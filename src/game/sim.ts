@@ -68,7 +68,7 @@ export interface State {
 export function createState(level: Difficulty = 'normal', rand: () => number = Math.random, rules: Rules = defaultRules): State {
   const players: Player[] = [];
   for (const team of [0, 1] as Team[])
-    for (let slot = 0; slot < rules.teamSize; slot++)
+    for (let slot = 0; slot < (team === 1 ? rules.away ?? rules.teamSize : rules.teamSize); slot++)
       players.push({ team, slot, who: slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0, down: 0, stumble: 0, touch: 0, slide: false, rise: 0 });
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,

@@ -1,6 +1,7 @@
 // House rules and tuning. Every "how we played it" choice lives here.
 export const rules = {
   teamSize: 3, // players per side (try 4)
+  away: undefined as number | undefined, // how many of the other side, if not the same (practice)
   goalsToWin: 3,
   matchSeconds: 150, // until "darkness"; a draw then means next goal wins
   noKeeper: true, // nobody may camp in their own goal mouth

@@ -124,3 +124,9 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 .mirrored #controls { flex-direction: row-reverse; }
 .mirrored #pad { transform-origin: right bottom; }
 .mirrored .actions { transform-origin: left bottom; }
+
+/* practice: no match score, and a slim card so the pitch stays clear */
+#game.practice .score { display: none; }
+#game.practice #coach { top: 8px; width: min(320px, 58%); padding: 5px 12px 6px; }
+#game.practice #coach p { font-size: 11px; color: var(--muted); }
+#coach button + button { grid-row: 1 / 3; }

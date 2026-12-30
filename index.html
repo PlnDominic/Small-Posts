@@ -37,7 +37,7 @@
       <div id="kicker-list" hidden></div>
     </div>
     <div id="banner" aria-live="polite"></div>
-    <div id="coach" role="status" hidden><small id="coach-step"></small><strong id="coach-title"></strong><p id="coach-text"></p><button id="coach-skip" type="button">Skip lesson</button></div>
+    <div id="coach" role="status" hidden><small id="coach-step"></small><strong id="coach-title"></strong><p id="coach-text"></p><button id="coach-skip" type="button">Skip lesson</button><button id="coach-ball" type="button" hidden>New ball</button></div>
     <div id="goal-arrow" hidden></div>
     <div id="turn" hidden><div class="phone" aria-hidden="true"></div><strong>Turn your phone sideways</strong><p>You see twice as much pitch, and the goals. If it will not turn, switch off rotation lock.</p><button id="stay" type="button">Play upright</button></div>
     <div id="replay" hidden>
@@ -63,6 +63,7 @@
       <p class="kicker-line">Ghana street football. No referee, no offside.</p>
       <nav class="tiles">
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
+        <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Practice and challenges</small></button>
         <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, place, rules</small></button>
         <button type="button" class="tile" data-open="squad">My squad<small>Names, looks, kit</small></button>
         <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
@@ -119,6 +120,14 @@
         </div>
       </div>
       <footer><p>Tap a row to change it. It is saved on this phone.</p><button type="button" class="go" data-back>Done</button></footer>
+    </div>
+
+    <div class="screen" data-screen="modes" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Game modes</h2></header>
+      <div class="body">
+        <p class="kicker-line">Practice</p>
+        <nav class="tiles modes" id="drills"></nav>
+      </div>
     </div>
 
     <div class="screen" data-screen="subs" hidden>
