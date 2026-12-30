@@ -198,3 +198,5 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .tiles.modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); width: min(100%, 640px); margin-bottom: 10px; }
 .tiles.modes .tile { min-height: 52px; white-space: normal; }
 .tiles.modes .tile small { max-width: 13em; }
+/* these fill the width, so the backdrop stays solid across it */
+#menu[data-on="modes"], #menu[data-on="subs"] { background: rgba(var(--scrim),.92); }
