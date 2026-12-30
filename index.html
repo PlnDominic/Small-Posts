@@ -44,8 +44,10 @@
     <div id="replay" hidden>
       <span class="tag">REPLAY</span>
       <div class="card"><small id="scorer-team">BLUE</small><strong>GOAL</strong><span id="scorer"></span></div>
-      <button id="replay-angle" type="button" aria-label="Change replay angle">🎥 Close</button>
-      <button id="skip" type="button">Skip</button>
+      <div class="replay-actions">
+        <button id="replay-angle" type="button" aria-label="Change replay angle">🎥 Close</button>
+        <button id="skip" type="button">Skip</button>
+      </div>
     </div>
     <div id="controls2" hidden>
       <div id="pad2" class="pad" aria-label="Second player's movement stick"><div class="ring"><div id="knob2" class="knob"></div></div></div>
@@ -108,7 +110,7 @@
         <div data-panel="controls" hidden>
           <div class="rows" data-rows="controls"></div>
           <button type="button" id="lesson" class="quiet wide">Play the first match lesson</button>
-          <p class="how">Stick to run, push it fully to sprint. With Assisted play, point roughly and tap: the pass finds your man and a shot goes for the goal. In Manual, hold Shoot for power and aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it. The bar above the buttons shows the power. Slide up off Shoot to chip the ball, slide up off Pass for a skill move: push the stick forward at a man to lift it over him, any other way to cut past. When the ball is in the air near you, Shoot becomes Head or Volley. Tackle from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U to chip, J to pass, L for through, I for a skill move, P to pause.</p>
+          <p class="how">Stick to run, push it fully to sprint. With Assisted play, point roughly and tap: the pass finds your man and a shot goes for the goal. In Manual, hold Shoot for power and aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it. The bar above the buttons shows the power. Slide up off Shoot to chip the ball, slide up off Pass for a skill move: push the stick forward at a man to lift it over him, any other way to cut past. When the ball is in the air near you, Shoot becomes Head or Volley. Hold Press to chase the opponent and steal an exposed ball. Release to steer again. Tackling from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U to chip, J to pass, L for Through or Press, I for a skill move, P to pause.</p>
         </div>
       </div>
       <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button></footer>

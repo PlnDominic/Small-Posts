@@ -677,8 +677,8 @@ function hud() {
   const up = haveBall || shootout ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
   say('shoot', haveBall ? 'Shoot' : shootout ? 'Dive' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle');
   say('pass', haveBall ? 'Pass' : up ? 'Nod on' : 'Switch');
-  say('through', 'Through');
-  $('through').classList.toggle('off', !haveBall);
+  say('through', haveBall ? 'Through' : 'Press');
+  $('through').classList.toggle('defend', !haveBall);
   const hold = running && !paused && !replay ? (pinned ?? input.charging()) : null;
   for (const id of ['shoot', 'pass', 'through'] as const) {
     $(id).classList.toggle('charging', hold?.kind === id);
@@ -696,7 +696,8 @@ function hud() {
     const his = state.players[state.friend.active]!, has = state.ball.owner === his, high = has ? null : aerial(state, his, 16);
     say('shoot2', has ? 'Shoot' : high === 'head' ? 'Head' : high === 'volley' ? 'Volley' : 'Tackle');
     say('pass2', has ? 'Pass' : high ? 'Nod on' : 'Switch');
-    $('through2').classList.toggle('off', !has);
+    say('through2', has ? 'Through' : 'Press');
+    $('through2').classList.toggle('defend', !has);
     const his2 = running && !paused && !replay ? second.charging() : null;
     for (const id of ['shoot', 'pass', 'through'] as const) {
       $(id + '2').classList.toggle('charging', his2?.kind === id);

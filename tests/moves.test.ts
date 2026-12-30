@@ -109,3 +109,30 @@ describe('new moves', () => {
     expect([...seen]).toEqual(expect.arrayContaining(['skill', 'chip']));
   });
 });
+
+describe('holding Press', () => {
+  it.each([1, -1])('closes down a carrier facing %i and steals without sliding', facing => {
+    const s = open();
+    const defender = me(s);
+    const carrier = s.players.find(p => p.team === 1)!;
+    defender.pos = { x: 38, y: 95 };
+    carrier.pos = { x: 38, y: 70 };
+    carrier.face = { x: 0, y: facing };
+    give(s, carrier);
+    const controls = { ...noControls(), press: true };
+    step(s, controls, DT);
+    expect(defender.vel.y).toBeLessThan(0);
+    expect(s.ball.owner).toBe(carrier);
+    for (let i = 0; i < 180 && s.ball.owner === carrier; i++) step(s, controls, DT);
+    expect(s.ball.owner).toBe(defender);
+    expect(defender.lunge).toBe(0);
+    step(s, controls, DT);
+    expect(s.ball.owner).toBe(defender);
+  });
+
+  it('keeps online pressure active until release', () => {
+    const down = cleanControls({ press: true });
+    expect(used(down).press).toBe(true);
+    expect(hold(down, cleanControls({ press: false })).press).toBe(false);
+  });
+});

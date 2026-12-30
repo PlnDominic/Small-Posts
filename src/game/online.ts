@@ -56,6 +56,7 @@ export function cleanControls(raw: unknown): Controls {
   out.move = { x: x / long, y: y / long };
   out.shoot = typeof c.shoot === 'number' ? power(c.shoot) : null;
   out.pass = c.pass === true; out.through = c.through === true; out.tackle = c.tackle === true; out.swap = c.swap === true;
+  out.press = c.press === true;
   out.sprint = c.sprint === true; out.chip = c.chip === true; out.skill = c.skill === true; out.loft = c.loft === true; out.power = power(c.power);
   return out;
 }

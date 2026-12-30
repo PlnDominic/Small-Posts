@@ -13,6 +13,7 @@ export const KEYS: Record<'one' | 'left' | 'right', Keys> = {
 export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLElement, passBtn: HTMLElement, throughBtn: HTMLElement, mine: () => Keys = () => KEYS.one) {
   let stick = v(), stickId: number | null = null, origin = v();
   let shootStart: number | null = null, shot: number | null = null, pass = false, through = false, loft = false, passStart = 0, throughStart = 0, power = 0, tackle = false, swap = false, owning = false;
+  let pressing = false;
   let chip = false, chipped = false, skill = false, shootY = 0, passY = 0, slid = false;
   const UP = 28; // pixels of slide that turn Shoot into a chip and Pass into a skill move
   const keys = new Set<string>();
@@ -38,9 +39,9 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
   const releaseShoot = () => { if (shootStart !== null) { shot = held(shootStart); chip = chipped; shootStart = null; } chipped = false; };
   // passes go on release: a tap is a short one, a longer hold drives it, the top of the meter lofts it
   const pressPass = () => { if (owning) passStart = performance.now(); else swap = true; };
-  const pressThrough = () => { if (owning) throughStart = performance.now(); else swap = true; };
+  const pressThrough = () => { if (owning) throughStart = performance.now(); else pressing = true; };
   const releasePass = () => { if (passStart) { if (slid) skill = true; else { power = held(passStart); loft = power >= LOFT_AT; pass = true; } passStart = 0; } slid = false; };
-  const releaseThrough = () => { if (throughStart) { power = held(throughStart); loft = power >= LOFT_AT; through = true; throughStart = 0; } };
+  const releaseThrough = () => { pressing = false; if (throughStart) { power = held(throughStart); loft = power >= LOFT_AT; through = true; throughStart = 0; } };
 
   // a finger keeps its button while it slides off the top of it
   const keep = (el: HTMLElement, e: PointerEvent) => { try { el.setPointerCapture(e.pointerId); } catch { /* fine without */ } };
@@ -50,8 +51,15 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) shootBtn.addEventListener(type, releaseShoot);
   passBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); passY = e.clientY; slid = false; keep(passBtn, e); pressPass(); });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) passBtn.addEventListener(type, releasePass);
-  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) throughBtn.addEventListener(type, releaseThrough);
-  throughBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressThrough(); });
+  throughBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    keep(throughBtn, e);
+    pressThrough();
+  });
+  throughBtn.addEventListener('pointerup', releaseThrough);
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    throughBtn.addEventListener(type, () => { pressing = false; throughStart = 0; });
+  }
 
   addEventListener('keydown', (e) => {
     if (document.getElementById('menu')?.hidden === false) return; // the menus keep their keys
@@ -66,7 +74,7 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
     if (k === m.skill) skill = true;
   });
   addEventListener('keyup', (e) => { const k = e.key.toLowerCase(), m = mine(); keys.delete(k); if (m.shoot.includes(k) || k === m.chip) releaseShoot(); if (m.pass.includes(k)) releasePass(); if (m.through.includes(k)) releaseThrough(); });
-  addEventListener('blur', () => { keys.clear(); chipped = slid = false; shootStart = null; passStart = throughStart = 0; stick = v(); stickId = null; moveKnob(0, 0); });
+  addEventListener('blur', () => { keys.clear(); pressing = false; chipped = slid = false; shootStart = null; passStart = throughStart = 0; stick = v(); stickId = null; moveKnob(0, 0); });
 
   const axis = (a: string[], b: string[]) => (b.some((k) => keys.has(k)) ? 1 : 0) - (a.some((k) => keys.has(k)) ? 1 : 0);
   return {
@@ -75,11 +83,12 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
       shootStart !== null && chipped ? { kind: 'shoot', power: held(shootStart), move: 'Chip' } : passStart && slid ? { kind: 'pass', power: held(passStart), move: 'Skill' } : shootStart !== null ? { kind: 'shoot', power: held(shootStart) } : passStart ? { kind: 'pass', power: held(passStart) } : throughStart ? { kind: 'through', power: held(throughStart) } : null,
     read(haveBall: boolean): Controls {
       if (owning && !haveBall) { shootStart = null; passStart = throughStart = 0; }
+      if (haveBall) pressing = false;
       owning = haveBall;
       const m = mine(), key = v(axis(m.left, m.right), axis(m.up, m.down));
       const move = len(key) ? norm(key) : stick;
       // push the stick all the way (or hold shift) to sprint
-      const c: Controls = { move, shoot: shot, pass, through, loft, power, tackle, swap, chip, skill, sprint: keys.has(m.sprint) || (!len(key) && len(move) > 0.97) };
+      const c: Controls = { move, press: pressing, shoot: shot, pass, through, loft, power, tackle, swap, chip, skill, sprint: keys.has(m.sprint) || (!len(key) && len(move) > 0.97) };
       shot = null; pass = through = loft = tackle = swap = chip = skill = false; power = 0;
       return c;
     },
