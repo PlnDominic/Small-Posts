@@ -180,3 +180,12 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .pick .shirt { flex: none; width: 24px; height: 24px; margin-left: auto; clip-path: polygon(22% 0, 38% 0, 50% 12%, 62% 0, 78% 0, 100% 22%, 86% 40%, 78% 34%, 78% 100%, 22% 100%, 22% 34%, 14% 40%, 0 22%); }
 
 .quiet.wide { display: block; width: 100%; margin: 6px 0 0; font-weight: 800; }
+
+/* half time and substitutions */
+#subs-score { font-family: var(--face); font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+#subs-rows { max-width: 560px; }
+.sub .pick { min-height: 40px; }
+.sub i { flex: none; width: 56px; height: 7px; margin-left: auto; transform: skewX(-20deg); background: linear-gradient(90deg, var(--gold) calc(var(--v) * 1%), rgba(var(--tint),.18) 0); }
+.sub b { min-width: 9.5em; text-align: right; font-style: italic; }
+.sub.changed { border-left-color: var(--gold); background: rgba(245,184,28,.18); }
+[data-screen="subs"] { background: rgba(var(--scrim),.9); }

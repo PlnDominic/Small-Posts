@@ -119,16 +119,18 @@ export function buildScene(mirrors = true) {
     };
   }
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
+  const playing: number[] = []; // which of the squad is in each place, after substitutions
   /** Build (or rebuild) one player from how they are meant to look. */
-  function dress(team: number, slot: number, c: Custom) {
+  function dress(team: number, slot: number, c: Custom, who = playing[team * MAX_SIDE + slot] ?? slot) {
     const i = team * MAX_SIDE + slot, old = players[i];
+    playing[i] = who;
     const side = sides[team];
     const kit = { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
     looks[i] = c;
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number });
     // no two builds alike: a little taller, shorter, broader or slighter
     const tall = [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5], broad = [0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5];
-    const build = squads[team][slot]; // tall back, lean winger
+    const build = squads[team][who]; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
@@ -195,10 +197,11 @@ export function buildScene(mirrors = true) {
   };
   const tags = NAMES[0].map(label);
   const tag = new THREE.Group(); tags.forEach((t) => tag.add(t)); scene.add(tag);
-  /** Your own player: new looks and a new name tag. */
-  const customise = (slot: number, c: Custom) => {
+  /** A player's looks, and for your side the name tag. After a substitution `who` is another man of the squad. */
+  const customise = (slot: number, c: Custom, team = 0, who = slot) => {
     if (slot >= MAX_SIDE) return;
-    dress(0, slot, c);
+    dress(team, slot, c, who);
+    if (team) return;
     const next = label(c.name);
     tag.remove(tags[slot]); tags[slot] = next; tag.add(next);
   };

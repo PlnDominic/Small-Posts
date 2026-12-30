@@ -31,6 +31,7 @@ export const OPTIONS = {
   penalty: o('Foul near goal', 'What a foul close to goal gives.', [[0, 'Free kick only'], [15.2, '15 feet']]),
   goalkick: o('Past the goal line', 'When the attackers put it wide.', [[1, 'Goal kick'], [0, 'Play on']]),
   gutter: o('Touchline', 'Gutter on the side, or a kerb you can play off.', [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']]),
+  half: o('Half-time', 'A break to rest and change players.', onOff),
   // display
   theme: o('Theme', 'Dark or light menus. Auto follows your phone.', [[0, 'Auto'], [1, 'Dark'], [2, 'Light']], 'choices'),
   camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
@@ -52,7 +53,7 @@ export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball', 'kit', 'rival'],
-  rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter'],
+  rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'crowd', 'shouts'],
   controls: ['buttons', 'side', 'reports'],

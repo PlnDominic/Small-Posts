@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createState, step, noControls, give, crossedGoal, goalY, FIELD, GOAL, type State, LOFT_AT } from '../src/game/sim';
+import { createState, step, noControls, give, crossedGoal, goalY, secondHalf, substitute, bench, ratings, FIELD, GOAL, type State, LOFT_AT } from '../src/game/sim';
 import { rules } from '../src/game/rules';
 import { v, dist } from '../src/game/vec';
 
@@ -104,6 +104,7 @@ describe('a whole match', () => {
       let goals = 0;
       for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) {
         step(s, noControls(), 1 / 60);
+        secondHalf(s);
         goals = s.score[0] + s.score[1];
         for (const p of s.players) expect(Number.isFinite(p.pos.x + p.pos.y)).toBe(true);
       }
@@ -220,14 +221,14 @@ describe('match settings', () => {
     for (const teamSize of [1, 2, 3, 4, 5])
       for (const keeper of [false, true]) {
         const s = createState('expert', seeded(teamSize * 77 + 1), { ...quiet, teamSize, keeper, noKeeper: !keeper, matchSeconds: 90 });
-        for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) step(s, noControls(), 1 / 60);
+        for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) { step(s, noControls(), 1 / 60); secondHalf(s); }
         expect(s.phase).toBe('over');
         expect(s.players.length).toBe(teamSize * 2);
       }
   });
   it('ends on the first goal in golden goal', () => {
     const s = createState('normal', seeded(5), { ...quiet, goalsToWin: 1 });
-    for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) step(s, noControls(), 1 / 60);
+    for (let i = 0; i < 60 * 900 && s.phase !== 'over'; i++) { step(s, noControls(), 1 / 60); secondHalf(s); }
     expect(s.score[0] + s.score[1]).toBe(1);
   });
   const lunge = (patch: Partial<typeof rules>, y: number) => {
@@ -421,5 +422,41 @@ describe('holding Pass', () => {
   it('lofts from the mark at the top of the meter', () => {
     expect(speed(LOFT_AT, true).height).toBeGreaterThan(12);
     expect(speed(0.6).height).toBeLessThan(10); // long ground passes already skip a little
+  });
+});
+
+describe('half-time and substitutions', () => {
+  it('stops at half the time, then the other side kicks off with rested legs', () => {
+    const s = playing();
+    s.time = s.rules.matchSeconds / 2 + 0.01;
+    for (const p of s.players) p.energy = 0.4;
+    run(s, 0.1);
+    expect(s.phase).toBe('half');
+    const left = s.time;
+    run(s, 2);
+    expect(s.time).toBe(left);
+    secondHalf(s);
+    expect(s.half).toBe(2);
+    expect(s.kickoff).toBe(1);
+    expect(s.players[0]!.energy).toBeGreaterThan(0.7);
+    run(s, 10);
+    expect(s.phase).not.toBe('half');
+  });
+  it('waits for play to stop before a man comes on', () => {
+    const s = playing();
+    const on = bench(s, 0)[0]!;
+    expect(substitute(s, 0, 1, on)).toBe(true);
+    expect(s.players[1]!.who).toBe(1);
+    expect(bench(s, 0)).not.toContain(on);
+    s.time = s.rules.matchSeconds / 2 + 0.01;
+    run(s, 0.1);
+    secondHalf(s);
+    expect(s.players[1]!.who).toBe(on);
+    expect(ratings(s.players[1]!).name).toBe('Fiifi');
+  });
+  it('will not bring on a man already playing, and five a side has no bench', () => {
+    const s = playing();
+    expect(substitute(s, 0, 0, 1)).toBe(false);
+    expect(bench(createState('normal', seeded(), { ...rules, teamSize: 5 }), 0)).toEqual([]);
   });
 });

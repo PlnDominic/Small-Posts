@@ -121,11 +121,21 @@
       <footer><p>Tap a row to change it. It is saved on this phone.</p><button type="button" class="go" data-back>Done</button></footer>
     </div>
 
+    <div class="screen" data-screen="subs" hidden>
+      <header><button type="button" class="back" id="subs-back">‹ Back</button><h2 id="subs-title">Half time</h2></header>
+      <div class="body">
+        <p id="subs-score"></p>
+        <div class="rows" id="subs-rows"></div>
+      </div>
+      <footer><p id="subs-help"></p><button type="button" id="second" class="go">Second half</button></footer>
+    </div>
+
     <div class="screen" data-screen="pause" hidden>
       <h2 class="big">Paused</h2>
       <p id="pause-score"></p>
       <nav class="tiles">
         <button type="button" id="resume" class="tile main">Continue</button>
+        <button type="button" id="subs-open" class="tile">Substitutions</button>
         <button type="button" id="restart" class="tile">Start again</button>
         <button type="button" class="tile" data-open="settings">Settings</button>
         <button type="button" class="tile" data-home>Quit match</button>

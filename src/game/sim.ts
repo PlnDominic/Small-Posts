@@ -27,7 +27,9 @@ export const posts = (half: number = GOAL.half): Vec[] => ([0, 1] as Team[]).fla
 const KERB = 34; // a ball rolling slower than this comes back off the kerb, not into the gutter
 
 export interface Player {
-  team: Team; slot: number; pos: Vec; vel: Vec; face: Vec;
+  team: Team; slot: number;
+  who: number; // which of the squad is playing here (a substitute keeps the position)
+  pos: Vec; vel: Vec; face: Vec;
   cooldown: number; // cannot take the ball
   lunge: number; stun: number; think: number; aiMove: Vec; step: number;
   energy: number; // 1 fresh .. 0 spent
@@ -48,7 +50,7 @@ export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false
 
 export type GameEvent =
   | 'kick' | 'pass' | 'tackle' | 'post' | 'net' | 'goal' | 'gutter' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
-export type Phase = 'ready' | 'play' | 'goal' | 'gutter' | 'goalkick' | 'foul' | 'over';
+export type Phase = 'ready' | 'play' | 'goal' | 'gutter' | 'goalkick' | 'foul' | 'half' | 'over';
 
 export interface State {
   rules: Rules; level: Difficulty;
@@ -59,18 +61,20 @@ export interface State {
   penalty: boolean; // the free kick being set up is a penalty
   swing: Swing | null;
   lastPlayer: number; scorer: number; taker: number | null; // taker: who you picked for a set piece
+  half: 1 | 2; started: Team; // which half, and who kicked off the first
+  changes: { team: Team; slot: number; who: number }[]; // substitutions waiting for play to stop
 }
 
 export function createState(level: Difficulty = 'normal', rand: () => number = Math.random, rules: Rules = defaultRules): State {
   const players: Player[] = [];
   for (const team of [0, 1] as Team[])
     for (let slot = 0; slot < rules.teamSize; slot++)
-      players.push({ team, slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0, down: 0, stumble: 0, touch: 0, slide: false, rise: 0 });
+      players.push({ team, slot, who: slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0, down: 0, stumble: 0, touch: 0, slide: false, rise: 0 });
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,
     penalty: false, swing: null, score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
     message: rules.goalsToWin === 1 ? 'Golden goal! First goal wins' : 'Small poles! First to ' + rules.goalsToWin,
-    events: [], rand, swapLock: 0, wantTackle: 0, lastPlayer: 0, scorer: 0, taker: null,
+    events: [], rand, swapLock: 0, wantTackle: 0, lastPlayer: 0, scorer: 0, taker: null, half: 1, started: 0, changes: [],
   };
   setKickoff(s, 0);
   return s;
@@ -101,7 +105,48 @@ export function nearest(s: State, team: Team, to: Vec, skip?: Player): Player {
   return best ?? s.players[0];
 }
 
-export const ratings = (p: Player) => squads[p.team][p.slot % squads[p.team].length];
+export const ratings = (p: Player) => squads[p.team][p.who % squads[p.team].length];
+
+/** Who is sitting out, and could come on. */
+export const bench = (s: State, team: Team) => squads[team].map((_, i) => i)
+  .filter((i) => !s.players.some((p) => p.team === team && p.who === i) && !s.changes.some((c) => c.team === team && c.who === i));
+const stopped = (s: State) => s.phase !== 'play';
+
+/** Bring a man off the bench. It happens at once if play has stopped, otherwise at the next stop. */
+export function substitute(s: State, team: Team, slot: number, who: number): boolean {
+  const out = s.players.find((p) => p.team === team && p.slot === slot);
+  s.changes = s.changes.filter((c) => !(c.team === team && c.slot === slot));
+  if (!out || out.who === who) return false;
+  if (!bench(s, team).includes(who)) return false;
+  s.changes.push({ team, slot, who });
+  if (stopped(s)) makeChanges(s);
+  return true;
+}
+
+function makeChanges(s: State) {
+  for (const c of s.changes) {
+    const p = s.players.find((q) => q.team === c.team && q.slot === c.slot);
+    if (p) { p.who = c.who; p.energy = 1; p.down = p.stumble = p.rise = p.lunge = p.stun = 0; }
+  }
+  s.changes = [];
+}
+
+/** After the break: the other side kicks off, and everyone has had a rest. Same ends, so you still go left to right. */
+export function secondHalf(s: State) {
+  if (s.phase !== 'half') return;
+  makeChanges(s);
+  s.half = 2;
+  for (const p of s.players) p.energy = Math.min(1, p.energy + 0.35);
+  setKickoff(s, (1 - s.started) as Team);
+  s.phase = 'ready'; s.timer = 1.6; s.message = 'Second half!';
+}
+
+/** The other side freshens up at the break: its most tired man off, the best legs on the bench on. */
+function theirChange(s: State) {
+  const off = s.players.filter((p) => p.team === 1 && p.slot !== 0).sort((a, b) => a.energy - b.energy)[0];
+  const on = bench(s, 1).sort((a, b) => squads[1][b]!.stamina - squads[1][a]!.stamina)[0];
+  if (off && on !== undefined && off.energy < 0.8) substitute(s, 1, off.slot, on);
+}
 export const isKeeper = (s: State, p: Player) => s.rules.keeper && s.rules.teamSize > 1 && p.slot === s.rules.teamSize - 1;
 /** A small random miss: the worse the rating, the wider. */
 const stray = (s: State, dir: Vec, rating: number) => rotate(dir, (s.rand() - 0.5) * ((99 - rating) / 99) * 0.16);
@@ -582,7 +627,8 @@ function updateActive(s: State, c: Controls, dt: number) {
 
 export function step(s: State, c: Controls, dt: number) {
   s.events = [];
-  if (s.phase === 'over') return;
+  if (s.phase === 'over' || s.phase === 'half') return;
+  if (s.changes.length && stopped(s)) makeChanges(s);
   if (s.phase === 'ready') {
     s.timer -= dt;
     if (s.kickoff === 0 && (c.pass || c.through || c.shoot !== null || c.tackle || c.swap)) s.timer = Math.min(s.timer, 0);
@@ -655,6 +701,11 @@ export function step(s: State, c: Controls, dt: number) {
   // play
   if (!s.suddenDeath) {
     s.time = Math.max(0, s.time - dt);
+    if (s.rules.halfTime && s.half === 1 && s.time > 0 && s.time <= s.rules.matchSeconds / 2) {
+      s.phase = 'half'; s.message = 'Half time'; s.swing = null; s.events.push('whistle');
+      theirChange(s);
+      return;
+    }
     if (s.time === 0) {
       if (s.score[0] !== s.score[1]) return finish(s);
       s.suddenDeath = true; s.events.push('dark');

@@ -1,11 +1,11 @@
-import { createState, step, noControls, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
+import { createState, step, noControls, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
 import type { Park } from './three/park';
-import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, type Custom } from './three/look';
+import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, defaults, lookIndex, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
@@ -84,7 +84,7 @@ const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
     ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'),
-    keeper, noKeeper: !keeper, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
+    keeper, noKeeper: !keeper, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
 
@@ -135,7 +135,7 @@ function start(again = false, teach = !learnt()) {
   lineUp();
   lesson = teach ? newLesson() : null;
   if (lesson) { // two a side, no end to it, and nothing that stops play
-    state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), goalsToWin: 99, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
+    state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), goalsToWin: 99, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
     state.timer = 0;
     previous = current = capture(state);
   }
@@ -172,11 +172,12 @@ addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (menu.on() === null) pause();
   else if (menu.on() === 'pause') resume();
-  else if (menu.on() !== 'home' && menu.on() !== 'full') menu.back();
+  else if (menu.on() !== 'home' && menu.on() !== 'full' && !(menu.on() === 'subs' && atBreak())) menu.back();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-const slotName = (slot: number) => `${mine[slot].number} ${NAMES[0][slot]}`;
+const whoIn = (slot: number) => state.players.find((p) => p.team === 0 && p.slot === slot)?.who ?? slot;
+const slotName = (slot: number) => `${mine[whoIn(slot)].number} ${NAMES[0][slot]}`;
 
 // ---- your squad: names, numbers and looks, kept on this device ----
 const mine = loadSquad();
@@ -232,6 +233,60 @@ for (let slot = 0; slot < mine.length; slot++) {
   $('kicker-list').append(b);
 }
 mine.forEach((c, slot) => view?.customise(slot, c));
+
+// ---- half time and substitutions ----
+let dressed = '';
+/** After a change, the man who came on is the one seen and named. */
+function lineupSeen() {
+  const now = state.players.map((p) => p.who).join();
+  if (now === dressed) return;
+  const before = dressed.split(',');
+  state.players.forEach((p, i) => {
+    if (String(p.who) === (before[i] ?? String(p.slot))) return;
+    const look = p.team === 0 ? mine[p.who] : defaults(lookIndex(1, p.who));
+    NAMES[p.team][p.slot] = p.team === 0 ? look.name : squads[1][p.who].name;
+    view?.customise(p.slot, look, p.team, p.who);
+  });
+  dressed = now;
+  [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
+}
+const atBreak = () => state.phase === 'half';
+function showSubs() {
+  const half = atBreak();
+  $('subs-title').textContent = half ? 'Half time' : 'Substitutions';
+  $('subs-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
+  $('subs-back').hidden = half;
+  $('second').hidden = !half;
+  const spare = bench(state, 0).length + state.changes.filter((c) => c.team === 0).length;
+  $('subs-help').textContent = !spare ? 'Everyone is playing: no one on the bench at this team size.'
+    : half ? 'Tap a player to bring on someone else.' : 'Tap a player to change him. It happens when play stops.';
+  $('subs-rows').replaceChildren(...state.players.filter((p) => p.team === 0).map((p) => {
+    const next = state.changes.find((c) => c.team === 0 && c.slot === p.slot)?.who;
+    const fresh = Math.round(p.energy * 100);
+    const row = document.createElement('div');
+    row.className = 'row sub' + (next === undefined ? '' : ' changed');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pick'; b.disabled = !spare;
+    b.setAttribute('aria-label', `${mine[p.who].name}, ${fresh}% fresh`);
+    const name = Object.assign(document.createElement('span'), { textContent: `${mine[p.who].number} ${mine[p.who].name} · ${squads[0][p.who].role}` });
+    const bar = document.createElement('i'); bar.style.setProperty('--v', String(fresh));
+    const on = Object.assign(document.createElement('b'), { textContent: next === undefined ? `${fresh}% fresh` : `${mine[next].name} on` });
+    b.append(name, bar, on);
+    b.addEventListener('click', () => {
+      // round the bench and back to the man already there
+      const free = [...bench(state, 0), ...(next === undefined ? [] : [next])].sort((x, y) => x - y);
+      const after = next === undefined ? free[0] : free[free.indexOf(next) + 1];
+      state.changes = state.changes.filter((c) => !(c.team === 0 && c.slot === p.slot));
+      if (after !== undefined) substitute(state, 0, p.slot, after);
+      showSubs();
+    });
+    row.append(b);
+    return row;
+  }));
+}
+$('subs-open').addEventListener('click', () => { showSubs(); menu.open('subs'); });
+$('subs-back').addEventListener('click', () => menu.back());
+$('second').addEventListener('click', () => { secondHalf(state); previous = current = capture(state); history = []; menu.go(null); input.read(false); });
 
 // ---- the screens ----
 const menu = createMenu(
@@ -371,6 +426,8 @@ function learn(l: Lesson, controls: Controls) {
 }
 
 function frame(now: number) {
+  lineupSeen();
+  if (running && !paused && !replay && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += dt; last = now;
   while (acc >= STEP) { acc -= STEP; tick(); }

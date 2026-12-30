@@ -218,3 +218,10 @@ private Vercel Blob store `small-poles` under `crash/`, until a daily clean-up (
 dashboard under Storage. Players can switch this off (Settings, Controls), and `privacy.html` says
 all of this. Copies of the game not on `*.vercel.app` send nothing. This replaces the earlier
 position that the game collects nothing.
+
+## Half-time and substitutions
+
+With Half-time on (Match setup, Rules) play stops when half the time is gone. You keep the same ends,
+so you still go left to right; the other side kicks off and everyone gets some energy back. The squad
+is five, so at 1 to 4 a side there is a bench: change players at the break, or from the pause screen
+(it happens at the next stop). The computer changes its most tired man at the break.
