@@ -1,3 +1,4 @@
+import { footing } from './footing';
 import { exertion } from './exertion';
 import { sandBed } from './sand';
 import { fittedKit } from './tailoring';
@@ -290,6 +291,7 @@ export function buildScene(mirrors = true) {
   const ground = contactShadows(scene, MAX_SIDE * 6 + 1);
   const sole = new THREE.Vector3(), direction = new THREE.Vector3();
   const contacts: Parameters<typeof ground>[0] = [];
+  const plant = players.map(() => footing());
   const feet = ['footL', 'footR'] as const;
 
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.82, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
@@ -363,6 +365,7 @@ export function buildScene(mirrors = true) {
   function update(s: State, dt: number, snap = false) {
     clock += dt;
     contacts.length = 0;
+    ball.position.set(wx(s.ball.pos.x), R + s.ball.z * S, wz(s.ball.pos.y));
     const wet = rainAt(weather, s.rules.matchSeconds - s.time);
     const active = !snap && !replaying && showcase === null && s.phase === 'play' && dt > 0;
     goals.forEach((g) => g.set(s.rules.goalHalf * S, s.rules.poles));
@@ -451,6 +454,10 @@ export function buildScene(mirrors = true) {
       }
       contacts.push({ x, z, r: .78, lift: m.root.position.y, opacity: .68 });
       for (let j = 0; j < 2; j++) {
+        const grounded = !snap && !down && sliding[i] < .02 && !header && !volley && p.act !== 4;
+        const carrier = s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot;
+        const striking = j === 1 && Math.abs(kicking[i] - .6) < .13;
+        plant[i](m, j, grounded, carrier || striking ? ball.position : null);
         const bone = m.bones[feet[j]];
         bone.updateWorldMatrix(true, false);
         sole.set(0, -.087, .052).applyMatrix4(bone.matrixWorld);
@@ -483,7 +490,6 @@ export function buildScene(mirrors = true) {
     if ((s.events.includes('post') || s.events.includes('miss')) && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
 
     const b = s.ball.pos;
-    ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
     loose.update(ball.position, dt);
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
     if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
