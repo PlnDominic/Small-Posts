@@ -26,24 +26,46 @@ function section(y: number, k: number) {
   return a[k]+(b[k]-a[k])*t*t*(3-2*t)+(b[0]-a[0])*t*(1-t)*((1-t)*m-t*n);
 }
 
+// Face indices are persisted in saves. Lengths and offsets are millimetres.
+const profiles = [
+  // jaw, eye spacing/2, eye Y, nose scale, lip scale, mouth half-width, nose tip, cheek, hairline,
+  // eye half-width, tilt, lid height, brow height, arch, mouth Y
+  [-.02, 31.5, 21, 1, 1.18, 25, 17, 5, 78, 16, .32, 5.5, 15, 4, -40],
+  [.075, 31, 18, 1.06, 1.1, 28, 15, 6, 72, 14.4, .58, 4.7, 14, 5, -39],
+  [-.065, 29.5, 22, .91, .87, 24, 19, 3, 75, 14.8, .78, 5, 15, 6, -43],
+  [.055, 32.5, 20, 1.1, .93, 28, 16, 4, 83, 15.7, .72, 6.4, 17, 3, -41],
+  [.018, 30.5, 17, .96, .97, 26, 18, 5, 71, 14.1, .15, 4.4, 13, 4, -40],
+  [.115, 32, 19, 1.14, .95, 29, 16, 4, 74, 15, .1, 4.6, 14, 2, -42],
+  [-.085, 33, 21, .99, 1.06, 26, 19, 8, 80, 15.8, 1.1, 5.7, 16, 6, -39],
+  [-.11, 30, 18, .94, 1.14, 25, 17, 6, 73, 14.7, .85, 4.8, 15, 3, -40],
+  [.04, 32, 22, 1.03, .88, 27, 20, 7, 79, 15, 1.25, 4.3, 13, 5, -43],
+  [-.035, 29, 23, .88, 1.1, 24, 21, 4, 85, 14.3, .48, 5.8, 16, 3, -44],
+  [.025, 33, 17, 1.09, 1.16, 28, 15, 7, 77, 16.1, .6, 6.1, 17, 5, -38],
+  [.13, 31, 20, 1.16, 1.02, 30, 18, 5, 82, 15.5, .2, 4.5, 13, 3, -41],
+  [.09, 30, 19, .92, .94, 26, 20, 7, 78, 14.5, .8, 4.6, 14, 4, -42],
+  [-.105, 32, 20, 1.02, 1.08, 25, 16, 5, 73, 16, 1.2, 5.7, 16, 5, -40],
+  [.065, 33, 18, 1.18, 1.2, 30, 16, 6, 81, 15, .15, 4.8, 14, 2, -39],
+  [-.045, 30, 23, .96, .92, 26, 18, 9, 76, 14.8, 1, 5, 14, 6, -44],
+  [.095, 32, 20, 1.07, 1.03, 29, 17, 6, 74, 15.6, .55, 6, 17, 4, -41],
+] as const;
+
 // The face is one continuous surface. Eyelids and lips follow its depth so that
 // their outlines still sit on the cheeks when viewed in profile.
 export function sculpt(look: Custom, lightweight = false) {
   const id = look.face, style = HAIR[look.hair], skin = colour(SKIN_TONES[look.skin]);
-  const jaw = [-.02, .075, -.065, .055, .018][id];
-  const eye = [31.5, 31, 29.5, 32.5, 30.5][id], eyeY = [21, 18, 22, 20, 17][id];
-  const nose = [1, 1.06, .91, 1.1, .96][id], lips = [1.18, 1.1, .87, .93, .97][id];
-  const mouth = [25, 28, 24, 28, 26][id], smile = id === 3;
+  const [jaw, eye, eyeY, nose, lips, mouth, projection, cheekbone, hairY,
+    eyeWidth, tilt, lidHeight, brow, arch, mouthY] = profiles[id];
+  const smile = id === 3 || id === 10 || id === 16;
   const width = (y: number) => section(y, 1) * (1 + jaw*gauss((y+39)/39));
   function depth(x: number, y: number) {
     const u = abs(x), r = u / width(y), a = section(y, 2), b = section(y, 3);
     const z = (a+b)/2+(a-b)*.5*pow(max(0, 1-r*r), .36);
     const bridge = (6*gauss((y-10)/25)+4*gauss((y+3)/14))*gauss(x/10);
-    const tip = [17,15,19,16,18][id]*gauss((y+12)/12)*gauss(x/(13*nose));
+    const tip = projection*gauss((y+12)/12)*gauss(x/(13*nose));
     const wing = 11*gauss((u-14*nose)/7.3)*gauss((y+16)/8);
     const sockets = -5*gauss((u-eye)/18)*gauss((y-eyeY)/12);
     const ridge = 4*gauss((u-eye)/23)*gauss((y-eyeY-16)/10);
-    const cheek = [5,6,3,4,5][id]*gauss((u-41)/21)*gauss((y+2)/16);
+    const cheek = cheekbone*gauss((u-41)/21)*gauss((y+2)/16);
     const muzzle = 6*gauss(x/30)*gauss((y+40)/15)+4*gauss(x/23)*gauss((y+68)/10);
     return z + (bridge+tip+wing+sockets+ridge+cheek+muzzle)*(1-smooth(r,.76,1));
   }
@@ -82,7 +104,7 @@ export function sculpt(look: Custom, lightweight = false) {
   const curly = style === 'Coils' || style === 'Afro';
   const hairline = (a: number) => {
     const t=abs(Math.atan2(sin(a),cos(a)));
-    return [78,72,75,83,71][id] - 8*min(t,1)**2 - 23*smooth(t,.79,.89)
+    return hairY - 8*min(t,1)**2 - 23*smooth(t,.79,.89)
       - 28*smooth(t,1.03,1.30) - 49*smooth(t,1.56,2.27);
   };
   // Sample the centre of the face more densely than the rear of the skull.
@@ -99,7 +121,8 @@ export function sculpt(look: Custom, lightweight = false) {
       tone.lerp(colour('#cb7050'),.055*gauss((abs(x)-43)/18)*gauss((y+2)/14));
       const chin = smooth(-y, id===3?65:67,76)*(1-smooth(abs(x),12,27));
       const line = smooth(-y+abs(x)*.62,68,80)*smooth(z,15,50);
-      const stubble = id===4?line*.94:id===3?chin*.92:id===2?chin*.52:.05*line;
+      const stubble = id===12?line*.98:id===15?chin*.93:id===11?smooth(-y+abs(x)*.65,52,68)*smooth(z,10,44):
+        id===9?max(chin,line*.45):id===5?line*.72:id===8?chin*.8:id===4?line*.94:id===3?chin*.92:id===2?chin*.52:.05*line;
       tone.lerp(ink,stubble*(.91+.09*noise(pos.length)));
     }
     const fade = smooth(y-hairline(a), -1, 2+20*smooth(abs(a),.8,1.6));
@@ -125,11 +148,10 @@ export function sculpt(look: Custom, lightweight = false) {
       point(x,y,depth(x,y)+1.15,blend(ink,skin,.08+.32*v));
     },side<0);
     // The almond-shaped eye closes along the lower lid when blinking.
-    const eyeWidth = [16,14.4,14.8,15.7,14.1][id];
     function lid(t:number) {
       const x=side*(eye+t*eyeWidth), w=pow(max(.0001,1-t*t),.67);
-      const centre=eyeY+t*[.32,.58,.78,.72,.15][id];
-      return {x,w,low:centre-3.6*w,high:centre+[5.5,4.7,5,6.4,4.4][id]*w};
+      const centre=eyeY+t*tilt;
+      return {x,w,low:centre-3.6*w,high:centre+lidHeight*w};
     }
     grid(24,8,(u,v)=>{
       const t=u*2-1,{x,w,low,high}=lid(t), y=low+(high-low)*v;
@@ -149,7 +171,7 @@ export function sculpt(look: Custom, lightweight = false) {
     // Arched brows with tapered tails.
     grid(24,4,(u,v)=>{
       const x=side*(13.5+43*u), h=(3.2+.6*sin(u*PI))*(1-smooth(u,.62,1))*(.55+.45*smooth(u,0,.13))*(.84+.23*noise(u*201));
-      const y=eyeY+[15,14,15,17,13][id]+[4,5,6,3,4][id]*sin(PI*u)-u*2+(2*v-1)*h;
+      const y=eyeY+brow+arch*sin(PI*u)-u*2+(2*v-1)*h;
       point(x,y,depth(x,y)+.65+.8*sin(PI*v),blend(ink,skin,v===0||v===1?.24:.015));
     },side<0);
   }
@@ -157,7 +179,7 @@ export function sculpt(look: Custom, lightweight = false) {
   for (const layer of [-1,0,1]) {
     grid(36,6,(u,v)=>{
       const t=u*2-1, x=t*mouth, f=pow(max(.0001,1-t*t),1.1);
-      const y0=[-40,-39,-43,-41,-40][id]+(smile?3:.15)*t*t-.3*cos(t*PI*2)*f;
+      const y0=mouthY+(smile?3:.15)*t*t-.3*cos(t*PI*2)*f;
       const thick=layer===1?8.6-2.3*gauss(t/.23):9.8;
       const y=y0+f*(layer===0?(v-.5)*opening:layer*(opening*.5+v*thick*lips));
       const z=depth(x,y)+.65+f*(layer===0?2.1:2.3*(1-v)+3.4*sin(PI*v));
@@ -166,7 +188,7 @@ export function sculpt(look: Custom, lightweight = false) {
       point(x,y,z,layer===0?(smile&&abs(t)<.78&&v>.12?colour('#f7ede5'):ink):lip);
     },layer<0);
   }
-  if (id===3||id===4||id===2) {
+  if ([2,3,4,5,8,9,11,12,14,15].includes(id)) {
     for (const side of [-1,1]) grid(24,3,(u,v)=>{
       const x=side*(2+24*u),y=-28-8*u*u+v*(2.6+sin(PI*u));
       point(x,y,depth(x,y)+.56,blend(skin,ink,.45+.37*noise(pos.length)));

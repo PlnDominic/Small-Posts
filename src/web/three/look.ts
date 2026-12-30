@@ -3,7 +3,7 @@ import { KITS } from '../kits';
 import { picked } from '../../game/squad';
 export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'Dreadlocks', 'Braids', 'High top', 'Tied locs', 'Coils'] as const;
 export type Hair = (typeof HAIR)[number];
-export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow'] as const;
+export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow', 'Square', 'Diamond', 'Tapered', 'Angular', 'Oblong', 'Soft oval', 'Strong jaw', 'Chiselled', 'Heart', 'Wide oval', 'High cheeks', 'Rounded jaw'] as const;
 export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616', '#955d37', '#75442a'];
 export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222', '#dc2135', '#1849bf', '#f33234', '#ebff30', '#ff9912', '#ff316b', '#b7eafa'];
 
@@ -22,8 +22,9 @@ export const PLAYERS = SQUAD * 2;
 /** Where a player's starting look is kept. */
 export const lookIndex = (team: number, who: number) => team * SQUAD + who;
 // Assign by roster identity so a transfer or substitution never changes the look.
+const rosterAvatar = [2, 0, 13, 3, 16, 1, 6, 10, 8, 9, 7, 11];
 export function defaults(i: number): Custom {
-  const { build, hair, face, skin, boots } = AVATARS[i % AVATARS.length];
+  const { build, hair, face, skin, boots } = AVATARS[rosterAvatar[i]];
   return { name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i],
     jersey: i, build, hair, face, skin, boots };
 }
@@ -44,6 +45,18 @@ export const AVATARS = [
   { title: 'Tetteh', build: 3, hair: 0, face: 4, skin: 2, boots: 7 },
   { title: 'Kobby', build: 4, hair: 3, face: 1, skin: 5, boots: 9 },
   { title: 'Sena', build: 1, hair: 8, face: 2, skin: 0, boots: 11 },
+  { title: 'Lidin', build: 2, hair: 7, face: 5, skin: 3, boots: 8 },
+  { title: 'Ben', build: 1, hair: 4, face: 6, skin: 7, boots: 10 },
+  { title: 'Cyrus', build: 3, hair: 5, face: 7, skin: 5, boots: 11 },
+  { title: 'Suncity', build: 5, hair: 6, face: 8, skin: 1, boots: 6 },
+  { title: 'Richie', build: 3, hair: 2, face: 9, skin: 4, boots: 9 },
+  { title: 'Anokye', build: 4, hair: 1, face: 10, skin: 2, boots: 7 },
+  { title: 'Damptey', build: 2, hair: 9, face: 11, skin: 5, boots: 5 },
+  { title: 'Kojo', build: 3, hair: 1, face: 12, skin: 3, boots: 10 },
+  { title: 'Nii', build: 1, hair: 3, face: 13, skin: 2, boots: 8 },
+  { title: 'Yaw', build: 2, hair: 6, face: 14, skin: 5, boots: 7 },
+  { title: 'Kwame', build: 5, hair: 8, face: 15, skin: 4, boots: 6 },
+  { title: 'Kofi', build: 4, hair: 4, face: 16, skin: 0, boots: 11 },
 ];
 export function avatarIndex(c: Custom) {
   return AVATARS.findIndex(a => a.build === c.build && a.hair === c.hair &&
@@ -74,21 +87,24 @@ function previousLook(i: number) {
   };
 }
 
-const KEY = 'small-poles-squad-12-v2';
+const KEY = 'small-poles-squad-12-v3';
 export function loadSquad(): Custom[] {
-  let saved: unknown[] = [], legacy = false;
+  let saved: unknown[] = [], version = 3;
   try {
     const current = localStorage.getItem(KEY);
-    legacy = current === null;
-    const x = JSON.parse(current ?? localStorage.getItem('small-poles-squad-12') ?? '[]');
+    const prior = current ?? localStorage.getItem('small-poles-squad-12-v2');
+    version = current !== null ? 3 : prior !== null ? 2 : 1;
+    const x = JSON.parse(prior ?? localStorage.getItem('small-poles-squad-12') ?? '[]');
     if (Array.isArray(x)) saved = x;
   } catch { /* no storage here */ }
   return Array.from({ length: PLAYERS }, (_, i) => {
     const raw = saved[i];
-    if (!legacy || !raw || typeof raw !== 'object') return clean(raw, i);
-    const old = previousLook(i);
+    if (version === 3 || !raw || typeof raw !== 'object') return clean(raw, i);
+    // The previous roster cycled through the first five presets.
+    const old = version === 2 ? AVATARS[i % 5] : previousLook(i);
     const player = clean({ ...old, ...raw }, i);
-    if (Object.keys(old).some(key => player[key as keyof typeof old] !== old[key as keyof typeof old])) return player;
+    const unchanged = (['build', 'hair', 'face', 'skin', 'boots'] as const).every(key => player[key] === old[key]);
+    if (!unchanged) return player;
     const { name, number, jersey } = player;
     return { ...defaults(i), name, number, jersey };
   });

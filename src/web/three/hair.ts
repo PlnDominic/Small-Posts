@@ -19,7 +19,12 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     const profile = [[0.35, -0.062], [0.47, -0.036], [0.48, 0.025], [0.46, 0.033], [0.39, 0.038], [0, 0.041]];
     const top = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(size.x * r, h)), 18);
     top.scale(1.16, 1, 1.08 * size.z / size.x);
-    place(top, new THREE.Vector3(centre.x, box.max.y, centre.z));
+    place(top, new THREE.Vector3(0, .119, .003));
+    for (let i = 0; i < 100; i++) {
+      const a = i * 2.4, r = Math.sqrt(i / 100);
+      place(new THREE.IcosahedronGeometry(.009, 0),
+        new THREE.Vector3(.064 * Math.cos(a) * r, .156 - .006 * r, .075 * Math.sin(a) * r));
+    }
   } else if (style === 'Tied locs') {
     place(new THREE.SphereGeometry(.081, 16, 10).scale(1, .77, 1.16), new THREE.Vector3(centre.x, centre.y - .027, centre.z));
     const knot = new THREE.Vector3(centre.x, box.max.y - 0.003, centre.z - size.z * 0.31);
@@ -57,33 +62,33 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
   } else if (style === 'Short twists') {
     every(130).forEach((p, i) => place(new THREE.IcosahedronGeometry(0.011 + rand(i) * 0.006, 0), p.clone().setY(p.y + 0.006)));
   } else if (style === 'Dreadlocks') {
-    every(110).forEach((p, i) => {
-      // none over the face: there the close crop shows, and the locks fall behind it
-      if (p.z > centre.z + size.z * 0.08) return;
-      const long = 0.11 + rand(i) * 0.08;
-      // thick at the root, fine at the tip
-      const g = new THREE.CylinderGeometry(0.0058, 0.0016, long, 6, 5);
-      g.translate(0, -long / 2, 0);
-      // each lock hangs in its own slight curve
-      const at = g.attributes.position, bend = (rand(i + 7) - 0.5) * 1.1, out = (rand(i + 19) - 0.5) * 0.9;
-      for (let k = 0; k < at.count; k++) { const t = -at.getY(k) / long; at.setX(k, at.getX(k) + (bend * t * t + 0.07 * Math.sin(t * 7 + i)) * long); at.setZ(k, at.getZ(k) + (out * t * t + 0.07 * Math.cos(t * 6 + i)) * long); }
-      g.computeVertexNormals();
-      g.rotateX((p.z - centre.z) * -2.4); g.rotateZ((p.x - centre.x) * 2.4);
-      // swing out from the scalp before falling, so a lock lies over the head and not through it
-      const away = new THREE.Vector2(p.x - centre.x, Math.min(0, p.z - centre.z)).normalize();
-      for (let k = 0; k < at.count; k++) {
-        const t = THREE.MathUtils.clamp(Math.hypot(at.getX(k), at.getY(k), at.getZ(k)) / long, 0, 1), swing = Math.sin(t * Math.PI * 0.5) * long * 0.3;
-        at.setXYZ(k, at.getX(k) + away.x * swing, at.getY(k), at.getZ(k) + away.y * swing);
-      }
-      g.computeVertexNormals();
-      place(g, p);
-    });
+    // Sweep from the crown over the ears, keeping the ends close to the neck.
+    for (let i = 0; i < 36; i++) {
+      const a = 1.07 + i * (2 * Math.PI - 2.14) / 35;
+      const x = Math.sin(a), z = Math.cos(a);
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(.018*x, .125, .024*z),
+        new THREE.Vector3(.061*x, .112 + .01*rand(i), .075*z),
+        new THREE.Vector3(.081*x, .071, .104*z),
+        new THREE.Vector3(.086*x, .029, .105*z - .008),
+        new THREE.Vector3((.078+.016*rand(i+4))*x, -.015-.054*rand(i), .095*z-.025),
+      ]);
+      parts.push(new THREE.TubeGeometry(curve, 10, .006 + .002*rand(i), 5));
+    }
   } else {
-    // braids: rows running from the forehead to the nape, with tails at the back
-    for (let row = -3; row <= 3; row++) {
-      const x = centre.x + (row / 7) * size.x * 0.95, lift = Math.sqrt(Math.max(0, 1 - (row / 3.6) ** 2));
-      const path = new THREE.CatmullRomCurve3([0.42, 0.22, 0, -0.25, -0.46, -0.5].map((z, i) => new THREE.Vector3(x, centre.y + size.y * lift * [0.24, 0.42, 0.46, 0.38, 0.08, -0.4][i], centre.z + size.z * z)));
-      parts.push(new THREE.TubeGeometry(path, 14, 0.012, 5));
+    // Follow the sculpted head from the hairline over the crown to the nape.
+    for (let row = -4; row <= 4; row++) {
+      const u = row / 4, drop = u*u;
+      const path = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(.052*u, .072, .091-.025*drop),
+        new THREE.Vector3(.056*u, .101-.01*drop, .077-.017*drop),
+        new THREE.Vector3(.058*u, .131-.025*drop, .025),
+        new THREE.Vector3(.058*u, .127-.024*drop, -.037),
+        new THREE.Vector3(.054*u, .084-.018*drop, -.087+.018*drop),
+        new THREE.Vector3(.045*u, .018, -.097+.018*drop),
+        new THREE.Vector3(.04*u, -.04, -.078+.012*drop),
+      ]);
+      parts.push(new THREE.TubeGeometry(path, 20, .0058, 6));
     }
   }
   const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g));

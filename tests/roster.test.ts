@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { arrange, picked, squads, ROSTER, SIDE } from '../src/game/squad';
-import { avatarIndex, loadSquad, saveSquad, clean, defaults, PLAYERS } from '../src/web/three/look';
+import { AVATARS, avatarIndex, loadSquad, saveSquad, clean, defaults, PLAYERS } from '../src/web/three/look';
 import { KITS } from '../src/web/kits';
 
 describe('picking a team', () => {
@@ -33,11 +33,28 @@ it('updates legacy looks without overwriting custom players or kit choices', () 
   vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) });
   try {
     const players = loadSquad();
-    expect(avatarIndex(players[5])).toBe(0);
+    expect(avatarIndex(players[5])).toBe(1);
     expect(players[5]).toMatchObject({ name: 'Sam', number: 23, jersey: 17 });
     expect(players[6]).toEqual(saved[6]);
     Object.assign(players[5], original);
     saveSquad(players);
     expect(loadSquad()).toEqual(players);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('replaces repeated v2 defaults while retaining custom looks and kit edits', () => {
+  const old = Array.from({ length: PLAYERS }, (_, i) => ({ ...defaults(i), ...AVATARS[i % 5] }));
+  Object.assign(old[0], { number: 18, jersey: 13 });
+  old[7].hair = 7;
+  const store = new Map([['small-poles-squad-12-v2', JSON.stringify(old)]]);
+  vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) });
+  try {
+    const players = loadSquad();
+    expect(players[0]).toEqual({ ...defaults(0), number: 18, jersey: 13 });
+    expect(players[7].hair).toBe(7);
+    expect(players[11]).toEqual(defaults(11));
+    Object.assign(players[0], AVATARS[0]);
+    saveSquad(players);
+    expect(avatarIndex(loadSquad()[0])).toBe(0);
   } finally { vi.unstubAllGlobals(); }
 });

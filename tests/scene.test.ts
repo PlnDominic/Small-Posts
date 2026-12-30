@@ -175,11 +175,17 @@ it('keeps the two laceless designs selectable without changing older colour slot
   expect(designs[0].material).not.toBe(designs[1].material);
 });
 
-it('starts a fresh squad with five different appearances and retains each player name', () => {
+it('gives Kudom the Tetteh preset and every roster member a different face', () => {
   const squad = loadSquad();
-  expect(squad.map(avatarIndex)).toEqual([0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1]);
+  expect(squad[0].name).toBe('Kudom');
+  expect(AVATARS[avatarIndex(squad[0])].title).toBe('Tetteh');
+  expect(squad.map(c => AVATARS[avatarIndex(c)].title)).toEqual([
+    'Tetteh', 'Kweku', 'Nii', 'Kobby', 'Kofi', 'Mensah',
+    'Ben', 'Anokye', 'Suncity', 'Richie', 'Cyrus', 'Damptey',
+  ]);
+  expect(new Set(squad.map(avatarIndex)).size).toBe(12);
   expect(squad.map(c => c.name)).toEqual(Array.from({ length: 12 }, (_, i) => defaults(i).name));
-  expect(new Set(squad.map(c => c.face)).size).toBe(5);
+  expect(new Set(squad.map(c => c.face)).size).toBe(12);
 });
 
 it('supports the seven reference boot designs on both feet', () => {
@@ -203,8 +209,9 @@ it('supports the seven reference boot designs on both feet', () => {
 
 it('uses a reduced match face and the same animated portrait on each return to the squad', () => {
   const heads = loadHeads();
-  AVATARS.forEach((preset, i) => {
-    const look = clean(preset, i);
+  expect(new Set(AVATARS.map(a => a.face)).size).toBe(17);
+  AVATARS.forEach((preset) => {
+    const look = clean(preset, 0);
     const p = person({ shirt: '#fff', shorts: '#eee', skin: '#75442a', style: HAIR[look.hair], face: look.face });
     const show = addHead(p, heads, look);
     const portrait = p.bones.head.getObjectByName('Portrait') as THREE.Mesh;
