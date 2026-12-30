@@ -41,13 +41,15 @@ SHAPE = [('macrodetails/african-male-young', 1), ('macrodetails/universal-male-y
          ('measure/measure-upperarm-circ-incr', 0.15), ('torso/torso-vshape-incr', 0.35), ('torso/torso-muscle-pectoral-incr', 0.3), ('torso/torso-muscle-dorsi-incr', 0.3)]
 def lr(n, a): return [(n.replace('?', 'l'), a), (n.replace('?', 'r'), a)]
 # An original face, no real person: calm and friendly at rest, a round skull, a small mouth.
-FACE = [('head/head-oval', 0.55), ('head/head-round', 0.35), ('head/head-scale-vert-decr', 0.55), ('head/head-back-scale-depth-incr', 0.6),
-        ('forehead/forehead-scale-vert-decr', 0.45), ('chin/chin-width-incr', 0.15),
-        ('nose/nose-scale-horiz-incr', 0.55), ('nose/nose-point-up', 0.35), ('nose/nose-flaring-incr', 0.3),
-        ('mouth/mouth-scale-depth-decr', 0.3), ('mouth/mouth-trans-backward', 0.55), ('mouth/mouth-upperlip-volume-decr', 0.7), ('mouth/mouth-scale-vert-decr', 0.2),
-        ('mouth/mouth-lowerlip-volume-decr', 0.65), ('mouth/mouth-angles-up', 1.1), ('mouth/mouth-scale-horiz-incr', 0.5),
-        ('eyebrows/eyebrows-trans-up', 0.75), ('eyebrows/eyebrows-angle-up', 0.15),
-        *lr('eyes/?-eye-height2-incr', 0.55), *lr('eyes/?-eye-height1-incr', 0.3), *lr('cheek/?-cheek-bones-incr', 0.3)]
+FACE = [('head/head-oval', 0.35), ('head/head-round', 0.25), ('head/head-square', 0.25), ('head/head-scale-vert-decr', 0.6), ('head/head-scale-horiz-incr', 0.2), ('head/head-back-scale-depth-incr', 0.55),
+        ('forehead/forehead-scale-vert-decr', 0.6), ('forehead/forehead-temple-incr', 0.3),
+        ('chin/chin-width-incr', 0.5), ('chin/chin-height-decr', 0.3), ('chin/chin-bones-incr', 0.25),
+        ('nose/nose-scale-horiz-incr', 0.45), ('nose/nose-point-up', 0.15), ('nose/nose-flaring-incr', 0.25),
+        ('mouth/mouth-scale-depth-decr', 0.15), ('mouth/mouth-trans-backward', 0.35), ('mouth/mouth-upperlip-volume-decr', 0.45),
+        ('mouth/mouth-lowerlip-volume-decr', 0.45), ('mouth/mouth-angles-up', 0.4), ('mouth/mouth-scale-horiz-incr', 0.3), ('mouth/mouth-lowerlip-ext-up', 0.6), ('mouth/mouth-upperlip-ext-down', 0.25),
+        ('eyebrows/eyebrows-trans-up', 0.45),
+        *lr('eyes/?-eye-height2-incr', 0.3), *lr('eyes/?-eye-scale-incr', 0.15), *lr('eyes/?-eye-eyefold-down', 0.3),
+        *lr('cheek/?-cheek-bones-incr', 0.3), *lr('cheek/?-cheek-volume-incr', 0.3)]
 pos = verts.copy()
 for name, a in SHAPE + [f for f in FACE if os.path.exists(os.path.join(data, 'targets', f[0] + '.target'))]: morph(pos, name, a)
 EXPRESSIONS = {
@@ -109,6 +111,35 @@ for name, lst in weights.items():
     i = owner.get(b, 1)
     for v, w in lst: U[v, i] += w
 U /= np.maximum(U.sum(axis=1, keepdims=True), 1e-9)
+def rotation(axis, angle):
+    x, y, z = axis / np.linalg.norm(axis); c, sn = math.cos(angle), math.sin(angle)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + sn * K + (1 - c) * K @ K
+RELAX = {}      # finger bone -> (matrix, offset) that moves its rest pose
+for S in 'LR':
+    wrist = joint(pos, f'wrist.{S}')
+    fore = wrist - joint(pos, f'lowerarm01.{S}'); fore /= np.linalg.norm(fore)
+    palm = np.array([0.0, -1.0, 0.0]) + fore * fore[1]; palm /= np.linalg.norm(palm)
+    way = lambda f: (lambda d: d / np.linalg.norm(d))(joint(pos, f'finger{f}-3.{S}', 'tail') - joint(pos, f'finger{f}-1.{S}'))
+    middle = way(3)
+    held = pos.copy()
+    for f, together, curls in ((1, 0.3, (0.05, 0.1, 0.1)), (2, 0.65, (0.12, 0.28, 0.22)), (3, 0.0, (0.16, 0.32, 0.24)), (4, 0.65, (0.2, 0.34, 0.24)), (5, 0.7, (0.24, 0.34, 0.24))):
+        M, t = np.eye(3), np.zeros(3)
+        d = way(f)
+        to = d * (1 - together) + middle * together; to /= np.linalg.norm(to)
+        for k in (1, 2, 3):
+            name = f'finger{f}-{k}.{S}'
+            at = M @ joint(pos, name) + t
+            R = rotation(np.cross(to, palm), curls[k - 1])
+            if k == 1 and np.linalg.norm(np.cross(d, to)) > 1e-6: R = R @ rotation(np.cross(d, to), math.acos(float(np.clip(d @ to, -1, 1))))
+            M, t = R @ M, R @ (t - at) + at
+            RELAX[name] = (M, t)
+            for v, w in weights.get(name, []):
+                held[v] += w * (M @ pos[v] + t - pos[v])
+    pos[:] = held
+def relaxed(p, bone):
+    m = RELAX.get(bone)
+    return m[0] @ p + m[1] if m else p
 J = [B(joint(pos, n)) for n in SOURCE]
 eyes = [B(joint(pos, 'eye.L')), B(joint(pos, 'eye.R'))]
 eye_mid = (eyes[0] + eyes[1]) / 2
@@ -243,6 +274,35 @@ apply_mod(shirt, 'SUBSURF', levels=1)
 def shoulder(p):   # 1 on the point of the shoulder, where cloth lies on the body
     return step(0.14, 0.05, min((p - arm[s_][0].lerp(arm[s_][1], 0.08)).length for s_ in 'LR'))
 smooth_cloth(shirt, 22, lambda p: (0.012 + 0.012 * step(waist + 0.26, waist - 0.05, p.z)) * (1 - 0.72 * step(0.13, 0.075, math.hypot(p.x, p.y - neck_base.y)) * step(neck_base.z - 0.12, neck_base.z - 0.05, p.z)) * (1 - 0.55 * shoulder(p)))
+def drape(ob):
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    armed = {g_.index for g_ in ob.vertex_groups if g_.name.startswith(('upperarm', 'lowerarm'))}
+    deform = bm.verts.layers.deform.verify()
+    torso = [v for v in bm.verts if sum(w for i, w in v[deform].items() if i in armed) < 0.3]
+    top, bottom = neck_base.z - 0.21, waist - 0.075
+    ys = [v.co.y for v in torso if abs(v.co.z - top) < 0.03]; yc = (min(ys) + max(ys)) / 2
+    N = 32; R = np.zeros(N)
+    at = lambda co: (math.atan2(co.y - yc, co.x) / (2 * math.pi) * N) % N
+    for v in torso:
+        if abs(v.co.z - top) < 0.04:
+            i = int(at(v.co)); R[i] = max(R[i], math.hypot(v.co.x, v.co.y - yc))
+    have = np.nonzero(R)[0]; R = np.interp(np.arange(N), have, R[have], period=N)
+    R = (np.roll(R, 1) + 2 * R + np.roll(R, -1)) / 4
+    for v in torso:
+        if v.co.z >= top: continue
+        a_ = at(v.co); want = np.interp(a_, np.arange(N), R, period=N)
+        k = min(1, (top - v.co.z) / (top - bottom))
+        want = want * (1 - 0.075 * math.sin(math.pi * min(1, k * 1.15))) + 0.004
+        r = math.hypot(v.co.x, v.co.y - yc)
+        if r < want:
+            f_ = 1 + (want / r - 1) * step(0.0, 0.25, k)
+            v.co.x *= f_; v.co.y = yc + (v.co.y - yc) * f_
+    edge = {v for e in bm.edges if e.is_boundary for v in e.verts}
+    for _ in range(4):
+        new = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), 0.5) for v in bm.verts if v not in edge and v.co.z < top + 0.04}
+        for v, c in new.items(): v.co = c
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+drape(shirt)
 def shirt_folds(p):
     side = abs(p.x)
     low = step(waist + 0.2, waist + 0.02, p.z)                         # cloth gathering above the hem
@@ -346,6 +406,35 @@ def hang(ob):
     bm.to_mesh(ob.data); bm.free(); ob.data.update()
 smooth_edges(shorts, 12)
 hang(shorts)
+def straighten(ob):
+    """Cloth hangs taut from whatever sticks out: no notches in the outline, seen from any side."""
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    edge = {v for e in bm.edges if e.is_boundary for v in e.verts}
+    for _ in range(6):
+        sm = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), 0.5) for v in bm.verts if v not in edge}
+        for v, c in sm.items(): v.co = c
+    top, low = max(v.co.z for v in bm.verts) - 0.04, min(v.co.z for v in bm.verts)
+    zs = np.linspace(low, top, 30)
+    ys = [v.co.y for v in bm.verts if v.co.z > top - 0.03]; yc = (min(ys) + max(ys)) / 2
+    for axis, sign in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        out = lambda co: sign * (co.x if axis == 0 else co.y - yc)
+        M = np.array([max((out(v.co) for v in bm.verts if abs(v.co.z - z) < 0.012), default=0.0) for z in zs])
+        hull = []
+        for z, m in zip(zs, M):
+            while len(hull) > 1 and (hull[-1][0] - hull[-2][0]) * (m - hull[-2][1]) - (hull[-1][1] - hull[-2][1]) * (z - hull[-2][0]) >= 0: hull.pop()
+            hull.append((z, m))
+        H = np.interp(zs, [h[0] for h in hull], [h[1] for h in hull])
+        for v in bm.verts:
+            d = out(v.co)
+            if d <= 0 or v.co.z > top: continue
+            m, h = float(np.interp(v.co.z, zs, M)), float(np.interp(v.co.z, zs, H))
+            if m <= 0.02: continue
+            d *= 1 + (h / m - 1) * step(0.35, 1.0, d / m)
+            if axis == 0: v.co.x = sign * d
+            else: v.co.y = yc + sign * d
+    bm.to_mesh(ob.data); bm.free(); ob.data.update()
+straighten(shorts)
+clear_of_body(shorts, 0.005)
 def shorts_folds(p):
     low = step(waist - 0.04, waist - 0.2, p.z)
     hanging = noise.noise(Vector((p.x * 34, p.y * 34, p.z * 7)))                    # long creases down the leg
@@ -533,12 +622,24 @@ for S_ in 'LR':
     col = mix(col, hexc('#4a2f20'), near(np.array([b_]), P, 0.045) * 0.3)
     col = mix(col, hexc('#4a2f20'), near(np.array([thigh[S_][1]]), P, 0.065) * 0.3)
 lips = near(lip_pts, P, 0.006)
-col = mix(col, hexc('#67392f'), lips * 0.95)
+col = mix(col, hexc('#5b352a'), lips * 0.85)
 brow_line = 0.0215 + 0.0055 * np.sin(np.clip((X - 0.01) / 0.05, 0, 1) * math.pi)
 brow = np.clip(1 - np.abs(Y - brow_line - 0.002) / 0.0052, 0, 1) * np.clip((X - 0.008) / 0.007, 0, 1) * np.clip((0.064 - X) / 0.014, 0, 1) * face
 col = mix(col, hexc('#1c120d'), brow * (0.45 + 0.75 * vnoise(P, 900, 3)))
 lid = np.maximum(near(np.array([eyes[0]]), P, 0.024), near(np.array([eyes[1]]), P, 0.024))
 col = mix(col, hexc('#54342a'), np.clip(lid * 1.6, 0, 1) * 0.35)
+# darker under the eyes, beside the nose and under the lower lip; lashes along the upper lid
+ball = np.array([(B(pos[i]) - eyes[0]).length for f, _ in groups['helper-l-eye'] for i in f]).mean()
+for e_ in eyes:
+    d_ = np.linalg.norm(P - np.array(e_), axis=1); wide_ = np.clip(1 - (np.abs(P[:, 0] - e_.x) - 0.012) / 0.006, 0, 1)
+    lash = np.clip(1 - np.abs(d_ - ball - 0.0012) / 0.0022, 0, 1) * wide_ * face
+    col = mix(col, hexc('#120b08'), lash * np.where(Y > 0.0005, 0.95, 0.3))
+    col = mix(col, hexc('#4f3022'), near(np.array([e_ + Vector((0, -0.012, -0.017))]), P, 0.017) * 0.18)
+for side_ in (-1, 1):
+    col = mix(col, hexc('#4c2f22'), near(np.array([nose_tip + Vector((side_ * 0.02, 0.014, 0.002))]), P, 0.014) * 0.35)
+col = mix(col, hexc('#4c2f22'), near(np.array([Vector((0, lip_pts[:, 1].min() + 0.008, lip_pts[:, 2].min() - 0.008))]), P, 0.016) * 0.3)
+col = mix(col, hexc('#8a5638'), near(np.array([Vector((0, eyes[0].y - 0.012, eye_mid.z + 0.052))]), P, 0.045) * 0.3)
+col *= (0.985 + 0.03 * vnoise(P, 420, 8))[:, None]
 # shadow of the cropped beard, very faint, and a darker hairline under the hair
 jaw = face * np.clip((-0.062 - Y) / 0.02, 0, 1) * np.clip((Y + 0.135) / 0.02, 0, 1) * (1 - np.clip(lips * 3, 0, 1))
 col = mix(col, hexc('#3a261b'), jaw * 0.08 * vnoise(P, 700, 4) * 2)
@@ -558,6 +659,7 @@ def save(name, rgb, alpha=None):
     img.filepath_raw = os.path.join(out, name + '.png'); img.file_format = 'PNG'; img.save()
     return img
 skin_img = save('skin', col)
+spec_img = save('spec', np.repeat((0.09 * (1 - np.clip(scalp * 5, 0, 1)) * np.clip((Z + 0.012) / 0.02, 0, 1))[:, None], 3, axis=1))
 rough_img = save('rough', np.repeat(np.clip(rough, 0.2, 1)[:, None], 3, axis=1))
 
 # ---- normal map, baked from a finer copy with pores, lip lines and soft creases ----
@@ -566,7 +668,7 @@ active(high); bpy.ops.object.shape_key_remove(all=True)
 apply_mod(high, 'SUBSURF', levels=2)
 def pores(p):
     l = max(0, 1 - min((Vector(q) - p).length for q in lip_pts[::2]) / 0.006) if (p - nose_tip).length < 0.06 else 0
-    return (noise.noise(p * 700) * 0.00016 + noise.noise(p * 260) * 0.00022) * (1 - l) + l * noise.noise(Vector((p.x * 1100, p.y * 200, p.z * 200))) * 0.0004
+    return (noise.noise(p * 700) * 0.00017 + noise.noise(p * 260) * 0.00016) * (1 - l) + l * noise.noise(Vector((p.x * 1100, p.y * 200, p.z * 200))) * 0.0004
 displace(high, pores)
 scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 4
 normal_img = bpy.data.images.new('normal', SIZE, SIZE); normal_img.colorspace_settings.name = 'Non-Color'
@@ -589,7 +691,7 @@ nt.links.new(tex(skin_img).outputs['Color'], bsdf.inputs['Base Color'])
 nt.links.new(tex(rough_img, True).outputs['Color'], bsdf.inputs['Roughness'])
 nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
 bsdf.inputs['Subsurface Weight'].default_value = 0.15; bsdf.inputs['Subsurface Scale'].default_value = 0.004
-bsdf.inputs['Specular IOR Level'].default_value = 0.07   # any more and the cropped sides glare
+nt.links.new(tex(spec_img, True).outputs['Color'], bsdf.inputs['Specular IOR Level'])   # none on the scalp: the crop's sides glare
 
 # ---------------- plain materials for kit, hair and eyes ----------------
 def lin(h): return tuple(((c / 12.92) if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in hexc(h)) + (1,)
@@ -619,13 +721,13 @@ vc = eyeballs.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
 for v in eyeballs.data.vertices:
     e = eyes[0] if (v.co - eyes[0]).length < (v.co - eyes[1]).length else eyes[1]
     d = v.co - e
-    vc.data[v.index].color = lin('#cfc6ba')
+    vc.data[v.index].color = lin('#ab9d91')
 apply_mod(eyeballs, 'SUBSURF', levels=3)
 vc = eyeballs.data.color_attributes['Col']
 for v in eyeballs.data.vertices:
     e = eyes[0] if (v.co - eyes[0]).length < (v.co - eyes[1]).length else eyes[1]
     r = math.hypot(v.co.x - e.x, v.co.z - e.z); front = v.co.y < e.y
-    vc.data[v.index].color = lin('#060403') if front and r < 0.0026 else lin('#2b170c') if front and r < 0.0064 else lin('#cfc6ba')
+    vc.data[v.index].color = lin('#060403') if front and r < 0.0026 else lin('#2b170c') if front and r < 0.0064 else lin('#ab9d91')
 for p in eyeballs.data.polygons: p.use_smooth = True
 em = bpy.data.materials.new('eyes'); em.use_nodes = True
 a = em.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Col'
@@ -693,13 +795,13 @@ if laces:
 
 # ---------------- armature ----------------
 arm_data = bpy.data.armatures.new('rig'); rig = bpy.data.objects.new('Armature', arm_data); scene.collection.objects.link(rig)
-heads_ = [Vector((0, 0, 0)) if not src_ else B(joint(pos, src_)) for _, _, src_ in UE]
+heads_ = [Vector((0, 0, 0)) if not src_ else B(relaxed(joint(pos, src_), src_)) for _, _, src_ in UE]
 active(rig); bpy.ops.object.mode_set(mode='EDIT')
 made = []
 for i, (name, parent, src_) in enumerate(UE):
     b = arm_data.edit_bones.new(name); b.head = heads_[i]
     child = next((heads_[k] for k, u in enumerate(UE) if u[1] == name and (heads_[k] - heads_[i]).length > 0.01), None)
-    tip = B(joint(pos, src_, 'tail')) if src_ else Vector((0, 0, 0.1))
+    tip = B(relaxed(joint(pos, src_, 'tail'), src_)) if src_ else Vector((0, 0, 0.1))
     b.tail = child if child is not None and name not in ('pelvis', 'spine_04') and not name.startswith('hand') else tip
     if (b.tail - b.head).length < 0.005: b.tail = b.head + Vector((0, 0, 0.04))
     if parent: b.parent = made[NAMES.index(parent)]
@@ -755,6 +857,7 @@ def export(objects, name):
                      'skinIndex': put(bi), 'skinWeight': put(bw), 'index': put(np.array(index, np.uint32))}
             if kind == 'shirt':
                 axes = lambda v: [v.x, v.z, -v.y]
+                entry['print'] = {'side': 1 if arm['L'][0].x > 0 else -1, 'chest': arm['L'][0].z - 0.062, 'back': neck_base.z - 0.2}
                 entry['sleeves'] = [{'at': axes(arm[S][0].lerp(arm[S][1], SEAM)), 'along': axes((arm[S][1] - arm[S][0]).normalized())} for S in 'LR']
             if uv: entry['uv'] = put(np.array([uv[li].uv for _, li in order], np.float32))
             if cols: entry['color'] = put(np.array([cols.data[v].color[:3] for v, _ in order], np.float32))
