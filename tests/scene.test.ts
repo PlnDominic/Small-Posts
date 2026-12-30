@@ -225,6 +225,8 @@ it('uses a reduced match face and the same animated portrait on each return to t
     const field = portrait.geometry;
     expect(field.index!.count / 3).toBeLessThan(7000);
     const mood = { blink: .5, shout: 0, grin: .2, dismay: 0 };
+    show(false, mood);
+    expect(portrait.morphTargetInfluences).toEqual([.5, 0, .2, 0]);
     show(true, mood);
     const detail = portrait.geometry;
     expect(detail.index!.count).toBeGreaterThan(field.index!.count);

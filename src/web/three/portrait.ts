@@ -227,7 +227,6 @@ export function sculpt(look: Custom, lightweight = false) {
   g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setIndex(idx); g.computeVertexNormals();
-  if (lightweight) return g;
   g.morphTargetsRelative=true;
   g.morphAttributes.position=moves.map(m=>new THREE.Float32BufferAttribute(m,3));
   return g;
