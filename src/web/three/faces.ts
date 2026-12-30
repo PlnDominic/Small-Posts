@@ -115,14 +115,14 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
   const skin = new THREE.Mesh(d.skin, new THREE.MeshStandardMaterial({ map: d.map, color: tint, roughness: 0.66, emissive: tint.clone().multiplyScalar(0.14), emissiveMap: d.map }));
   const eyes = new THREE.Mesh(d.eyes, eyeMaterial(d));
   head.add(skin, eyes);
-  const teeth = new THREE.Mesh(d.teeth, new THREE.MeshStandardMaterial({ color: '#c9bfae', roughness: 0.35 }));
-  const tongue = new THREE.Mesh(d.tongue, new THREE.MeshStandardMaterial({ color: '#5c2524', roughness: 0.5 }));
+  const teeth = new THREE.Mesh(d.teeth, new THREE.MeshStandardMaterial({ color: '#e8e0cf', roughness: 0.3, emissive: '#2a2723' }));
+  const tongue = new THREE.Mesh(d.tongue, new THREE.MeshStandardMaterial({ color: '#8a3a38', roughness: 0.45, emissive: '#1c0807' }));
   // behind the teeth, the dark of the throat: without it an open mouth looks through the head
   d.teeth.computeBoundingBox();
   const jaw = d.teeth.boundingBox!, span = jaw.getSize(new THREE.Vector3()), mid = jaw.getCenter(new THREE.Vector3());
-  const throat = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: '#170807' }));
-  throat.scale.set(span.x * 1.05, span.y * 1.7, span.z * 0.8);
-  throat.position.set(mid.x, mid.y - span.y * 0.15, mid.z - span.z * 0.18);
+  const throat = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: '#3b0e0e' }));
+  throat.scale.set(span.x * 0.8, span.y * 1.15, span.z * 0.55);
+  throat.position.set(mid.x, mid.y - span.y * 0.2, mid.z - span.z * 0.34);
   head.add(teeth, tongue, throat);
   const moving = [skin, teeth, tongue];
   if (d.beard) { const beard = new THREE.Mesh(d.beard, new THREE.MeshStandardMaterial({ color: d.hair, roughness: 0.95, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false })); head.add(beard); moving.push(beard); }

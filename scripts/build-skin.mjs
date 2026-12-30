@@ -374,13 +374,14 @@ function lipHeight(pos, [, , , upper, lower]) {
 /** Blink, shout, grin and dismay: how far each vertex of the base mesh moves, in MakeHuman's decimetres. */
 const EXPRESSIONS = [
   [['eye-left-closure', 1], ['eye-right-closure', 1]],
-  [['mouth-open', 1], ['eyebrows-left-up', 0.4], ['eyebrows-right-up', 0.4]],
-  [['mouth-corner-puller', 0.9], ['mouth-open', 0.25], ['eye-left-slit', 0.4], ['eye-right-slit', 0.4]],
+  [['mouth-open', 1], ['mouth-elevation', 0.5], ['eyebrows-left-up', 0.4], ['eyebrows-right-up', 0.4]],
+  [['mouth-corner-puller', 1], ['mouth-elevation', 0.35], ['mouth-open', 0.35], ['eye-left-slit', 0.9], ['eye-right-slit', 0.9],
+    ['cheek/l-cheek-trans-up', 0.7], ['cheek/r-cheek-trans-up', 0.7], ['cheek/l-cheek-volume-incr', 0.5], ['cheek/r-cheek-volume-incr', 0.5]],
   [['eyebrows-left-inner-up', 1], ['eyebrows-right-inner-up', 1], ['mouth-depression', 0.8]],
 ].map((list) => {
   const out = {};
   for (const [name, amount] of list)
-    for (const [i, x, y, z] of target('expression/units/african/' + name)) {
+    for (const [i, x, y, z] of target(name.includes('/') ? name : 'expression/units/african/' + name)) {
       const d = (out[i] ??= [0, 0, 0]);
       d[0] += x * amount; d[1] += y * amount; d[2] += z * amount;
     }

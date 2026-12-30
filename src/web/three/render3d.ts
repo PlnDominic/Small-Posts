@@ -377,8 +377,8 @@ export function buildScene(mirrors = true) {
     const man = scorerOf(s), { x, z } = man.root.position;
     man.root.rotation.y = Math.PI / 2 - 0.3; // towards the side the match is watched from, the wall behind him
     const head = man.bones.head.getWorldPosition(new THREE.Vector3()).y; // it rises when he jumps
-    camera.position.set(x + 2.6, head + 0.05, z + 0.3);
-    camera.lookAt(x, head - 0.22, z);
+    camera.position.set(x + 3.9, head + 0.05, z + 0.4);
+    camera.lookAt(x, head - 0.32, z);
     tag.visible = marker.visible = false;
   }
 

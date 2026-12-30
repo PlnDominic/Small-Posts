@@ -80,7 +80,7 @@ void main() {
   col = mix(col, col * vec3(0.55, 0.53, 0.55), stubble * (0.3 + 0.7 * dots));
   // a soft shadow of colour under any grown hair, so its edges fade into the skin
   float grown = max(vM2.x * step(0.00001, uCut.y), max(vM2.y * step(0.00001, uCut.z), vM2.z * step(0.00001, uCut.w))) * (1.0 - lips);
-  col = mix(col, vec3(0.05, 0.038, 0.032), smoothstep(0.1, 0.95, grown) * mix(mix(0.6, 0.35, step(max(vM2.x, vM2.z), vM2.y)), 0.82, uPainted));
+  col = mix(col, vec3(0.05, 0.038, 0.032), smoothstep(0.1, 0.95, grown) * mix(mix(0.6, 0.35, step(max(vM2.x, vM2.z), vM2.y)), 0.2 + 0.45 * dots, uPainted));
   col = mix(col, vec3(0.045, 0.034, 0.030), smoothstep(0.15, 0.95, scalp + (vnoise(q * 300.0) - 0.5) * 0.15) * (0.7 + 0.3 * vnoise(q * 900.0)));
 
   float rough = 0.66;

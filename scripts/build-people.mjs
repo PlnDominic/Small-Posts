@@ -152,7 +152,7 @@ function build(name, targets, female, budget) {
       if (y < -0.56 && y > -0.86 && z > 0.02 && x < 0.27) return LIPS;
       return SKIN;
     }
-    if (bone === 0) return c[1] > joints[0][1] + 0.35 ? JERSEY : SHORTS;
+    if (bone === 0 || ((bone === 11 || bone === 14) && c[1] > joints[0][1] + 0.35)) return c[1] > joints[0][1] + 0.35 ? JERSEY : SHORTS;
     if (bone === 2) return SKIN; // above the collar
     if (bone === 1) return JERSEY;
     if (bone === 5 || bone === 8) return along(c, bone, bone + 1) < 0.55 ? JERSEY : SKIN; // short sleeves
@@ -168,7 +168,7 @@ function build(name, targets, female, budget) {
     ? [hem(12, 0.75, [12, 11]), hem(15, 0.75, [15, 14])]
     : [hem(11, 0.78, [11, 12]), hem(14, 0.78, [14, 15]), hem(12, 0.55, [12, 11]), hem(15, 0.55, [15, 14])])];
   cuts.push({ limbs: [2, 3], side: (p) => p[1] - (joints[3][1] + COLLAR) }); // neckline
-  cuts.push({ limbs: [0, 1], side: (p) => p[1] - (joints[0][1] + 0.35) }); // waistband
+  cuts.push({ limbs: [0, 1, 11, 14], side: (p) => p[1] - (joints[0][1] + 0.35) }); // waistband
   let triangles = tris;
   for (const { limbs, side } of cuts) {
     const made = new Map();

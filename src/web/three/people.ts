@@ -44,6 +44,14 @@ function parts(shape: Shape, lod: number): Parts {
       const neck = data.joints[BONE_NAMES.indexOf('head')][1] - 0.05, at = m.position;
       m = subdivide(m, (a, b, c) => [a, b, c].every((v) => at[v * 3 + 1] > neck));
     }
+    // Blend less widely between chest and upper arm, or a raised arm drags the whole shirt up with it.
+    for (let v = 0; v < m.weight.length; v += 4) {
+      const arm = [0, 1, 2, 3].some((k) => m.weight[v + k] > 0 && (m.bone[v + k] === 5 || m.bone[v + k] === 8));
+      if (!arm) continue;
+      let all = 0;
+      for (let k = 0; k < 4; k++) all += m.weight[v + k] = m.weight[v + k] ** 2.2;
+      for (let k = 0; k < 4; k++) m.weight[v + k] /= all || 1;
+    }
     p = {
       position: new THREE.BufferAttribute(Float32Array.from(m.position), 3),
       normal: new THREE.BufferAttribute(Float32Array.from(m.normal), 3),
@@ -94,6 +102,9 @@ skinMaterial.onBeforeCompile = (shader) => {
       float crease = sin(vBody.y * 95.0 + sin(vBody.x * 31.0) * 2.4 + vBody.z * 17.0) * 0.6 + sin(vBody.y * 41.0 - vBody.x * 53.0) * 0.4;
       normal = normalize(normal + (weave * 0.12 + vec3(0.0, crease * 0.2, 0.0)) * (1.0 - vSurface.y));`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
+    .replace('#include <opaque_fragment>', `// white cloth in full sun stops short of the level that blooms
+      if (vSurface.y < 0.5) outgoingLight *= min(1.0, 0.82 / max(0.001, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b))));
+      #include <opaque_fragment>`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
       totalEmissiveRadiance += vSurface.y * diffuseColor.rgb * vec3(0.55, 0.16, 0.08) * (0.18 + rim);`);
@@ -398,8 +409,8 @@ export function pose(p: Person, o: Pose) {
   }
   if (o.cheer) {
     const side = Math.sign(p.bones.armL.position.x) || 1, wave = Math.sin(t * 9) * 0.25;
-    turn(p, 'armL', -0.2, side * (2.5 + wave)); turn(p, 'armR', -0.2, -side * (2.5 - wave));
-    turn(p, 'foreL'); turn(p, 'foreR');
+    turn(p, 'armL', -0.15, side * (2.45 + wave * 0.6)); turn(p, 'armR', -0.15, -side * (2.45 - wave * 0.6));
+    bend(p, 'foreL', 'armL', -0.35); bend(p, 'foreR', 'armR', -0.35);
     hipY += Math.abs(Math.sin(t * 7)) * 0.16;
   }
   if (o.sit) {
