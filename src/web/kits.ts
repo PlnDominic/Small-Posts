@@ -31,6 +31,7 @@ export const BIBS = [
   { name: 'None', color: '' }, { name: 'Orange', color: '#ff7a00' }, { name: 'Yellow', color: '#f7e11a' }, { name: 'Green', color: '#3fd65a' },
   { name: 'Pink', color: '#ff4fa3' }, { name: 'Sky', color: '#35c4f5' }, { name: 'Red', color: '#e02f2f' }, { name: 'White', color: '#eeeeea' }, { name: 'Purple', color: '#8a46d6' },
   { name: 'Volt lime', color: '#aaff18' },
+  { name: 'Turquoise', color: '#00d9c5' }, { name: 'Black', color: '#17191e' },
 ] as const;
 
 /** CIELAB, so "looks alike" follows the eye rather than the numbers. */

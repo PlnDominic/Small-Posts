@@ -42,6 +42,11 @@ describe('bibs', () => {
       expect(gap).toBeLessThan(.011);
     }
   });
+  it('keeps orange in its original slot and saves turquoise and black for individual players', () => {
+    for (const [slot, name] of [[1, 'Orange'], [10, 'Turquoise'], [11, 'Black']] as const) {
+      expect(BIBS[clean({ bib: slot }, 0).bib].name).toBe(name);
+    }
+  });
   it('is kept with a player and checked when read back', () => {
     expect(defaults(0).bib).toBe(0);
     expect(clean({ bib: 3 }, 0).bib).toBe(3);
