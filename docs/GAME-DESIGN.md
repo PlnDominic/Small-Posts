@@ -266,3 +266,9 @@ Limits: there is no relay (TURN) server, so some mobile networks will not connec
 example Cloudflare Realtime TURN, free for the first 1,000 GB a month, then $0.05 a GB) needs an
 account step and is the owner's decision. Vercel's free Blob allowance (2,000 writes a month) covers
 about a thousand matches. The host's screen must stay on and in front.
+
+## Dust on the kits
+
+A fall or a slide marks the parts that touched down (`src/web/three/dirt.ts`), in patches the colour of
+the ground (very little on turf). It builds up through the match, stays on through replays and a change
+of shirt, goes off with a substitute and starts clean in a new match.

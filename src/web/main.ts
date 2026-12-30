@@ -702,6 +702,7 @@ function learn(l: Lesson, controls: Controls) {
 }
 
 function frame(now: number) {
+  if (dropLink && !net && menu.on() !== 'online') leaveOnline(); // they backed out before anyone joined
   lineupSeen();
   if (running && !paused && !replay && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
   const dt = Math.min(0.1, (now - last) / 1000);

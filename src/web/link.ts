@@ -23,15 +23,16 @@ const gathered = (pc: RTCPeerConnection) => new Promise<string>((done) => {
 /** Returns a function that gives up the line. */
 function open(as: 'host' | 'guest', code: string, on: Handlers) {
   const pc = new RTCPeerConnection(ICE);
-  let over = false, timer = 0, heard = 0;
-  const close = () => { over = true; clearTimeout(timer); clearInterval(heard); pc.close(); };
+  let over = false, timer = 0, heard = 0, beat = 0;
+  const close = () => { over = true; clearTimeout(timer); clearInterval(heard); clearInterval(beat); pc.close(); };
   const fail = (why: string) => { if (!over) { close(); on.lost(why); } };
   const use = (dc: RTCDataChannel) => {
     let last = Date.now();
     dc.onopen = () => {
       clearTimeout(timer);
-      // a phone that has gone says nothing: both sides speak many times a second while they are there
-      heard = window.setInterval(() => { if (Date.now() - last > 8000) fail('Your friend has gone quiet. The match is over.'); }, 1000);
+      // each side says it is still there, also at full time when the match sends nothing
+      beat = window.setInterval(() => { if (dc.readyState === 'open') dc.send('{"t":"hb"}'); }, 1500);
+      heard = window.setInterval(() => { if (Date.now() - last > 15_000) fail('Your friend has gone quiet. The match is over.'); }, 1000);
       on.open({ send: (m) => { if (dc.readyState === 'open') dc.send(JSON.stringify(m)); }, close });
     };
     dc.onmessage = (e) => {

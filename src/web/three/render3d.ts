@@ -1,4 +1,5 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
+import { setDust } from './dirt';
 import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State } from '../../game/sim';
@@ -6,7 +7,7 @@ import { squads } from '../../game/squad';
 import { HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
-import { person, pose, stride, setDetail, type Person } from './people';
+import { person, pose, dirty, stride, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street, groundPlane } from './street';
 import { props } from './props';
@@ -73,9 +74,11 @@ export function buildScene(mirrors = true) {
   const setWeather = (w: Weather) => { weather = w; };
   const pitch = scene.getObjectByName('ground') as THREE.Mesh;
   const setGround = parks(scene);
+  setDust('sand');
   let night = false;
   const setPark = (park: Park, dark: boolean) => {
     night = dark;
+    setDust(park);
     rebuild(seed, isTown(park) ? park : 'sand'); // the three parks share one neighbourhood
     setGround(park, dark);
     changed = true;
@@ -121,6 +124,8 @@ export function buildScene(mirrors = true) {
   }
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
   const playing: number[] = []; // which of the squad is in each place, after substitutions
+  // dust on each of the squad, so it comes back after a change of shirt and goes off with a substitute
+  const stains = new Map<string, Float32Array>(), touched: boolean[] = [], slid: boolean[] = [];
   /** Build (or rebuild) one player from how they are meant to look. */
   function dress(team: number, slot: number, c: Custom, who = playing[team * MAX_SIDE + slot] ?? slot) {
     const i = team * MAX_SIDE + slot, old = players[i];
@@ -135,13 +140,14 @@ export function buildScene(mirrors = true) {
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
+    dirty(p, stains.get(`${team}:${who}`));
     swap[i] = heads ? addHead(p, heads, c) : null;
     changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; };
+  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -264,6 +270,13 @@ export function buildScene(mirrors = true) {
       const forward = v > 1 ? (p.vel.x * p.face.x + p.vel.y * p.face.y) / v : 1;
       const across = v > 1 ? (p.face.x * p.vel.y - p.face.y * p.vel.x) / v : 0;
       const falling = p.down > 0 ? clamp(1 - p.down / 1, 0.02, 0.99) : undefined;
+      // going to ground marks the kit, once each time (a replay shows it, but does not add to it)
+      const down = p.down > 0, sliding0 = p.slide && p.lunge > 0;
+      if (!replaying && ((down && !touched[i]) || (sliding0 && !slid[i]))) {
+        const key = `${p.team}:${playing[i]}`;
+        stains.set(key, dirty(m, stains.get(key), sliding0 ? 'slide' : 'fall'));
+      }
+      if (!replaying) { touched[i] = down; slid[i] = sliding0; }
       m.root.rotation.x = 0; m.root.position.y = 0;
       // into a tackle fast, out of it more gently
       const ease = (now: number, to: number) => (snap ? to : now + (to - now) * Math.min(1, dt * (to > now ? 18 : 8)));

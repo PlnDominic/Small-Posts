@@ -8,6 +8,7 @@ import { subdivide, type Mesh as Raw } from './subdivide';
 import { hairStyle, shirtNumber } from './hair';
 import { FACES, type Hair } from './look';
 import { PATTERNS, type Pattern } from '../kits';
+import { dust, soil } from './dirt';
 
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
@@ -39,11 +40,14 @@ function parts(shape: Shape, lod: number): Parts {
       ao: Array.from(bytes(l.o), (x) => x / 255),
       index: Array.from(new Uint16Array(bytes(l.i).buffer)),
     };
+    even(m);
     const near = lod === 0 && data.lods.length > 1;
     if (near && fine) {
       const neck = data.joints[BONE_NAMES.indexOf('head')][1] - 0.05, at = m.position;
       m = subdivide(m, (a, b, c) => [a, b, c].every((v) => at[v * 3 + 1] > neck));
     }
+    // the baked shading was worked out ray by ray at each point, which leaves blotches: even it out
+    m = { ...m, ao: soften(m, 4) };
     // Blend less widely between chest and upper arm, or a raised arm drags the whole shirt up with it.
     for (let v = 0; v < m.weight.length; v += 4) {
       const arm = [0, 1, 2, 3].some((k) => m.weight[v + k] > 0 && (m.bone[v + k] === 5 || m.bone[v + k] === 8));
@@ -62,11 +66,68 @@ function parts(shape: Shape, lod: number): Parts {
       hairTop: m.region.reduce((top, r, i) => (r === 5 ? Math.max(top, m.position[i * 3 + 1]) : top), 0),
       ao: Float32Array.from(m.ao),
       // per vertex: how rough the surface is, and whether light passes into it (skin)
-      surface: new THREE.BufferAttribute(Float32Array.from(m.region.flatMap((r) => [[0.52, 1], [0.86, 0], [0.9, 0], [0.92, 0], [0.45, 0], [0.8, 0], [0.4, 1], [0.15, 0], [0.1, 0]][r])), 2),
+      surface: new THREE.BufferAttribute(Float32Array.from(m.region.flatMap((r) => [[0.62, 1], [0.86, 0], [0.9, 0], [0.92, 0], [0.45, 0], [0.8, 0], [0.4, 1], [0.15, 0], [0.1, 0]][r])), 2),
     };
     cache.set(key, p);
   }
   return p;
+}
+
+/**
+ * Straighten the edges where one region meets another (collar, sleeves, hems, waist, sock tops,
+ * hairline), which the thinning left jagged, and soften the creases in the surface's shading.
+ */
+function even(m: Raw) {
+  const id = new Map<string, number>(), of: number[] = [], copies: number[][] = [];
+  for (let v = 0; v < m.region.length; v++) {
+    const key = m.position.slice(v * 3, v * 3 + 3).map((x) => x.toFixed(4)).join();
+    if (!id.has(key)) { id.set(key, id.size); copies.push([]); }
+    of.push(id.get(key)!); copies[id.get(key)!]!.push(v);
+  }
+  const edges = new Map<string, Set<number>>(), next = copies.map(() => new Set<number>());
+  for (let i = 0; i < m.index.length; i += 3)
+    for (let k = 0; k < 3; k++) {
+      const u = m.index[i + k]!, v = m.index[i + ((k + 1) % 3)]!, a = of[u]!, b = of[v]!;
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      (edges.get(key) ?? edges.set(key, new Set()).get(key)!).add(m.region[u]!);
+      next[a]!.add(b); next[b]!.add(a);
+    }
+  const hem = copies.map(() => new Set<number>());
+  for (const [key, regions] of edges)
+    if (regions.size > 1) { const [a, b] = key.split(',').map(Number) as [number, number]; hem[a]!.add(b); hem[b]!.add(a); }
+  // eyes are their own little shapes: leave them be
+  const eye = (i: number) => m.region[copies[i]![0]!]! >= 7;
+  let at = copies.map((c) => [0, 1, 2].map((k) => m.position[c[0]! * 3 + k]!));
+  for (let pass = 0; pass < 4; pass++)
+    at = at.map((p, i) => (hem[i]!.size === 2 && !eye(i) ? p.map((x, k) => x * 0.5 + [...hem[i]!].reduce((s, j) => s + at[j]![k]!, 0) / 4) : p));
+  const normal = copies.map((c) => [0, 1, 2].map((k) => c.reduce((s, v) => s + m.normal[v * 3 + k]!, 0) / c.length));
+  copies.forEach((c, i) => {
+    const n = [0, 1, 2].map((k) => normal[i]![k]! * 0.5 + [...next[i]!].reduce((s, j) => s + normal[j]![k]!, 0) / (next[i]!.size || 1) * 0.5);
+    const long = Math.hypot(...n) || 1;
+    for (const v of c) for (let k = 0; k < 3; k++) { m.position[v * 3 + k] = at[i]![k]!; if (!eye(i)) m.normal[v * 3 + k] = n[k]! / long; }
+  });
+}
+
+/** Average the shading with its neighbours, copies of one point (at seams) counting as one. */
+function soften(m: Raw, passes: number): number[] {
+  const id = new Map<string, number>(), of: number[] = [];
+  for (let v = 0; v < m.region.length; v++) {
+    const key = m.position.slice(v * 3, v * 3 + 3).map((x) => x.toFixed(4)).join();
+    if (!id.has(key)) id.set(key, id.size);
+    of.push(id.get(key)!);
+  }
+  const next = Array.from({ length: id.size }, () => new Set<number>());
+  for (let i = 0; i < m.index.length; i += 3)
+    for (let k = 0; k < 3; k++) {
+      const a = of[m.index[i + k]!]!, b = of[m.index[i + ((k + 1) % 3)]!]!;
+      next[a]!.add(b); next[b]!.add(a);
+    }
+  let value = new Array<number>(id.size).fill(0);
+  const seen = new Array<number>(id.size).fill(0);
+  m.ao.forEach((a, v) => { value[of[v]!]! += a; seen[of[v]!]!++; });
+  value = value.map((a, i) => a / (seen[i] || 1));
+  for (let p = 0; p < passes; p++) value = value.map((a, i) => (next[i]!.size ? a * 0.4 + ([...next[i]!].reduce((s, j) => s + value[j]!, 0) / next[i]!.size) * 0.6 : a));
+  return m.ao.map((_, v) => value[of[v]!]!);
 }
 
 /**
@@ -76,12 +137,14 @@ function parts(shape: Shape, lod: number): Parts {
  */
 const skinMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
 skinMaterial.onBeforeCompile = (shader) => {
+  if (shader.uniforms) shader.uniforms.uDust = dust;
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 bodyKind; attribute vec4 kitTrim; varying vec2 vSurface; varying vec3 vBody; varying vec4 vTrim;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = bodyKind; vBody = position; vTrim = kitTrim;');
+    .replace('#include <common>', '#include <common>\nattribute vec2 bodyKind; attribute vec4 kitTrim; attribute float dirt; varying float vDirt; varying vec2 vSurface; varying vec3 vBody; varying vec4 vTrim;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = bodyKind; vBody = position; vTrim = kitTrim; vDirt = dirt;');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       varying vec2 vSurface; varying vec3 vBody; varying vec4 vTrim;
+      uniform vec4 uDust; varying float vDirt;
       float grain(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
       // the second colour of the kit, cut crisp across the shirt whatever the mesh (only shirt cloth differs in vTrim)
@@ -99,14 +162,18 @@ skinMaterial.onBeforeCompile = (shader) => {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.78, 0.72), max(laces, flash));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.025, 0.022, 0.02), step(vTrim.z, 0.024));
       }`)
-    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.93 + 0.14 * grain(vBody * mix(210.0, 90.0, vSurface.y));')
+    // dust from falls and slides, speckled, never so thick that the team's colour is lost
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float dusty = min(0.64, vDirt * uDust.a) * (0.9 + 0.1 * grain(vBody * 260.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uDust.rgb, dusty);`)
+    .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + (1.0 - vSurface.y) * 0.05 * (grain(vBody * 210.0) - 0.5);')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // cloth has a weave: tilt the normal by the slope of the grain
       vec3 thread = vBody * 140.0; float here = grain(thread);
       vec3 weave = vec3(grain(thread + vec3(1,0,0)), grain(thread + vec3(0,1,0)), grain(thread + vec3(0,0,1))) - here;
       // soft creases running across the cloth, deeper at the waist and elbows
       float crease = sin(vBody.y * 95.0 + sin(vBody.x * 31.0) * 2.4 + vBody.z * 17.0) * 0.6 + sin(vBody.y * 41.0 - vBody.x * 53.0) * 0.4;
-      normal = normalize(normal + (weave * 0.12 + vec3(0.0, crease * 0.2, 0.0)) * (1.0 - vSurface.y));`)
+      normal = normalize(normal + (weave * 0.035 + vec3(0.0, crease * 0.11, 0.0)) * (1.0 - vSurface.y));`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
     .replace('#include <opaque_fragment>', `// white cloth in full sun stops short of the level that blooms
       if (vSurface.y < 0.5) outgoingLight *= min(1.0, 0.82 / max(0.001, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b))));
@@ -131,7 +198,8 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
     const noise = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 63.1) * 43758.5) % 1;
     // shade the undersides (chin, arms, hems) so bodies read as round, not flat
     const ao = p.ao[i];
-    c.copy(list[r]).multiplyScalar(r === 7 || r === 8 ? 0.85 : (0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
+    // no speckle on skin, only a trace of unevenness in cloth; gentler shading on skin than on kit
+    c.copy(list[r]).multiplyScalar(r === 7 || r === 8 ? 0.85 : r === 0 || r === 6 ? 0.55 + 0.45 * ao : (0.99 + noise * 0.02) * (0.35 + 0.65 * ao));
     if (r === 5 && look.style === 'Skin fade') c.lerp(list[0], Math.max(0, Math.min(1, (p.hairTop - y - 0.035) / 0.05))); // fades into the skin at the sides
     if (r === 5 && look.style === 'Waves') c.multiplyScalar(1 + 0.9 * Math.max(0, Math.sin((z * 1.6 + Math.abs(x)) * 260)));
     if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15) * (r === 4 ? 0.35 : 1)); // sand on socks, a little on boots
@@ -163,6 +231,7 @@ export function person(look: Look): Person {
   geometry.setAttribute('color', paintwork.color);
   geometry.setAttribute('kitTrim', paintwork.trim);
   geometry.setAttribute('bodyKind', p.surface);
+  geometry.setAttribute('dirt', new THREE.BufferAttribute(new Float32Array(p.region.length), 1));
   geometry.setIndex(p.index);
 
   const bones = {} as Person['bones'];
@@ -202,10 +271,21 @@ export function person(look: Look): Person {
     bun.position.set(0, shape.height - shape.joints[4][1] - 0.07, -0.1);
     bones.head.add(bun);
   }
+  root.userData.region = p.region;
   const person = { root, bones, rest, height: shape.height, hips: shape.joints[0][1], chestAt: new THREE.Vector3(...(shape.joints[BONE_NAMES.indexOf('chest')] as [number, number, number])) };
   if (!look.far) dressHead(person, p, shape, look);
   pose(person, {});
   return person;
+}
+
+/** Mark a body with one fall or slide, or with what it had already picked up. */
+export function dirty(man: Person, store: Float32Array | undefined, how?: 'fall' | 'slide'): Float32Array {
+  const g = (man.root.children[0] as THREE.SkinnedMesh).geometry, at = g.getAttribute('dirt') as THREE.BufferAttribute;
+  const amount = at.array as Float32Array;
+  if (store && store.length === amount.length) amount.set(store); else amount.fill(0);
+  if (how) soil(amount, g.getAttribute('position').array, man.root.userData.region, how, man.bones.thighL.position.x < 0 ? -1 : 1);
+  at.needsUpdate = true;
+  return amount.slice();
 }
 
 /** Face shape, hairstyle and shirt number, for players seen up close. */

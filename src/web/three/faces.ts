@@ -98,7 +98,7 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
   const onHead = (v: number) => {
     let w = 0;
     for (let k = 0; k < 4; k++) { const b = bone.getComponent(v, k); if (b === HEAD_BONE || b === NECK_BONE) w += weight.getComponent(v, k); }
-    return w > 0.5 && at.getY(v) > base + 0.035;
+    return w > 0.5 && at.getY(v) > base + 0.065;
   };
   const rest: number[] = [];
   for (let i = 0; i < full.count; i += 3) {
