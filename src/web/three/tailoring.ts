@@ -12,7 +12,7 @@ function cloth(look: Look, base: THREE.MeshStandardMaterial) {
   const c = canvas.getContext('2d');
   if (!c) return null;
   const blue = look.team === 'Cobalt', plain = look.team === 'Pearl';
-  const trim = look.trim!, dark = '#171c28', pale = '#f9f9fa';
+  const dark = '#171c28', pale = '#f9f9fa';
   c.fillStyle = '#fff'; c.fillRect(0, 0, 512, 1024);
   c.fillStyle = look.shirt; c.fillRect(0, 0, 512, 385);
   c.fillStyle = look.shorts; c.fillRect(0, 400, 512, 280);
@@ -23,7 +23,7 @@ function cloth(look: Look, base: THREE.MeshStandardMaterial) {
     grad.addColorStop(0, '#0e3068'); grad.addColorStop(.52, look.shirt); grad.addColorStop(1, '#3779ca');
     c.fillStyle = grad; c.fillRect(0, 0, 512, 385);
     c.fillStyle = pale; c.fillRect(0, 0, 512, 111);
-    c.fillRect(0, 601, 512, 76); c.fillRect(0, 853, 512, 23);
+
   }
   const line = (points: number[][], color: string, width: number) => {
     c.beginPath();
@@ -35,22 +35,11 @@ function cloth(look: Look, base: THREE.MeshStandardMaterial) {
     c.save(); c.translate(256, 0); c.scale(side, 1);
     line([[0, 65], [31, 51], [56, 26]], plain ? '#dedde1' : dark, 8);
     line([[0, 59], [29, 46], [56, 21]], pale, 2);
-    if (!plain) {
-      for (const d of [0, 7]) {
-        line([[43, 33 + d], [104, 50 + d], [141, 61 + d], [190, 102 + d]], dark, 4);
-        line([[104 + d, 421], [118 + d, 507], [136 + d, 648]], trim, 4);
-      }
-      line([[118, 177], [215, 99]], trim, 10);
-      if (side > 0) line([[126, 142], [194, 87]], dark, 19);
-    }
     c.restore();
   }
   for (const y of [347, 355, 617, 625, 790, 795]) {
     line([[0, y], [512, y]], '#12162633', 1.5);
     line([[0, y + 2], [512, y + 2]], '#ffffff77', 1);
-  }
-  if (!plain) for (const y of [797, 810]) {
-    c.fillStyle = trim; c.fillRect(0, y, 512, 6);
   }
   return finish(canvas, base, key);
 }
@@ -98,32 +87,11 @@ function jersey(look: Look, base: THREE.MeshStandardMaterial) {
   c.fillStyle = dye;
   c.fillRect(0, 0, 512, 420);
   if (surge) {
-    for (let y = 164; y < 400; y += 4) {
-      c.beginPath();
-      c.moveTo(140, y - 24); c.lineTo(256, y); c.lineTo(372, y - 24);
-      c.strokeStyle = 'rgba(119,174,255,.15)'; c.stroke();
-    }
     for (const side of [-1, 1]) {
       c.save(); c.translate(256, 0); c.scale(side, 1);
       c.beginPath(); c.moveTo(115, 123); c.quadraticCurveTo(81, 240, 89, 390);
       c.lineTo(220, 390); c.lineTo(220, 123); c.closePath();
       c.fillStyle = '#2388ff'; c.fill();
-      c.restore();
-    }
-  }
-  if (slate) {
-    // Translucent diagonal streaks taper toward the shoulder.
-    for (const [x, y, width] of [[132, 306, 18], [160, 318, 26], [186, 328, 31], [236, 355, 20], [266, 356, 13]]) {
-      const ink = c.createLinearGradient(x, y, x + 125, y - 166);
-      ink.addColorStop(0, '#15203c00'); ink.addColorStop(.46, '#11193385'); ink.addColorStop(1, '#19233c00');
-      c.fillStyle = ink; c.beginPath(); c.moveTo(x, y);
-      c.quadraticCurveTo(x + 28, y - 74, x + 126, y - 171);
-      c.quadraticCurveTo(x + 32 + width, y - 76, x, y); c.fill();
-    }
-    for (const sign of [-1, 1]) {
-      c.save(); c.translate(256, 0); c.scale(sign, 1); c.rotate(.31);
-      c.fillStyle = '#f1f4ff';
-      for (const x of [82, 90, 98]) c.fillRect(x, 28, x === 98 ? 22 : 5, 4);
       c.restore();
     }
   }

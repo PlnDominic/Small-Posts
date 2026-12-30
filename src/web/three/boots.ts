@@ -14,7 +14,7 @@ function fabric(colour: string) {
   const blue = colour === BLUE_KNIT, red = colour === RED_KNIT;
   const scarlet = colour === '#f33234', lime = colour === '#ebff30', orange = colour === '#ff9912';
   const ice = colour === '#b7eafa', speed = scarlet || lime || orange || ice || colour === '#ff316b';
-  const upper = blue || red || scarlet ? '#f8f8fa' : colour;
+  const upper = blue || red || scarlet ? '#f8f8fa' : colour; // white knit on the red and blue pairs
   const trim = speed ? colour : blue ? '#12389a' : '#23232e';
   c.fillStyle = upper; c.fillRect(0, 0, 768, 320);
   c.setTransform(2.4, 0, 0, -2.8, 168, 300);
@@ -41,65 +41,16 @@ function fabric(colour: string) {
       shape('#14183655', [[x, y], [x + 6, y + .8]], 1.3);
     }
   }
-  if (speed) {
-    const black = '#161629';
-    if (ice) {
-      for (let i = 0; i < 16; i++) shape('#1e87ac', [[-61 + i * 5, 0], [-35 + i * 5, 78]], 1.2);
-      shape('#186aaa', [[-55, 36], [-22, 62], [9, 13], [-22, 51]]);
-      c.beginPath(); c.moveTo(41, 56); c.lineTo(173, 21);
-      c.bezierCurveTo(205, 13, 217, 34, 186, 74);
-      c.bezierCurveTo(193, 43, 184, 40, 163, 41);
-      c.closePath(); c.fillStyle = '#075aab'; c.fill();
-    } else if (scarlet) {
-      shape('#ef2232', [[-62, 81], [42, 76], [156, 58], [188, 0], [239, 0], [239, 106], [-62, 106]]);
-      shape('#fb3448', [[-61, 35], [-25, 4], [-35, 2], [-63, 18]]);
-      for (const x of [26, 59, 92]) {
-        shape(black, [[x, 69], [x + 18, 67], [x + 58, 19], [x + 40, 22]]);
-        shape('#a8a9ba', [[x + 4, 67], [x + 17, 65], [x + 54, 21], [x + 41, 24]]);
-      }
-    } else {
-      if (lime) {
-        const fade = c.createLinearGradient(0, 0, 204, 42);
-        fade.addColorStop(0, '#efff0a'); fade.addColorStop(.86, '#fff');
-        c.fillStyle = fade; c.fillRect(-65, -2, 300, 106);
-        for (let x = 130; x < 230; x += 10) for (let y = 0; y < 100; y += 12) {
-          shape('#ddfa5259', [[x, y], [x + 8, y + 6], [x, y + 12], [x - 8, y + 6]]);
-        }
-      }
-      for (let j = 0; j < 3; j++) {
-        const x = 56 + j * 10, y = 18 + j * 18;
-        shape(black, [[x, y], [x + 9, y + 13], [176 + j * 18, y + 21], [159 + j * 18, y + 10]]);
-      }
-      if (orange) {
-        for (let i = 0; i < 30; i++) shape('#28202d', [[44 + 5 * i, 5], [45 + 5 * i, 11], [47 + 5 * i, 6]]);
-        shape('#c9d2d6', [[-62, 55], [-22, 14], [27, 0], [-62, 0]]);
-      } else {
-        for (let i = 0; i < 9; i++) shape('#20243d52', [[-20, 7 + i * 5], [42, 19 + i * 6]], .65);
-      }
-    }
-  } else if (blue) {
-    for (const x of [0, 25, 50]) {
-      shape('#113c96', [[x, 69], [x + 15, 67], [x + 60, 19], [x + 42, 21]]);
-      shape('#517bd5', [[x, 69], [x + 42, 21]], .9);
-    }
-    for (let j = 0; j < 5; j++) shape('#859bc588', [[10, j * 3], [126, 26 + j * 4], [200, 78]], .7);
-  } else {
-    const ink = red ? '#e11c31' : '#f3f2e9';
-    shape(ink, [[-54, 78], [-33, 82], [-22, 59], [-34, 3], [-43, 2], [-43, 51]]);
-    shape(ink, [[-21, 84], [-7, 85], [21, 50], [85, 73], [89, 69], [12, 12], [0, 22]]);
-    shape(ink, [[40, 4], [44, 13], [96, 67], [124, 66], [147, 55], [140, 39]]);
-    for (let j = 0; j < 6; j++) {
-      for (const line of [[[46, 9], [93 + j * 8, 62 - j * 2]], [[16, 20 + j * 4], [77, 68]],
-        [[-40 + j * 2, 66], [-37, 7]]]) {
-        shape('#2a091c60', line, 1.8);
-        shape('#ffffff60', line.map(([x, y]) => [x, y + .7]), .75);
-      }
-    }
+  // No maker's marks or stripes: plain knit, with a colour fade on the lime pair.
+  if (lime) {
+    const fade = c.createLinearGradient(0, 0, 204, 42);
+    fade.addColorStop(0, '#efff0a'); fade.addColorStop(.86, '#fff');
+    c.fillStyle = fade; c.fillRect(-65, -2, 300, 106);
+  } else if (orange) {
+    shape('#c9d2d6', [[-62, 55], [-22, 14], [27, 0], [-62, 0]]);
+  } else if (red || scarlet || blue) {
+    shape(red || scarlet ? '#e11c31' : '#113c96', [[-62, 30], [-30, 14], [-22, 0], [-62, 0]]);
   }
-  // Mirrored halves of the angular tongue emblem.
-  if (blue) {
-    for (const x of [64, 68, 72]) shape('#fff', [[x, 100], [x + 2, 100], [x + 3, 94 + (x - 64) * .45], [x + 1, 94 + (x - 64) * .45]]);
-  } else shape('#fff', [[65, 100], [75, 100], [67, 94], [78, 89], [62, 91], [61, 94], [69, 98]]);
   c.resetTransform();
   c.fillStyle = '#fff'; c.fillRect(735, 0, 33, 320);
   const map = new THREE.CanvasTexture(canvas);
