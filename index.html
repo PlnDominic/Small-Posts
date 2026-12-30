@@ -43,7 +43,7 @@
     <div id="turn" hidden><div class="phone" aria-hidden="true"></div><strong>Turn your phone sideways</strong><p>You see twice as much pitch, and the goals. If it will not turn, switch off rotation lock.</p><button id="stay" type="button">Play upright</button></div>
     <div id="replay" hidden>
       <span class="tag">REPLAY</span>
-      <div class="card"><small id="scorer-team">BLUE</small><strong>GOAL</strong><span id="scorer"></span></div>
+      <div class="card"><small id="scorer-team">BLUE</small><strong id="replay-kind">GOAL</strong><span id="scorer"></span></div>
       <div class="replay-actions">
         <button id="replay-angle" type="button" aria-label="Change replay angle">🎥 Close</button>
         <button id="skip" type="button">Skip</button>
@@ -77,6 +77,7 @@
       <p class="kicker-line">Ghana street football. No referee, no offside.</p>
       <nav class="tiles">
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
+        <button type="button" id="career-open" class="tile">Street career<small>From unknown to legend</small></button>
         <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Cup, league, penalties</small></button>
         <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, place, rules</small></button>
         <button type="button" class="tile" data-open="squad">My squad<small>Pick your six, jerseys, looks</small></button>
@@ -135,6 +136,8 @@
           <div class="row"><button type="button" class="pick" data-look="hair"><span>Hair</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="face"><span>Face</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="skin"><span>Skin</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="beard"><span>Beard</span><b></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="extra"><span>Extra</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="boots"><span>Boots</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="jersey"><span>Jersey</span><i class="shirt" id="jersey-cloth"></i><b></b></button></div>
         </div>
@@ -176,6 +179,26 @@
       <footer><button type="button" id="league-new" class="quiet">New season</button><button type="button" id="league-play" class="go">Play</button></footer>
     </div>
 
+    <div class="screen" data-screen="career" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Street career</h2></header>
+      <div class="body">
+        <p id="career-name"></p>
+        <p id="career-line"></p>
+        <p id="career-xp" role="status"></p>
+        <div class="rows" id="career-skills"></div>
+        <table id="career-table"><caption class="unseen">Neighbourhood league table</caption><thead><tr><th scope="col">#</th><th scope="col">Side</th><th scope="col">P</th><th scope="col">Goals</th><th scope="col">Pts</th></tr></thead><tbody></tbody></table>
+      </div>
+      <footer><button type="button" id="career-new" class="quiet">Start over</button><button type="button" id="career-edit" class="quiet">My player</button><button type="button" id="career-play" class="go">Play</button></footer>
+    </div>
+
+    <div class="screen" data-screen="create" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Your player</h2></header>
+      <div class="body">
+        <div class="rows" id="create-rows"><label class="row name"><span>Name</span><input id="create-name" maxlength="12" autocomplete="off" spellcheck="false"></label></div>
+      </div>
+      <footer><p>Tap a row to change it.</p><button type="button" id="create-go" class="go">Start career</button></footer>
+    </div>
+
     <div class="screen" data-screen="online" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Play a friend</h2></header>
       <div class="body">
@@ -203,6 +226,15 @@
       <footer><p data-help></p><button type="button" class="go" data-back>Done</button></footer>
     </div>
 
+    <div class="screen" data-screen="highlights" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Highlights</h2></header>
+      <div class="body">
+        <p id="clip-status" role="status"></p>
+        <button type="button" id="clip-share" class="go" hidden>Share the clip</button>
+        <div class="rows" id="clip-rows"></div>
+      </div>
+    </div>
+
     <div class="screen" data-screen="pause" hidden>
       <h2 class="big">Paused</h2>
       <p id="pause-score"></p>
@@ -210,6 +242,7 @@
         <button type="button" id="resume" class="tile main">Continue</button>
         <button type="button" id="subs-open" class="tile">Substitutions</button>
         <button type="button" id="tactics-open" class="tile" data-open="tactics">Tactics</button>
+        <button type="button" class="tile clips" hidden>Highlights</button>
         <button type="button" id="restart" class="tile">Start again</button>
         <button type="button" class="tile" data-open="settings">Settings</button>
         <button type="button" class="tile" data-home>Quit match</button>
@@ -224,6 +257,7 @@
       <p id="custom"></p>
       <nav class="tiles">
         <button type="button" id="rematch" class="tile main">Rematch</button>
+        <button type="button" class="tile clips" hidden>Highlights</button>
         <button type="button" class="tile" data-home data-open-after="setup">Match setup</button>
         <button type="button" class="tile" data-home>Home</button>
       </nav>

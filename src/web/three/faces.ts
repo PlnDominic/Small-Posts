@@ -44,7 +44,7 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
   }
   const cut = new THREE.BufferAttribute(Uint32Array.from(rest), 1);
 
-  const key = [look.face, look.skin, look.hair].join('/');
+  const key = [look.face, look.skin, look.hair, look.beard, look.extra].join('/');
   function geometry(light: boolean) {
     const id = key + (light ? '/field' : '/portrait');
     let shape = heads.get(id);

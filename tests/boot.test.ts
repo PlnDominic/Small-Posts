@@ -37,4 +37,17 @@ describe('the page', () => {
     expect(calls).toContain('setRoster');
     expect(calls).toContain('setOwn');
   });
+
+  it('makes your career player and shows the first neighbourhood league', () => {
+    click(document.querySelector('[data-screen="squad"] [data-back]') ?? document.body);
+    click(document.getElementById('career-open'));
+    expect(screen()).toEqual(['create']);
+    click(document.querySelector('[data-part="beard"]'));
+    click(document.getElementById('create-go'));
+    expect(screen()).toEqual(['career']);
+    expect(document.getElementById('career-line')!.textContent).toContain('Asawase');
+    click(document.getElementById('career-play'));
+    expect(screen()).toEqual([]);
+    expect(document.querySelector('.score .them')!.textContent).toBe('ZONGO BOYS');
+  });
 });

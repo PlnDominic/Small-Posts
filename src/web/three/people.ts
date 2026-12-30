@@ -16,13 +16,14 @@ import { dust, soil } from './dirt';
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
 export type Shape = 'player' | 'elder' | 'woman';
-export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number; name?: string; team?: string }
+export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number }
 
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 interface Parts {
   position: THREE.BufferAttribute; normal: THREE.BufferAttribute; skinIndex: THREE.BufferAttribute;
   skinWeight: THREE.BufferAttribute; index: THREE.BufferAttribute; region: Uint8Array; ao: Float32Array; hairTop: number; surface: THREE.BufferAttribute;
+  extra?: number; // an accessory: see EXTRAS in look.ts
 }
 const cache = new Map<string, Parts>();
 let fine = false;
@@ -398,8 +399,25 @@ export function person(look: Look): Person {
     bones.footR.add(footballBoot(look.shoes, -1));
   }
   if (!look.far) dressHead(person, p, shape, look);
+  if (look.extra) accessories(person, shape, look.extra);
   pose(person, {});
   return person;
+}
+
+/** Wrist bands, the captain's armband and ankle tape: a short sleeve round a limb. */
+function accessories(person: Person, shape: (typeof SHAPES)[number], extra: number) {
+  const at = (name: (typeof BONE_NAMES)[number], step = 0) => new THREE.Vector3(...(shape.joints[BONE_NAMES.indexOf(name) + step] as [number, number, number]));
+  const band = (bone: Bone, along: number, radius: number, length: number, color: string) => {
+    const limb = at(bone, 1).sub(at(bone));
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 14, 1, true),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
+    mesh.position.copy(limb).multiplyScalar(along);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), limb.normalize());
+    person.bones[bone].add(mesh);
+  };
+  if (extra === 2 || extra === 5) { band('foreL', 0.88, 0.033, 0.045, '#f4f4f0'); band('foreR', 0.88, 0.033, 0.045, '#f4f4f0'); }
+  if (extra === 3) band('armL', 0.62, 0.056, 0.065, '#f2b705');
+  if (extra === 4) { band('shinL', 0.86, 0.047, 0.05, '#f4f4f0'); band('shinR', 0.86, 0.047, 0.05, '#f4f4f0'); }
 }
 
 /** Mark a body with one fall or slide, or with what it had already picked up. */

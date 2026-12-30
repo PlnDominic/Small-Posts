@@ -127,7 +127,9 @@ export function sculpt(look: Custom, lightweight = false) {
       const line = smooth(-y+abs(x)*.62,68,80)*smooth(z,15,50);
       const stubble = id===12?line*.98:id===15?chin*.93:id===11?smooth(-y+abs(x)*.65,52,68)*smooth(z,10,44):
         id===9?max(chin,line*.45):id===5?line*.72:id===8?chin*.8:id===4?line*.94:id===3?chin*.92:id===2?chin*.52:.05*line;
-      tone.lerp(ink,stubble*(.91+.09*noise(pos.length)));
+      // a beard of your choosing takes the place of the face's own shadow
+      const grown = look.beard === 1 ? 0 : look.beard === 2 ? line*.6 : look.beard === 3 ? chin : look.beard === 4 ? line : stubble;
+      tone.lerp(ink,grown*(.91+.09*noise(pos.length)));
     }
     const fade = smooth(y-hairline(a), -1, 2+20*smooth(abs(a),.8,1.6));
     point(x,y,z,tone.lerp(black,fade*.98));
@@ -192,7 +194,7 @@ export function sculpt(look: Custom, lightweight = false) {
       point(x,y,z,layer===0?(smile&&abs(t)<.78&&v>.12?colour('#f7ede5'):ink):lip);
     },layer<0);
   }
-  if ([2,3,4,5,8,9,11,12,14,15].includes(id)) {
+  if (look.beard ? look.beard > 2 : [2,3,4,5,8,9,11,12,14,15].includes(id)) {
     for (const side of [-1,1]) grid(24,3,(u,v)=>{
       const x=side*(2+24*u),y=-28-8*u*u+v*(2.6+sin(PI*u));
       point(x,y,depth(x,y)+.56,blend(skin,ink,.45+.37*noise(pos.length)));
@@ -221,6 +223,15 @@ export function sculpt(look: Custom, lightweight = false) {
       const k=1+lift*.008*(1-t*t), r=5.5+noise(i)*5;
       oval(x*k,y+lift*(2*t-t*t)+3*noise(i+14),z*k,r,r*.95,r,blend(black,hair,noise(i+10)),6);
     }
+  }
+  if (look.extra === 1 || look.extra === 5) { // a sweat band round the head, under the hairline at the front
+    const band = colour('#f4f4f0');
+    grid(48,3,(u,v)=>{
+      const a=(u-.5)*PI*2, y=hairY-9+13*v-10*smooth(abs(a),1.2,3.1);
+      const k=1.045+lift*.008;
+      const x=width(y)*sin(a), z=cos(a)>0?depth(x,y):(section(y,2)+section(y,3))/2+(section(y,2)-section(y,3))*.5*cos(a);
+      point(x*k,y,z*k+(cos(a)>0?1.2:0),band.clone().multiplyScalar(.86+.1*sin(PI*v)));
+    });
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));

@@ -117,7 +117,7 @@ export function buildScene(mirrors = true) {
   let cast: Cast | null = null, fetching = false, squadOpen = false, closeUps = true;
   const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
   const figures: (Figure | null)[] = [], dressings: Dressing[] = [];
-  const usesCast = (c: Custom, i: number) => !c.build && c.boots < 5 && !fittedKit(dressings[i].team);
+  const usesCast = (c: Custom, i: number) => !c.build && !c.beard && !c.extra && c.boots < 5 && !fittedKit(dressings[i].team);
   /** Put one of the Blender squad in the place of a light figure, dust and all. */
   function stand(i: number) {
     const p = players[i], team = wearing[i]!;
@@ -205,7 +205,7 @@ export function buildScene(mirrors = true) {
     const kit = casual ? { shirt: home[0], trim: home[0], pattern: 'plain' as const, shorts: home[1], socks: '#e9e4d8' } : { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
     const name = c.name, crest = casual ? '' : side.name;
     looks[i] = c;
-    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest });
+    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest, extra: c.extra });
     const [broad, tall] = proportions(c);
     const build = squads[as]![who]!; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);

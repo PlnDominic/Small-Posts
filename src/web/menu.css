@@ -243,3 +243,14 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #pick-clear { background: none; border: 1px solid rgba(var(--tint), .3); border-radius: 10px; padding: 8px 14px; color: var(--text); font: inherit; }
 #pick-done:disabled { opacity: .4; }
 [data-screen="pick"] { background: rgba(var(--scrim), .96); } /* the cards cover the whole screen */
+
+/* the street career */
+#career-name { font-weight: 800; font-size: 18px; }
+#career-line, #career-xp { font-size: 13px; }
+.row.skill { align-items: center; gap: 10px; }
+.row.skill > span { width: 120px; }
+.row.skill > i { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gold) calc(var(--v) * 1%), rgba(var(--tint),.18) 0); }
+.row.skill .step:disabled { opacity: .3; }
+#career-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#career-table th, #career-table td { padding: 3px 6px; text-align: left; }
+#career-table tr.you { color: var(--gold); font-weight: 800; }

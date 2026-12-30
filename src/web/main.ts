@@ -22,8 +22,10 @@ import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
 import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit } from './kits';
-import { MAX_SIDE, SQUAD } from './three/look';
+import { BEARDS, EXTRAS, MAX_SIDE, SQUAD } from './three/look';
 import { squads, arrange, ROSTER, SIDE } from '../game/squad';
+import { createCareerUI } from './career-ui';
+import { keepMoment, caption, recordClip, shareClip, clipType, type Moment } from './highlights';
 import './style.css';
 import './menu.css';
 import { tooSoon } from './three/pace';
@@ -66,17 +68,23 @@ let league: League | null = null, leagueMatch = false;
 const LEAGUE = 'small-poles-league';
 try { league = readLeague(JSON.parse(localStorage.getItem(LEAGUE) ?? 'null')); } catch { /* none saved */ }
 const keepLeague = () => { try { localStorage.setItem(LEAGUE, JSON.stringify(league)); } catch { /* kept for this visit only */ } };
-/** The invented side you are up against in a cup or league match. */
-const rivalSide = () => (cupMatch ? opponent(cup!) : leagueMatch ? leagueRival(league!) : null);
+// street career: `careerMatch` while one of its matches is on; `ownGoals` are your own player's in it
+let careerMatch = false, ownGoals = 0;
+/** The invented side you are up against in a cup, league or career match. */
+const rival = (): { name: string; kit: number } | null => {
+  if (careerMatch) return career.rival();
+  const n = cupMatch ? opponent(cup!) : leagueMatch ? leagueRival(league!) : null;
+  return n !== null ? SIDES[n]! : null;
+};
 /** Own jerseys for this side? Not online, and a cup or league side wears its club's kit. */
-const own = (team: number) => num('wear') === 2 && !net && !(team === 1 && (cupMatch || leagueMatch));
+const own = (team: number) => num('wear') === 2 && !net && !(team === 1 && (cupMatch || leagueMatch || careerMatch));
 /** A side's colours for the score, the map and the flat picture: with own jerseys, blue and red. */
 const flag = (team: number): Kit => (own(team) ? { ...kits[team]!, name: ['Blue', 'Red'][team]!, main: TEAM_COLOURS[team]!, second: '#f4f4f0', pattern: 'plain', shorts: '#14213d' } : kits[team]!);
 const flags = (): [Kit, Kit] => [flag(0), flag(1)];
-const teamName = (team: number) => { const n = team === 1 ? rivalSide() : null; return (n !== null ? SIDES[n]!.name : flag(team).name).toUpperCase(); };
+const teamName = (team: number) => ((team === 1 ? rival()?.name : null) ?? flag(team).name).toUpperCase();
 function dressSides() {
   const mine = KITS[num('kit')];
-  const n = rivalSide(), side = n !== null ? SIDES[n] : null;
+  const side = rival();
   kits = [mine, theirKit(mine, side ? side.kit : num('rival'), surprise)];
   wear();
 }
@@ -98,7 +106,8 @@ function apply() {
   view?.setBall(num('ball'));
   view?.setZoom(num('camera'));
   view?.setWeather(value('weather') as Weather);
-  view?.setPark(value('park') as Park, num('time') === 1);
+  const home = careerMatch ? career.stage() : null;
+  view?.setPark((home?.park ?? value('park')) as Park, home ? home.night : num('time') === 1);
   view?.setQuality(num('graphics'));
   view?.setNames(num('names') === 1);
   setVolume(num('loud'));
@@ -126,6 +135,9 @@ let state: State = createState('normal');
 let running = false, paused = false, picking = false, last = 0, acc = 0;
 let previous: Frame = capture(state), current: Frame = previous;
 let history: Frame[] = [];
+// highlights of this match, the one being waited out, and the one being played back to be recorded
+let moments: Moment<Frame>[] = [], coming: { kind: 'Skill' | 'Tackle'; who: string; clock: string; wait: number } | null = null;
+let playing: { frames: Frame[]; at: number; rec: ReturnType<typeof recordClip> } | null = null, clip: File | null = null;
 let replay: { frames: Frame[]; at: number } | null = null;
 // where replays are watched from; the choice lasts until the page is closed
 const REPLAY_VIEWS = ['Close', 'Side on', 'Broadcast', 'Follow', 'Behind goal', 'Scorer'];
@@ -134,15 +146,67 @@ let pending: GameEvent[] = [];
 let goals: string[] = [];
 const STEP = 1 / 60;
 
+const showClipTiles = () => { for (const b of document.querySelectorAll<HTMLElement>('.clips')) b.hidden = !moments.length || !!net; };
+const clockNow = () => { const t = Math.max(0, Math.floor(state.rules.matchSeconds - state.time)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+function keepClip(kind: Moment<Frame>['kind'], who: string, clock: string, frames: Frame[]) {
+  if (lesson || net || frames.length < 30) return;
+  moments = keepMoment(moments, { kind, who, clock, frames });
+  showClipTiles();
+}
+/** Your own moves and won tackles are worth another look: wait a moment to see how they end. */
+function watchForMoments() {
+  if (coming && --coming.wait <= 0) { keepClip(coming.kind, coming.who, coming.clock, history.slice(-150)); coming = null; }
+  const events = state.events;
+  if (coming || (!events.includes('skill') && !events.includes('tackle'))) return;
+  const skilled = events.includes('skill') ? state.players.find((p) => p.team === 0 && p.act >= 3 && p.act <= 8) : undefined;
+  const won = !skilled && events.includes('tackle') && state.ball.lastTouch === 0 ? state.players[state.active] : undefined;
+  const by = skilled ?? won;
+  if (by) coming = { kind: skilled ? 'Skill' : 'Tackle', who: NAMES[0]![by.slot]!, clock: clockNow(), wait: 60 };
+}
+
+function showClips() {
+  $('clip-share').hidden = !clip;
+  $('clip-status').textContent = clip ? 'Your clip is ready.' : clipType() ? 'Pick a moment: it plays again and is recorded as a video.' : 'Pick a moment to watch it again. This browser cannot record video.';
+  $('clip-rows').replaceChildren(...[...moments].reverse().map((m) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick';
+    b.append(Object.assign(document.createElement('span'), { textContent: caption(m) }));
+    b.addEventListener('click', () => playClip(m));
+    row.append(b);
+    return row;
+  }));
+}
+function playClip(m: Moment<Frame>) {
+  clip = null;
+  $('scorer').textContent = `${m.who} · ${m.clock}`; $('scorer-team').textContent = teamName(0);
+  $('replay-kind').textContent = m.kind.toUpperCase();
+  menu.go(null);
+  playing = { frames: m.frames, at: 0, rec: recordClip(canvas, caption(m)) };
+}
+/** Back to the list: with the video, unless they skipped it. */
+async function endClip(keepIt: boolean) {
+  const was = playing;
+  playing = null;
+  if (!was) return;
+  const file = await was.rec?.stop();
+  clip = keepIt ? file ?? null : null;
+  menu.go(state.phase === 'over' ? 'full' : 'pause');
+  showClips(); menu.open('highlights');
+}
+for (const b of document.querySelectorAll('.clips')) b.addEventListener('click', () => { showClips(); menu.open('highlights'); });
+$('clip-share').addEventListener('click', () => { if (clip) void shareClip(clip); });
+
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
   lesson = null; practice = null; shootout = null; $('game').classList.remove('pens'); view?.setPenalty(null);
   
   if (cupMatch || leagueMatch) { cupMatch = leagueMatch = false; dressSides(); }
+  if (careerMatch) { careerMatch = false; useTeam(team); apply(); } // your own six come back, and your chosen ground
   $('rematch').textContent = 'Rematch';
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
   duo = false; view?.setDuo(false); $('game').classList.remove('duo');
   running = false; paused = false; picking = false; replay = null; history = []; pending = [];
+  moments = []; coming = null; playing = null; clip = null; showClipTiles();
   previous = current = capture(state);
 }
 
@@ -357,6 +421,28 @@ function endCup() {
   $('rematch').textContent = 'The draw';
 }
 
+/** Your player takes the first place in your side, with what they have earned. */
+function startCareer() {
+  const can = career.ratings();
+  if (!can) return;
+  start(false, false, false, false);
+  const look = career.look();
+  careerMatch = true; ownGoals = 0;
+  mine[0] = look; NAMES[0]![0] = look.name; squads[0]![0] = can;
+  view?.customise(0, look, 0, 0);
+  state = createState(career.stage().level, Math.random, rulesNow());
+  previous = current = capture(state);
+  apply();
+}
+function endCareer() {
+  const [a, b] = state.score, lost = teamName(1), where = career.stage();
+  const r = career.finish(a, b, ownGoals, state.rules.goalsToWin);
+  $('result').textContent = r.season === 'won' ? 'League won' : r.season === 'lost' ? 'Season over' : a > b ? 'Three points' : 'You lose';
+  $('final').textContent = `${teamName(0)} ${a} - ${b} ${lost}`;
+  $('custom').textContent = `+${r.earned} XP${r.levelled ? ' and an upgrade to spend' : ''}. ${r.season === 'won' ? `You topped ${where.area}. Next stop awaits.` : r.season === 'lost' ? `You finished ${nth(r.place)} in ${where.area}. Play the league again.` : `You are ${nth(r.place)} in ${where.area}.`}`;
+  $('rematch').textContent = 'My career';
+}
+
 /** `again` is a rematch or a restart: the same street, with everything stood up again. */
 let streetSeed = 11;
 function start(again = false, teach = !learnt(), forCup = false, forLeague = false) {
@@ -395,11 +481,12 @@ $('rematch').addEventListener('click', () => {
   if (duo) startDuo();
   else if (shootout) startShootout(shootout.keeper);
   else if (practice) startPractice(practice.id);
+  else if (careerMatch) { lineUp(); menu.go('home'); career.show(); menu.open('career'); }
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
   else if (leagueMatch) { lineUp(); menu.go('home'); menu.open('modes'); showLeague(); menu.open('league'); }
   else start(true);
 });
-$('restart').addEventListener('click', () => (duo ? startDuo() : shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
+$('restart').addEventListener('click', () => (duo ? startDuo() : shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : careerMatch ? startCareer() : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
@@ -410,15 +497,16 @@ function turnReplay() {
   replayView = (replayView + 1) % REPLAY_VIEWS.length;
   $('replay-angle').textContent = `🎥 ${REPLAY_VIEWS[replayView]}`;
   if (replay) replay.at = 0;
+  if (playing) playing.at = 0;
 }
 $('replay-angle').addEventListener('click', turnReplay);
 $('camera').addEventListener('click', () => {
-  if (replay) return turnReplay();
+  if (replay || playing) return turnReplay();
   cycle('angle'); apply();
   $('angle-name').textContent = label('angle'); $('angle-name').hidden = false;
   clearTimeout(angleSaid); angleSaid = window.setTimeout(() => ($('angle-name').hidden = true), 1600);
 });
-$('skip').addEventListener('click', () => { replay = null; });
+$('skip').addEventListener('click', () => { if (playing) void endClip(false); else replay = null; });
 $('reset').addEventListener('click', () => { reset(); apply(); menu.refresh(); });
 for (const b of document.querySelectorAll<HTMLElement>('[data-home]'))
   b.addEventListener('click', () => {
@@ -476,10 +564,10 @@ useTeam(team); // before anything reads your six
 
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
-  build: (n) => BUILDS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`, jersey: (n) => KITS[n]!.name,
+  build: (n) => BUILDS[n], beard: (n) => BEARDS[n], extra: (n) => EXTRAS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`, jersey: (n) => KITS[n]!.name,
 };
 const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, boots: BOOTS };
-const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length };
+const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length, beard: BEARDS.length, extra: EXTRAS.length };
 function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
@@ -635,8 +723,17 @@ const menu = createMenu(
       for (const e of document.querySelectorAll('[data-help]')) e.textContent = `${picked.name} looks too much like your ${kits[0].name}: they wear ${kits[1].name}.`;
   },
   // the menus show one of your players close up; the match and its pause show the pitch
-  (screen) => { if (screen === 'modes') showDrills(); if (screen !== 'squad') giveBack(); if (screen === 'home') view?.setSixth(mine[SQUAD - 1]!); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? stand(editing) : screen === 'home' ? 'lineup' : screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
+  (screen) => {
+    if (screen === 'modes') showDrills(); if (screen !== 'squad') giveBack(); if (screen === 'home') view?.setSixth(mine[SQUAD - 1]!);
+    // your career player takes the first place while you are making them
+    if (trying && screen !== 'create') { view?.customise(0, mine[whoIn(0)]!, 0, whoIn(0)); trying = false; }
+    if (screen === 'create') preview(career.look());
+    view?.setSquad(screen === 'squad' || screen === 'create'); view?.setShowcase(screen === 'create' ? 0 : screen === 'squad' ? stand(editing) : screen === 'home' ? 'lineup' : screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null);
+  },
 );
+let trying = false;
+function preview(look: Custom) { view?.customise(0, look, 0, whoIn(0)); trying = true; }
+const career = createCareerUI(menu, preview, startCareer);
 showSquad();
 
 // ---- set pieces: choose who takes it ----
@@ -713,7 +810,7 @@ function hud() {
   coach();
   if (!set && picking) { picking = false; $('kicker-list').hidden = true; }
   say('kicker-name', slotName(state.taker ?? 0));
-  $('replay').hidden = !replay;
+  $('replay').hidden = !replay && !playing;
   $('energy').style.setProperty('--left', String(state.players[state.active].energy));
 }
 
@@ -726,11 +823,17 @@ function end() {
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
   if (cupMatch) endCup();
   if (leagueMatch) endLeague();
+  if (careerMatch) endCareer();
   menu.go('full');
 }
 
 function tick() {
   if (net?.role === 'guest') return steer();
+  if (playing) {
+    playing.at += 0.6;
+    if (playing.at >= playing.frames.length - 1) void endClip(true);
+    return;
+  }
   if (!running || paused || picking || mustTurn()) return;
   if (replay) {
     replay.at += 0.6; // slow motion
@@ -766,10 +869,14 @@ function tick() {
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
+  if (was === 'play') watchForMoments();
   if (state.events.includes('goal')) {
     // the last three seconds, then a short hold on the ball in the net
     if (num('replays') === 1 && !lesson && !practice && !net) replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
     noteGoal();
+    coming = null;
+    const by = state.players[state.scorer]!;
+    keepClip('Goal', NAMES[by.team]![by.slot]!, clockNow(), [...history.slice(-180), ...Array(20).fill(current)]);
     history = [];
   }
   if ((state.phase as string) === 'over' && !replay) end();
@@ -790,9 +897,11 @@ function shoot(so: Shootout) {
 function noteGoal() {
   const who = state.players[state.scorer];
   const elapsed = Math.max(0, Math.floor(state.rules.matchSeconds - state.time));
+  $('replay-kind').textContent = 'GOAL';
   $('scorer').textContent = `${NAMES[who.team][who.slot]} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
   $('scorer-team').textContent = teamName(who.team);
   goals.push(`${teamName(who.team)} · ${$('scorer').textContent}`);
+  if (careerMatch && who.team === 0 && who.who === 0) ownGoals++;
 }
 
 // ---- playing a friend ----
@@ -902,26 +1011,29 @@ function frame(now: number) {
   if (tooSoon(now - last)) { requestAnimationFrame(frame); return; }
   if (dropLink && !net && menu.on() !== 'online') leaveOnline(); // they backed out before anyone joined
   lineupSeen();
-  if (running && !paused && !replay && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
+  if (running && !paused && !replay && !playing && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
   const dt = Math.min(0.1, (now - last) / 1000);
   acc += dt; last = now;
   while (acc >= STEP) { acc -= STEP; tick(); }
-  if (running && !replay && state.phase === 'over') end();
+  if (running && !replay && !playing && state.phase === 'over') end();
   let shown: State;
-  if (replay) {
-    const i = Math.floor(replay.at);
-    shown = { ...blend(state, replay.frames[i], replay.frames[i + 1], replay.at - i), message: '', phase: 'play', events: replay.frames[i].events };
+  const rolling = playing ?? replay;
+  if (rolling) {
+    const i = Math.min(Math.floor(rolling.at), rolling.frames.length - 2);
+    shown = { ...blend(state, rolling.frames[i]!, rolling.frames[i + 1]!, Math.min(1, rolling.at - i)), message: '', phase: 'play', events: rolling.frames[i]!.events };
   } else {
     // draw part-way between the last two physics steps, so motion does not stutter
     shown = { ...blend(state, previous, current, net?.role === 'guest' ? Math.min(1, (performance.now() - gotAt) / 50) : acc / STEP), events: pending };
   }
-  view?.setReplay(!!replay);
+  view?.setReplay(!!rolling);
   view?.setReplayView(replayView);
   const screen = menu.on();
   music(!running && screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
   view?.setAngle(lesson || net ? 0 : num('angle'));
-  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
+  if (view) view.draw(shown, playing ? dt * 0.6 : paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
+  // straight after drawing, while the picture is still there to copy
+  playing?.rec?.frame();
   pending = [];
   drawMap(map, shown, flags());
   hud();

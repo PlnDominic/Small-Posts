@@ -11,6 +11,7 @@ export interface Custom {
   name: string; number: number; hair: number; face: number; skin: number;
   boots: number; build: number;
   jersey: number;
+  beard: number; extra: number;
 }
 
 // the six of your side, then the six of theirs
@@ -26,13 +27,15 @@ const rosterAvatar = [2, 0, 13, 3, 16, 1, 6, 10, 8, 9, 12, 11];
 export function defaults(i: number): Custom {
   const { build, hair, face, skin, boots } = AVATARS[rosterAvatar[i]];
   return { name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i],
-    jersey: i, build, hair, face, skin, boots };
+    jersey: i, build, hair, face, skin, boots, beard: 0, extra: 0 };
 }
 
 // The first option keeps the original role-dependent variation for existing saves.
-export const BUILDS = ['Original', 'Lean', 'Powerful', 'Tall', 'Compact', 'Balanced'] as const;
+export const BEARDS = ['As the face', 'Clean shaven', 'Stubble', 'Goatee', 'Full beard'] as const;
+export const EXTRAS = ['None', 'Headband', 'Wristbands', 'Captain armband', 'Ankle tape', 'Headband and wristbands'] as const;
+export const BUILDS = ['Original', 'Lean', 'Powerful', 'Tall', 'Compact', 'Balanced', 'Stocky'] as const;
 export function proportions(c: Custom) {
-  const sizes = [[1, 1], [0.93, 1], [1.09, 1], [0.99, 1.045], [1.03, 0.96], [1, 1]];
+  const sizes = [[1, 1], [0.93, 1], [1.09, 1], [0.99, 1.045], [1.03, 0.96], [1, 1], [1.12, 0.97]];
   if (c.build) return sizes[c.build];
   return [[0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5],
     [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5]];
@@ -63,7 +66,7 @@ export function avatarIndex(c: Custom) {
     a.face === c.face && a.skin === c.skin && a.boots === c.boots);
 }
 
-const limits = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length };
+const limits = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length, beard: BEARDS.length, extra: EXTRAS.length };
 
 /** Anything read back from storage is checked before it is used. */
 export function clean(raw: unknown, i: number): Custom {
