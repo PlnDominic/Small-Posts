@@ -42,9 +42,6 @@ export const OPTIONS = {
   names: o('Player name', 'The name over the player you control.', onOff),
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
   replays: o('Goal replays', 'Slow motion after every goal.', onOff),
-  shouts: o('Touchline calls', 'Words shouted from the crowd.', onOff),
-  talk: o('Commentary', 'A commentator under the pitch.', [[1, 'Pidgin'], [2, 'English'], [0, 'Off']], 'choices'),
-  voice: o('Spoken commentary', 'Read aloud by a voice on your phone, if it has one.', onOff),
   // sound
   loud: o('Match sounds', 'Kicks, whistle, drum and crowd.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
   crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
@@ -60,7 +57,7 @@ export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'clothes', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
-  sound: ['loud', 'music', 'crowd', 'talk', 'voice', 'shouts'],
+  sound: ['loud', 'music', 'crowd'],
   controls: ['buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 
