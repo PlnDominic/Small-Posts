@@ -65,10 +65,18 @@ export interface Line { x: number; z: number; w: number; d: number; ring?: numbe
  * The whole ground in one painting: pale sandy earth with fine grain, darker worn patches,
  * red earth along one side and faded chalk lines. `W` and `D` are its size in metres.
  */
-export function ground(W: number, D: number, redFrom: number, lines: Line[], res = 768, kind: 'sand' | 'clay' | 'astro' = 'sand'): THREE.MeshStandardMaterial {
+export function ground(W: number, D: number, redFrom: number, lines: Line[], res = 768, kind: string = 'sand'): THREE.MeshStandardMaterial {
   const h = Math.round((res * D) / W);
-  const turf = kind === 'astro', clay = kind === 'clay';
-  const sand = rgb(clay ? '#a9653c' : '#c4a477'), pale = rgb(clay ? '#bd7c4e' : '#d8bf95'), dark = rgb(clay ? '#85482a' : '#a8835a'), red = rgb(clay ? '#6f8036' : '#96542f'), chalk = rgb('#efe6d3'), green = rgb('#76783a');
+  const turf = kind === 'astro';
+  // earth, pale patches, dark patches, the ground beside the pitch
+  const soils: Record<string, string[]> = {
+    sand: ['#c4a477', '#d8bf95', '#a8835a', '#96542f'], clay: ['#a9653c', '#bd7c4e', '#85482a', '#6f8036'],
+    accra: ['#9d9c96', '#b0aea6', '#86847e', '#6e6c68'], // a concrete court beside a tarred road
+    kumasi: ['#b57a4e', '#c99266', '#965c38', '#8a4a2a'], bibiani: ['#a8552e', '#bd6c40', '#88401f', '#54702c'],
+    village: ['#d6bc8e', '#e8d4ac', '#bc9e70', '#b98f5e'], market: ['#8f7458', '#a88c6c', '#6f573f', '#5c4632'],
+  };
+  const [sand, pale, dark, red] = (soils[kind] ?? soils.sand!).map(rgb) as [ReturnType<typeof rgb>, ReturnType<typeof rgb>, ReturnType<typeof rgb>, ReturnType<typeof rgb>];
+  const chalk = rgb('#efe6d3'), green = rgb('#76783a'), paved = kind === 'accra';
   const painted = (x: number, z: number) => {
     let paint = 0;
     for (const l of lines) {
@@ -91,7 +99,8 @@ export function ground(W: number, D: number, redFrom: number, lines: Line[], res
     c = mix(c, dark, step(0.5, 0.78, fbm(u, v, 17, 11)) * 0.7);
     const edge = x - redFrom + (fbm(u, v, 24, 5) - 0.5) * 2.4;
     c = mix(c, red, step(0, 1.4, edge));
-    c = mix(c, green, step(0.66, 0.82, fbm(u, v, 40, 21)) * step(8, 12, Math.abs(x)) * 0.55); // weeds at the edges
+    c = mix(c, green, step(0.66, 0.82, fbm(u, v, 40, 21)) * step(8, 12, Math.abs(x)) * (paved ? 0 : 0.55)); // weeds at the edges
+    if (paved && edge < 0 && (Math.abs(((x + W) % 3.2) - 1.6) < 0.025 || Math.abs(((z + D) % 3.2) - 1.6) < 0.025)) c = dark; // joints between slabs
     // grain: coarse crumbs and fine sand
     const grain = (noise(u, v, 256, 7) - 0.5) * 26 + (hash(px, py, 1) - 0.5) * 30;
     c = [c[0] + grain, c[1] + grain, c[2] + grain * 0.9];

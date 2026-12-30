@@ -17,7 +17,7 @@ export const OPTIONS = {
   goals: o('Winner', 'How many goals win the match.', [[3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
   length: o('Until dark', 'Level when it gets dark? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']]),
   players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
-  park: o('Park', 'Where you play.', PARKS),
+  park: o('Place', 'Three parks and five towns.', PARKS),
   time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
   weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
   ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),

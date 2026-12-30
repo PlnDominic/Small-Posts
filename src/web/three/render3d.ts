@@ -13,6 +13,7 @@ import { cascades } from './shadows';
 import { CLIPS } from './motion-data';
 import { loadHeads, addHead, type Heads, type Mood } from './faces';
 import { parks, type Park } from './park';
+import { isTown } from './places';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
 import { createPost } from './post';
@@ -47,15 +48,15 @@ export function buildScene(mirrors = true) {
 
   groundPlane(scene);
   // the street is rebuilt when a new match, or a city park, asks for a different one
-  let hood = new THREE.Group(), seed = 11, city = false;
-  let { crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, city);
+  let hood = new THREE.Group(), seed = 11, place = 'sand';
+  let { crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, place);
   scene.add(hood);
-  function rebuild(nextSeed: number, nextCity: boolean) {
-    if (nextSeed === seed && nextCity === city) return;
-    seed = nextSeed; city = nextCity;
+  function rebuild(nextSeed: number, nextPlace: string) {
+    if (nextSeed === seed && nextPlace === place) return;
+    seed = nextSeed; place = nextPlace;
     hood.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     scene.remove(hood); hood = new THREE.Group();
-    ({ crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, city));
+    ({ crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, place));
     scene.add(hood);
     changed = true;
   }
@@ -74,14 +75,17 @@ export function buildScene(mirrors = true) {
   let night = false;
   const setPark = (park: Park, dark: boolean) => {
     night = dark;
-    rebuild(seed, park === 'astro');
+    rebuild(seed, isTown(park) ? park : 'sand'); // the three parks share one neighbourhood
     setGround(park, dark);
     changed = true;
     litter.visible = park !== 'astro'; // a swept pitch: no stones or grass on the turf
     // after dark the light comes from high floodlights, cool and even
     sun.color.set(dark ? '#f4f7ff' : '#ffdcab'); // white floodlight
     if (dark) sun.position.set(9, 30, 5); else sun.position.copy(SUNWARD).multiplyScalar(34);
-    sky.color.set(dark ? '#c3d0f0' : '#c5d8f5'); sky.groundColor.set(dark ? '#8a8f78' : '#a5845c');
+    // each town's daylight has its own colour: hard and white on the coast, soft and green in the forest
+    const air = { accra: ['#fff0d8', '#cfe2fa', '#9a948a'], kumasi: ['#ffd29a', '#cdd6ea', '#a8764e'], bibiani: ['#f4e6c8', '#c2d6d8', '#7d7a4a'], village: ['#ffe8c0', '#bfdcff', '#b59a6c'], market: ['#ffd8a4', '#c8d4ea', '#9a7c5c'] }[park as string] ?? ['#ffdcab', '#c5d8f5', '#a5845c'];
+    if (!dark) sun.color.set(air[0]!);
+    sky.color.set(dark ? '#c3d0f0' : air[1]!); sky.groundColor.set(dark ? '#8a8f78' : air[2]!);
   };
 
   let changed = true; // something new needs its shaders prepared
@@ -134,7 +138,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, city); loose.reset(); needHeads(); goalsSeen = 0; };
+  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {

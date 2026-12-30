@@ -193,3 +193,12 @@ match itself is the same with or without them. A shove needs 2.5 m/s, a break 9 
 Measured with the game's own renderer on a software GPU (844x390), before to after, draw calls per frame:
 High 525 to 694, High replay 499 to 1338, Fast 341 to 396, phone Auto 349 to 404, phone Auto replay
 336 to 770. JavaScript: 568 kB to 586 kB gzipped. No new packages. Not yet measured on a real phone.
+
+## Places
+
+`Place` in Match setup offers the three parks and five towns (`src/web/three/places.ts`). A town has
+its own ground, walls, buildings, plants, boards and daylight. Looked at for them: photographs on
+Wikimedia Commons of Nima and High Street (Accra), Kejetia (Kumasi) and village houses. No photograph
+of Bibiani was found, so it follows written descriptions of a mining and cocoa town in forest hills.
+No photograph is copied into the game, and every shop and brand name is made up. The glass towers
+now stand in Accra.

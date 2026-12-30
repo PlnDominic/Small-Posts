@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { person, pose, freeze, SKINS, type Person } from './people';
 import { ground, plaster, rust, type Line } from './textures';
 import { tree, palm } from './plants';
+import { backdrop, isTown, BOARDS } from './places';
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -29,7 +30,7 @@ export function groundPlane(scene: THREE.Scene) {
 }
 
 /** A block whose painting repeats every `tile` metres instead of stretching over each face. */
-function block(w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, tile = 3) {
+export function block(w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, tile = 3) {
   const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, n = g.attributes.normal;
   for (let i = 0; i < uv.count; i++) {
     const across = Math.abs(n.getX(i)) > 0.5 ? d : w, up = Math.abs(n.getY(i)) > 0.5 ? d : h;
@@ -40,12 +41,12 @@ function block(w: number, h: number, d: number, material: THREE.Material, x: num
   return m;
 }
 
-function sign(text: string, sub: string, bg: string, fg: string, lit: THREE.MeshStandardMaterial[]): THREE.Mesh {
+export function sign(text: string, sub: string, bg: string, fg: string, lit: THREE.MeshStandardMaterial[]): THREE.Mesh {
   const tex = paint(512, 160, (c) => {
     c.fillStyle = bg; c.fillRect(0, 0, 512, 160);
     c.fillStyle = fg; c.textAlign = 'center';
-    c.font = '800 62px system-ui, sans-serif'; c.fillText(text, 256, 78);
-    c.font = '600 34px system-ui, sans-serif'; c.fillText(sub, 256, 130);
+    c.font = '800 62px system-ui, sans-serif'; c.fillText(text, 256, 78, 488);
+    c.font = '600 34px system-ui, sans-serif'; c.fillText(sub, 256, 130, 488);
   });
   const face = tex ? new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.6 }) : mat(bg);
   if (tex) lit.push(face);
@@ -53,7 +54,7 @@ function sign(text: string, sub: string, bg: string, fg: string, lit: THREE.Mesh
 }
 
 /** A roofing sheet with real ridges, so it catches the light like zinc. */
-function corrugated(w: number, d: number) {
+export function corrugated(w: number, d: number) {
   const g = new THREE.BoxGeometry(w, 0.05, d, Math.ceil(w * 10), 1, 1);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin((p.getX(i) * Math.PI * 2) / 0.4) * 0.045);
@@ -61,7 +62,7 @@ function corrugated(w: number, d: number) {
   return g;
 }
 
-function house(x: number, z: number, w: number, color: string, turn: number, kind: number) {
+export function house(x: number, z: number, w: number, color: string, turn: number, kind: number) {
   const g = new THREE.Group(), h = 3.1 + (kind % 3) * 0.45;
   g.add(block(w, h, 4, plaster(color), 0, h / 2, 0));
   g.add(block(w + 0.06, 0.55, 4.06, plaster('#8d6a52'), 0, 0.28, 0));
@@ -84,7 +85,7 @@ function house(x: number, z: number, w: number, color: string, turn: number, kin
   return g;
 }
 
-function laundry(x: number, z: number, turn: number, high: number) {
+export function laundry(x: number, z: number, turn: number, high: number) {
   const g = new THREE.Group();
   g.add(cyl(0.05, 0.05, high, '#5b4632', -2.6, high / 2, 0), cyl(0.05, 0.05, high, '#5b4632', 2.6, high / 2, 0), box(5.2, 0.03, 0.03, '#ddd', 0, high - 0.05, 0, false));
   ['#d7a012', '#e4e0d6', '#2f6fa8', '#a8403c', '#2f8a5c', '#5a5f7a'].forEach((c, i) => {
@@ -97,7 +98,7 @@ function laundry(x: number, z: number, turn: number, high: number) {
 }
 
 /** A wooden pole with its cross arm, and sagging wires to the next one. */
-function power(scene: THREE.Scene, x: number, from: number, to: number) {
+export function power(scene: THREE.Scene, x: number, from: number, to: number) {
   for (let z = from; z <= to; z += 11) {
     scene.add(cyl(0.09, 0.14, 7.4, '#4d3a28', x, 3.7, z), box(1.3, 0.1, 0.1, '#4d3a28', x, 7.1, z, false));
     if (z + 11 > to) continue;
@@ -111,7 +112,7 @@ function power(scene: THREE.Scene, x: number, from: number, to: number) {
 }
 
 /** A wooden kiosk with a zinc awning and goods on the counter. */
-function kiosk(x: number, z: number, turn: number) {
+export function kiosk(x: number, z: number, turn: number) {
   const g = new THREE.Group();
   g.add(box(2.4, 2.2, 1.2, '#2f6a8a', 0, 1.1, 0), box(2, 0.8, 0.1, '#1b2326', 0, 1.45, 0.6), box(2.5, 0.12, 0.5, '#8a6a44', 0, 1, 0.75));
   const awning = new THREE.Mesh(corrugated(2.9, 1.4), rust('#8c5a3a')); awning.position.set(0, 2.3, 0.7); awning.rotation.x = 0.25; awning.castShadow = true; g.add(awning);
@@ -120,7 +121,7 @@ function kiosk(x: number, z: number, turn: number) {
   return g;
 }
 
-function motorbike(x: number, z: number, color: string) {
+export function motorbike(x: number, z: number, color: string) {
   const g = new THREE.Group();
   const rubber = mat('#151515');
   for (const dx of [-0.68, 0.68]) {
@@ -162,7 +163,7 @@ function bake(scene: THREE.Scene) {
 }
 
 /** A glass office block: a grid of panes, none quite flat to its neighbour, over lit floor slabs. */
-function tower(x: number, z: number, wide: number, high: number, turn: number, tint: string, rand: () => number) {
+export function tower(x: number, z: number, wide: number, high: number, turn: number, tint: string, rand: () => number) {
   const g = new THREE.Group(), pane = 1.25, floor = 1.5;
   const glass = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.035, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2 });
   g.add(box(wide - 0.1, high, 2.6, '#28323a', 0, high / 2, -1.4));
@@ -183,10 +184,11 @@ function tower(x: number, z: number, wide: number, high: number, turn: number, t
 }
 
 /**
- * Everything round the pitch. The same seed always builds the same street; `city` puts glass office
- * blocks behind the wall in place of the nearest houses.
+ * Everything round the pitch. The same seed always builds the same street; `place` picks a town,
+ * and anything else is the home neighbourhood the three parks share.
  */
-export function street(scene: THREE.Scene, seed = 11, city = false): Street {
+export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
+  const town = isTown(place) ? place : null, open = town === 'village';
   const rand = seeded(seed);
   for (let i = 0; i < 4; i++) rand();
   const jig = (by: number) => (rand() - 0.5) * 2 * by;
@@ -201,13 +203,22 @@ export function street(scene: THREE.Scene, seed = 11, city = false): Street {
     scene.add(block(w, h, d, plaster(tint), x, h / 2, z), block(w + 0.08, 0.1, d + 0.08, plaster('#9a8a6a'), x, h, z));
   };
   const FAR = -HX - 3;
-  wall(0.4, HZ * 2 + 3, FAR, 0, 2.3, '#e3d3a6');
-  for (const z of [-HZ - 1.4, HZ + 1.4]) wall(HX * 2 + 5.8, 0.4, -0.4, z, 2.2, '#d9c9a0');
-  wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 0.28, '#b9ac90');
-  scene.add(box(0.5, 0.04, HZ * 2 + 3, '#3a3326', -HX - 0.65, 0.02, 0, false));
-  for (const x of [-HX - 0.38, -HX - 0.92]) scene.add(box(0.1, 0.1, HZ * 2 + 3, '#a49a88', x, 0.05, 0));
+  const paintOf = { accra: ['#cfcfc8', '#c4c4bc'], kumasi: ['#d9b47a', '#cfa870'], bibiani: ['#d9c49a', '#cdb78c'], market: ['#c9a57a', '#bd9a70'] };
+  const [long, short] = town && town !== 'village' ? paintOf[town] : ['#e3d3a6', '#d9c9a0'];
+  if (open) {
+    // no walls in the village: a low fence of sticks
+    for (let z = -HZ - 1.4; z <= HZ + 1.4; z += 0.55) scene.add(cyl(0.035, 0.045, 0.75 + rand() * 0.2, '#6b4c33', FAR + jig(0.05), 0.4, z, 5));
+    scene.add(box(0.05, 0.05, HZ * 2 + 3, '#6b4c33', FAR, 0.55, 0));
+  } else {
+    if (town === 'market') wall(0.3, HZ * 2 + 3, FAR - 3, 0, 1.1, long);
+    else wall(0.4, HZ * 2 + 3, FAR, 0, town === 'bibiani' ? 0.6 : 2.3, long);
+    for (const z of [-HZ - 1.4, HZ + 1.4]) wall(HX * 2 + 5.8, 0.4, -0.4, z, town === 'market' ? 0.9 : 2.2, short);
+    wall(0.4, HZ * 2 + 3, HX + 2.4, 0, 0.28, '#b9ac90');
+    scene.add(box(0.5, 0.04, HZ * 2 + 3, '#3a3326', -HX - 0.65, 0.02, 0, false));
+    for (const x of [-HX - 0.38, -HX - 0.92]) scene.add(box(0.1, 0.1, HZ * 2 + 3, '#a49a88', x, 0.05, 0));
+  }
   // patches of another colour of paint along the wall, one every few paces
-  shuffled(['#4f8b84', '#c9764a', '#7d9a5c', '#d8a93a', '#7a6fa8', '#c2545f'], rand).slice(0, 5).forEach((c, i) => scene.add(block(0.05, 1.9, 3.4 + rand() * 1.6, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3 + jig(1))));
+  shuffled(['#4f8b84', '#c9764a', '#7d9a5c', '#d8a93a', '#7a6fa8', '#c2545f'], rand).slice(0, town ? 0 : 5).forEach((c, i) => scene.add(block(0.05, 1.9, 3.4 + rand() * 1.6, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3 + jig(1))));
 
   const signs: [string, string, string, string][] = [
     ['MAAME’S KITCHEN', 'Waakye · Beans · Gari', '#efe0b0', '#8f2a1d'],
@@ -216,33 +227,38 @@ export function street(scene: THREE.Scene, seed = 11, city = false): Street {
     ['SWEET MOTHER', 'Chop Bar · Fufu Daily', '#2e6b52', '#f3ead0'],
   ];
   const slide = jig(1.4);
-  shuffled(signs, rand).forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set(FAR + 0.27, 1.25, 13.5 - i * 9.2 + slide); s.rotation.y = Math.PI / 2; scene.add(s); });
-  const bar = sign('NO URINATE HERE', 'Fine!', '#ddcfa4', '#8c1d18', lit); bar.position.set(5, 1.2, -HZ - 1.17); scene.add(bar);
+  // the market's and the village's boards stand on posts; a low wall gets a low board
+  const hang = town === 'bibiani' ? 0.75 : town === 'market' ? 2.95 : 1.25;
+  shuffled(town ? BOARDS[town] : signs, rand).forEach(([a, b, bg, fg], i) => {
+    const s = sign(a, b, bg, fg, lit);
+    if (town === 'village' || town === 'bibiani') s.scale.setScalar(0.72);
+    s.position.set(town === 'market' ? FAR - 0.2 : FAR + 0.27, open ? 1.5 : hang, 13.5 - i * 9.2 + slide); s.rotation.y = Math.PI / 2; scene.add(s);
+  });
+  if (!town) { const bar = sign('NO URINATE HERE', 'Fine!', '#ddcfa4', '#8c1d18', lit); bar.position.set(5, 1.2, -HZ - 1.17); scene.add(bar); }
 
-  const paints = shuffled(['#d79a5c', '#b9d2ca', '#e6d29c', '#c9745e', '#aebd94', '#d8cdb4', '#8fb3c9', '#e2a9a0'], rand);
-  const paintAt = (i: number) => paints[i % paints.length];
-  for (let i = 0; i < 8; i++) {
-    const z = -HZ + 1 + i * 6.4 + jig(0.5);
-    if (city && Math.abs(z) < 15) continue; // the office blocks stand here
-    scene.add(house(FAR - 3.6 - (i % 2) * 1.4 - rand() * 0.5, z, 4.8 + rand() * 1.4, paintAt(i), Math.PI / 2, i + kindAt));
+  if (town) backdrop(scene, town, rand, lit);
+  else {
+    const paints = shuffled(['#d79a5c', '#b9d2ca', '#e6d29c', '#c9745e', '#aebd94', '#d8cdb4', '#8fb3c9', '#e2a9a0'], rand);
+    const paintAt = (i: number) => paints[i % paints.length];
+    for (let i = 0; i < 8; i++) {
+      const z = -HZ + 1 + i * 6.4 + jig(0.5);
+      scene.add(house(FAR - 3.6 - (i % 2) * 1.4 - rand() * 0.5, z, 4.8 + rand() * 1.4, paintAt(i), Math.PI / 2, i + kindAt));
+    }
+    for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2) - jig(0.8), -HZ + 4 + i * 9 + jig(1), 5.5 + rand() * 1.6, paintAt(i + 3), Math.PI / 2, i + 1 + kindAt));
+    for (let i = 0; i < 4; i++) {
+      scene.add(house((i - 1.6) * 7 + jig(0.6), -HZ - 6 - (i % 2) - rand(), 5 + rand() * 1.4, paintAt(i), 0, i + kindAt));
+      scene.add(house((i - 1.6) * 7 + jig(0.6), HZ + 6 + (i % 2) + rand(), 5 + rand() * 1.4, paintAt(i + 2), Math.PI, i + 2 + kindAt));
+    }
+    const planted = seed * 7;
+    for (let i = 0; i < 7; i++) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 + rand() * 4, 4.2 + rand() * 2.4, planted + 100 + i));
+    for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 + jig(3), 5.6 + rand() * 3, planted + 200 + i));
+    for (const [x, z] of [[-9, -HZ - 3], [7, -HZ - 9], [-8, HZ + 3.5], [8, HZ + 9]]) scene.add(tree(x + jig(1), z + jig(0.6), 4.6 + rand() * 1.8, planted + 300 + Math.round(x + z)));
+    scene.add(laundry(FAR - 0.9, 7.5 + jig(3), Math.PI / 2, 3.5), laundry(FAR - 0.9, -10 + jig(3), Math.PI / 2, 3.4), kiosk(FAR - 1.2, -2.5 + jig(2.5), Math.PI / 2));
+    power(scene, FAR - 0.7, -HZ, HZ);
+    const bikes = shuffled(['#9c2724', '#1f4c8c', '#23262b', '#1d6b4f', '#c58a12'], rand);
+    scene.add(motorbike(FAR + 0.55, -HZ + 3 + jig(1.5), bikes[0]), motorbike(FAR + 0.55, 2.5 + jig(3), bikes[1]), motorbike(FAR + 0.55, HZ - 4 + jig(1.5), bikes[2]));
+    for (const m of scene.children.slice(-3)) m.rotation.y = Math.PI / 2; // parked along the wall
   }
-  for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2) - jig(0.8), -HZ + 4 + i * 9 + jig(1), 5.5 + rand() * 1.6, paintAt(i + 3), Math.PI / 2, i + 1 + kindAt));
-  for (let i = 0; i < 4; i++) {
-    if (!city || i % 3 === 0) scene.add(house((i - 1.6) * 7 + jig(0.6), -HZ - 6 - (i % 2) - rand(), 5 + rand() * 1.4, paintAt(i), 0, i + kindAt));
-    scene.add(house((i - 1.6) * 7 + jig(0.6), HZ + 6 + (i % 2) + rand(), 5 + rand() * 1.4, paintAt(i + 2), Math.PI, i + 2 + kindAt));
-  }
-  if (city) {
-    scene.add(tower(FAR - 2.2, -6.5, 11, 13.5, Math.PI / 2, '#7fa9c2', rand), tower(FAR - 3.4, 7.5, 12.5, 9, Math.PI / 2, '#93b7ae', rand), tower(1, -HZ - 5.5, 10, 12, 0, '#8ba2c4', rand));
-  }
-  const planted = seed * 7;
-  for (let i = 0; i < 7; i++) if (!city || Math.abs(-HZ + i * 8.3) > 15) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 + rand() * 4, 4.2 + rand() * 2.4, planted + 100 + i));
-  for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 + jig(3), 5.6 + rand() * 3, planted + 200 + i));
-  for (const [x, z] of [[-9, -HZ - 3], [7, -HZ - 9], [-8, HZ + 3.5], [8, HZ + 9]]) scene.add(tree(x + jig(1), z + jig(0.6), 4.6 + rand() * 1.8, planted + 300 + Math.round(x + z)));
-  scene.add(laundry(FAR - 0.9, 7.5 + jig(3), Math.PI / 2, 3.5), laundry(FAR - 0.9, -10 + jig(3), Math.PI / 2, 3.4), kiosk(FAR - 1.2, -2.5 + jig(2.5), Math.PI / 2));
-  power(scene, FAR - 0.7, -HZ, HZ);
-  const bikes = shuffled(['#9c2724', '#1f4c8c', '#23262b', '#1d6b4f', '#c58a12'], rand);
-  scene.add(motorbike(FAR + 0.55, -HZ + 3 + jig(1.5), bikes[0]), motorbike(FAR + 0.55, 2.5 + jig(3), bikes[1]), motorbike(FAR + 0.55, HZ - 4 + jig(1.5), bikes[2]));
-  for (const m of scene.children.slice(-3)) m.rotation.y = Math.PI / 2; // parked along the wall
   // buckets, gallons, tyres and benches against the wall
   const mix = Math.floor(rand() * 4);
   for (let i = 0; i < 14; i++) {
