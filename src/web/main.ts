@@ -12,7 +12,7 @@ import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
 import type { Park } from './three/park';
-import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, defaults, lookIndex, type Custom } from './three/look';
+import { AVATARS, avatarIndex, BUILDS, HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, defaults, lookIndex, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
@@ -401,13 +401,14 @@ const slotName = (slot: number) => `${mine[whoIn(slot)].number} ${NAMES[0][slot]
 const mine = loadSquad();
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
-  hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
+  build: (n) => BUILDS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
 };
 const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, boots: BOOTS };
-const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
+const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
 function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
+  $('avatar-title').textContent = AVATARS[avatarIndex(c)]?.title ?? 'Custom';
   $('edit-who').textContent = `${c.number} ${c.name} · ${rating.role}`;
   $('stats').innerHTML = (['pace', 'shot', 'pass', 'control', 'tackle'] as const)
     .map((k) => `<span>${k}<i style="--v:${rating[k]}"></i><b>${rating[k]}</b></span>`).join('');
@@ -425,7 +426,7 @@ function showSquad() {
   [...$('roster').children].forEach((b, slot) => { b.textContent = mine[slot].name; b.setAttribute('aria-selected', String(slot === editing)); });
 }
 function change(next: Partial<Custom>) {
-  mine[editing] = clean({ ...mine[editing], ...next }, editing);
+  mine[editing] = clean({ ...mine[editing], ...next }, lookIndex(0, editing));
   saveSquad(mine);
   view?.customise(editing, mine[editing]);
   showSquad();
@@ -442,6 +443,10 @@ for (let slot = 0; slot < mine.length; slot++) {
   b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(slot); });
   $('roster').append(b);
 }
+$('avatar-row').addEventListener('click', () => {
+  const next = (avatarIndex(mine[editing]) + 1) % AVATARS.length;
+  change(AVATARS[next]);
+});
 $('kit-row').addEventListener('click', () => { cycle('kit'); apply(); showSquad(); });
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
 for (let slot = 0; slot < mine.length; slot++) {

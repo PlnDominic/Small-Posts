@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CLIPS, type Clip } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
+import { footballBoot } from './boots';
 import { hairStyle, print } from './hair';
 import { badge, lettering } from './badges';
 import { FACES, type Hair } from './look';
@@ -303,6 +304,28 @@ export function person(look: Look): Person {
   }
   root.userData.region = p.region;
   const person = { root, bones, rest, height: shape.height, hips: shape.joints[0][1], chestAt: new THREE.Vector3(...(shape.joints[BONE_NAMES.indexOf('chest')] as [number, number, number])) };
+  if (shape.name === 'player' && !look.far && look.shoes && look.number) {
+    // Tuck the original painted shoe inside the rigid shell. Keep the sock seam
+    // in place and clone the attributes so spectators retain the shared base mesh.
+    const position = p.position.clone(), joints = p.skinIndex.clone(), weights = p.skinWeight.clone();
+    for (let i = 0; i < p.region.length; i++) {
+      if (p.region[i] !== 4) continue;
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      const foot = BONE_NAMES.indexOf(x > 0 ? 'footL' : 'footR');
+      const tuck = Math.max(THREE.MathUtils.smoothstep(z, 0.06, 0.09), 1 - THREE.MathUtils.smoothstep(y, 0.065, 0.1));
+      const centre = shape.joints[foot][0];
+      position.setXYZ(i, x + (centre - x) * tuck * 0.55, y + (0.045 - y) * tuck * 0.55, z * (1 - 0.35 * tuck));
+      if (tuck === 1) {
+        joints.setXYZW(i, foot, 0, 0, 0);
+        weights.setXYZW(i, 1, 0, 0, 0);
+      }
+    }
+    geometry.setAttribute('position', position);
+    geometry.setAttribute('skinIndex', joints);
+    geometry.setAttribute('skinWeight', weights);
+    bones.footL.add(footballBoot(look.shoes, 1));
+    bones.footR.add(footballBoot(look.shoes, -1));
+  }
   if (!look.far) dressHead(person, p, shape, look);
   pose(person, {});
   return person;

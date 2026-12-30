@@ -14,7 +14,35 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
   const crown = scalp.filter((p) => p.y > centre.y - size.y * 0.15 || p.z < centre.z - size.z * 0.15);
   const every = (n: number) => crown.filter((_, i) => i % Math.max(1, Math.floor(crown.length / n)) === 0);
   const place = (g: THREE.BufferGeometry, at: THREE.Vector3) => parts.push(g.translate(at.x, at.y, at.z));
-  if (style === 'Afro') {
+  if (style === 'High top') {
+    // Rounded corners on a flat crown, narrower at the temples.
+    const profile = [[0.35, -0.062], [0.47, -0.036], [0.48, 0.025], [0.46, 0.033], [0.39, 0.038], [0, 0.041]];
+    const top = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(size.x * r, h)), 18);
+    top.scale(1.16, 1, 1.08 * size.z / size.x);
+    place(top, new THREE.Vector3(centre.x, box.max.y, centre.z));
+  } else if (style === 'Tied locs') {
+    const knot = new THREE.Vector3(centre.x, box.max.y + 0.016, centre.z - size.z * 0.31);
+    for (let i = 0; i < 18; i++) {
+      const a = i * Math.PI / 9, x = Math.sin(a), z = Math.cos(a);
+      const path = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(centre.x + x * size.x * 0.45, centre.y, centre.z + z * size.z * 0.43),
+        new THREE.Vector3(centre.x + x * size.x * 0.34, box.max.y - 0.009, centre.z + z * size.z * 0.29),
+        knot.clone().add(new THREE.Vector3(x * 0.021, 0, z * 0.021)),
+        knot.clone().add(new THREE.Vector3(x * 0.04, 0.035 + rand(i) * 0.018, z * 0.04)),
+        knot.clone().add(new THREE.Vector3(x * 0.061, 0.018, z * 0.061 - 0.018)),
+      ]);
+      parts.push(new THREE.TubeGeometry(path, 10, 0.009, 5));
+    }
+    place(new THREE.IcosahedronGeometry(0.042, 1), knot.clone().setY(knot.y + 0.028));
+  } else if (style === 'Coils') {
+    // Distribute curls over an ellipsoid instead of relying on vertex density at each LOD.
+    for (let i = 0; i < 80; i++) {
+      const a = i * 2.4, t = (i + 0.5) / 80, r = Math.sqrt(1 - t * t);
+      place(new THREE.IcosahedronGeometry(0.017 + rand(i) * 0.009, 0),
+        new THREE.Vector3(centre.x + Math.cos(a) * size.x * 0.46 * r,
+          centre.y + size.y * 0.6 * t, centre.z + Math.sin(a) * size.z * 0.45 * r));
+    }
+  } else if (style === 'Afro') {
     const g = new THREE.IcosahedronGeometry(size.x * 0.66, 3), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const k = 1 + (rand(Math.round(p.getX(i) * 900) + Math.round(p.getY(i) * 70)) - 0.5) * 0.1; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.9, p.getZ(i) * k); }
     g.computeVertexNormals();

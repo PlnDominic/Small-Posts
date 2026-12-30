@@ -4,7 +4,7 @@ import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
-import { HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
+import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
 import { person, pose, dirty, stride, setDetail, type Person } from './people';
@@ -134,8 +134,7 @@ export function buildScene(mirrors = true) {
     const kit = { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
     looks[i] = c;
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name: team === 0 ? c.name : squads[1][who]!.name, team: side.name });
-    // no two builds alike: a little taller, shorter, broader or slighter
-    const tall = [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5], broad = [0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5];
+    const [broad, tall] = proportions(c);
     const build = squads[team][who]; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
