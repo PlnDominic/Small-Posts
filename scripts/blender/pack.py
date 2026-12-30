@@ -34,10 +34,11 @@ for who in people:
         meta, src = load(d, level)
         for p in meta:
             k, n = p['kind'], p['verts']
-            if k in ('hair', 'lash'):      # their own, whole
+            if k in ('hair', 'lash', 'stubble', 'beard'):      # their own, whole
                 q = {key: p[key] for key in ('kind', 'verts', 'tris')}
                 for key, size, typ in (('position', 3, np.float32), ('normal', 3, np.float32), ('skinIndex', 4, np.uint16), ('skinWeight', 4, np.float32)):
                     q[key] = put(np.frombuffer(src, typ, n * size, p[key]))
+                if 'fade' in p: q['fade'] = put(np.frombuffer(src, np.float32, n, p['fade']))
                 q['index'] = put(np.frombuffer(src, np.uint32, p['tris'] * 3, p['index']))
                 entry[f'{level}:{k}'] = q
             elif level == 'near' and k in ('skin', 'eyes'):

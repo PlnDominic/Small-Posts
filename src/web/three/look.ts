@@ -2,7 +2,7 @@
 export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'Dreadlocks', 'Braids'] as const;
 export type Hair = (typeof HAIR)[number];
 export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow'] as const;
-export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616'];
+export const SKIN_TONES = ['#9a6844', '#80502f', '#6b3f27', '#5b351d', '#4a2a17', '#37200f'];
 export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222'];
 
 export interface Custom {
@@ -16,8 +16,8 @@ export const MAX_SIDE = 5;
 export const lookIndex = (team: number, slot: number) => (slot < 4 ? team * 4 + slot : 8 + team);
 /** Ten different people to start with. */
 export const defaults = (i: number): Custom => ({
-  name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [1, 5, 0, 4, 2, 6, 3, 0, 2, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
-  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], boots: [3, 0, 2, 4][i % 4],
+  name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [0, 5, 0, 4, 1, 3, 0, 2, 0, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
+  skin: [2, 0, 5, 1, 3, 0, 5, 2, 4, 1][i], boots: [3, 0, 2, 4][i % 4],
 });
 
 const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };

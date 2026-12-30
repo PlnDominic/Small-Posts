@@ -45,7 +45,7 @@ FACE = [('head/head-oval', 0.35), ('head/head-round', 0.25), ('head/head-square'
         ('forehead/forehead-scale-vert-decr', 0.75), ('forehead/forehead-temple-incr', 0.3),
         ('chin/chin-width-incr', 0.5), ('chin/chin-height-decr', 0.6), ('chin/chin-bones-incr', 0.25),
         ('nose/nose-scale-horiz-incr', 0.45), ('nose/nose-point-up', 0.15), ('nose/nose-scale-vert-decr', 0.2), ('nose/nose-flaring-incr', 0.25),
-        ('mouth/mouth-scale-depth-decr', 0.15), ('mouth/mouth-trans-backward', 0.6), ('mouth/mouth-upperlip-volume-decr', 0.45),
+        ('mouth/mouth-scale-depth-decr', 0.45), ('mouth/mouth-trans-backward', 0.6), ('mouth/mouth-upperlip-volume-decr', 0.45),
         ('mouth/mouth-lowerlip-volume-decr', 0.45), ('mouth/mouth-angles-up', 0.6), ('mouth/mouth-scale-horiz-incr', 0.3), ('mouth/mouth-lowerlip-ext-up', 0.35), ('mouth/mouth-upperlip-ext-down', 0.15), ('mouth/mouth-trans-up', 0.15),
         ('eyebrows/eyebrows-trans-up', 0.6),
         *lr('eyes/?-eye-height2-incr', 0.55), *lr('eyes/?-eye-height1-incr', 0.2), *lr('eyes/?-eye-scale-incr', 0.15), 
@@ -53,28 +53,27 @@ FACE = [('head/head-oval', 0.35), ('head/head-round', 0.25), ('head/head-square'
 # The ten of the squad list, home side then away. None is a real person. The skull is left alone,
 # so all of them wear the same hair mesh and textures; only the face under it changes.
 def both(n, a): return lr(n, a)
-OWN = {
-    'kofi': [],
-    'ekow': [('chin/chin-width-decr', 0.5), ('chin/chin-height-incr', 0.25), ('nose/nose-scale-horiz-decr', 0.3), ('mouth/mouth-scale-horiz-decr', 0.25), *both('cheek/?-cheek-volume-decr', 0.6)],
-    'yaw': [('chin/chin-width-incr', 0.4), ('chin/chin-bones-incr', 0.5), ('nose/nose-scale-horiz-incr', 0.35), ('mouth/mouth-lowerlip-volume-incr', 0.35), ('eyebrows/eyebrows-trans-down', 0.35)],
-    'fiifi': [('chin/chin-prominent-incr', 0.35), ('nose/nose-scale-vert-incr', 0.45), ('nose/nose-point-down', 0.25), *both('eyes/?-eye-scale-incr', 0.3), *both('cheek/?-cheek-bones-incr', 0.4)],
-    'kojo': [('chin/chin-height-incr', 0.4), ('chin/chin-jaw-drop-decr', 0.3), ('nose/nose-volume-incr', 0.4), ('mouth/mouth-scale-horiz-incr', 0.45), *both('eyes/?-eye-trans-in', 0.3)],
-    'kwesi': [('chin/chin-width-decr', 0.3), ('chin/chin-prominent-decr', 0.35), ('nose/nose-point-up', 0.5), ('mouth/mouth-upperlip-volume-incr', 0.4), *both('eyes/?-eye-trans-out', 0.35), ('eyebrows/eyebrows-angle-up', 0.5)],
-    'nii': [('chin/chin-bones-incr', 0.7), ('chin/chin-width-incr', 0.5), ('nose/nose-width1-incr', 0.5), ('nose/nose-flaring-incr', 0.4), *both('cheek/?-cheek-volume-incr', 0.6), *both('eyes/?-eye-height2-decr', 0.25)],
-    'selorm': [('chin/chin-cleft-incr', 0.5), ('nose/nose-hump-incr', 0.4), ('nose/nose-scale-horiz-decr', 0.2), ('mouth/mouth-angles-up', 0.35), *both('cheek/?-cheek-inner-decr', 0.5)],
-    'ato': [('chin/chin-prognathism-incr', 0.25), ('chin/chin-height-decr', 0.2), ('mouth/mouth-lowerlip-volume-incr', 0.55), ('mouth/mouth-upperlip-volume-incr', 0.25), *both('eyes/?-eye-push1-in', 0.3), ('eyebrows/eyebrows-angle-down', 0.3)],
-    'ebo': [('chin/chin-triangle', 0.35), ('nose/nose-compression-compress', 0.3), ('mouth/mouth-trans-down', 0.3), *both('eyes/?-eye-scale-decr', 0.25), *both('cheek/?-cheek-bones-incr', 0.6)],
+def eyes_(n, a): return lr('eyes/?-' + n, a)
+def ears_(n, a): return lr('ears/?-' + n, a)
+def cheek(n, a): return lr('cheek/?-' + n, a)
+# face: shapes added to the common face. age: 0 as young as the base body, 1 an old man (head only).
+# crop: the Blender hair (the game may draw a taller style over it). beard: what grows on the face.
+# tone, hair: preview colours; the game takes its own from the squad list.
+PEOPLE = {
+    'kofi': dict(crop='hightop', beard='none', age=0, tone='#6b3f27', face=[]),
+    'ekow': dict(crop='crop', beard='tash', age=0, tone='#8b5a38', face=[('head/head-scale-horiz-decr', 0.8), ('head/head-invertedtriangular', 0.8), ('chin/chin-width-decr', 1), ('chin/chin-prominent-incr', 0.6), ('nose/nose-scale-horiz-decr', 0.8), ('nose/nose-point-up', 0.7), ('mouth/mouth-scale-horiz-decr', 0.6), *cheek('cheek-volume-decr', 1), *eyes_('eye-scale-incr', 0.5), *ears_('ear-scale-incr', 0.9), *ears_('ear-wing-incr', 0.8)]),
+    'yaw': dict(crop='shaved', beard='full', age=0.35, tone='#43260f', face=[('head/head-square', 0.6), ('neck/neck-scale-horiz-incr', 0.7), ('chin/chin-width-incr', 1), ('chin/chin-bones-incr', 0.9), ('nose/nose-scale-horiz-incr', 0.9), ('nose/nose-width3-incr', 0.6), ('mouth/mouth-lowerlip-volume-incr', 0.7), ('mouth/mouth-scale-horiz-incr', 0.5), ('eyebrows/eyebrows-trans-down', 0.8), *eyes_('eye-scale-decr', 0.5), *ears_('ear-scale-decr', 0.5)]),
+    'fiifi': dict(crop='crop', beard='goatee', age=0.1, tone='#7c4a2d', face=[('head/head-diamond', 1), ('head/head-scale-vert-incr', 0.7), ('nose/nose-scale-vert-incr', 0.55), ('nose/nose-hump-incr', 0.5), ('nose/nose-point-down', 0.5), ('chin/chin-prominent-incr', 0.8), *cheek('cheek-bones-incr', 1.1), *cheek('cheek-volume-decr', 0.6), *eyes_('eye-height2-decr', 0.4), *ears_('ear-shape-pointed', 0.7)]),
+    'ato': dict(crop='receding', beard='stubble', age=0.65, tone='#56321f', face=[('head/head-triangular', 0.4), ('forehead/forehead-scale-vert-incr', 0.3), ('forehead/forehead-nubian-incr', 0.4), ('mouth/mouth-upperlip-volume-incr', 0.7), ('mouth/mouth-lowerlip-volume-incr', 0.9), ('chin/chin-height-decr', 0.3), *eyes_('eye-bag-incr', 0.9), *eyes_('eye-push1-in', 0.5), *ears_('ear-lobe-incr', 0.9)]),
+    'kojo': dict(crop='mohawk', beard='none', age=0, tone='#63391f', face=[('head/head-rectangular', 1), ('chin/chin-height-incr', 1), ('chin/chin-jaw-drop-decr', 0.4), ('nose/nose-volume-incr', 0.9), ('mouth/mouth-scale-horiz-incr', 1), ('eyebrows/eyebrows-angle-down', 0.6), *eyes_('eye-trans-in', 0.6), *ears_('ear-rot-backward', 0.6)]),
+    'kwesi': dict(crop='crop', beard='none', age=0, tone='#8b5a38', face=[('head/head-round', 0.7), ('head/head-age-decr', 0.7), ('chin/chin-prominent-decr', 0.6), ('chin/chin-height-decr', 0.6), ('nose/nose-point-up', 1), ('nose/nose-scale-vert-decr', 0.6), ('mouth/mouth-upperlip-volume-incr', 0.8), ('mouth/mouth-scale-horiz-decr', 0.4), *eyes_('eye-scale-incr', 0.8), *eyes_('eye-trans-out', 0.5), *cheek('cheek-volume-incr', 0.5), *ears_('ear-shape-round', 0.8)]),
+    'nii': dict(crop='crop', beard='full', age=0.2, tone='#432616', face=[('head/head-round', 0.9), ('head/head-fat-incr', 0.9), ('neck/neck-scale-horiz-incr', 0.8), ('nose/nose-width1-incr', 0.9), ('nose/nose-flaring-incr', 0.8), ('mouth/mouth-scale-horiz-incr', 0.4), *cheek('cheek-volume-incr', 0.9), *eyes_('eye-height2-decr', 0.8)]),
+    'selorm': dict(crop='crop', beard='circle', age=0.15, tone='#6b3f27', face=[('head/head-scale-vert-incr', 1), ('head/head-scale-horiz-decr', 0.7), ('chin/chin-cleft-incr', 1), ('chin/chin-height-incr', 0.5), ('nose/nose-scale-depth-incr', 0.8), ('nose/nose-scale-horiz-decr', 0.6), ('mouth/mouth-angles-up', 0.5), *cheek('cheek-inner-decr', 1), *ears_('ear-scale-vert-incr', 0.8)]),
+    'ebo': dict(crop='receding', beard='full', age=0.9, tone='#7c4a2d', hair='#6a645f', face=[('head/head-fat-decr', 0.9), ('head/head-scale-horiz-incr', 0.5), ('chin/chin-triangle', 0.6), ('nose/nose-compression-compress', 0.6), ('nose/nose-scale-horiz-incr', 0.4), ('mouth/mouth-trans-down', 0.4), ('mouth/mouth-upperlip-volume-decr', 0.5), *eyes_('eye-scale-decr', 0.6), *eyes_('eye-bag-incr', 1), *cheek('cheek-bones-incr', 1.1), *ears_('ear-scale-incr', 0.6)]),
 }
 WHO = os.environ.get('WHO', 'kofi')
-# head shape differs too (each player gets his own crop to fit it)
-SKULL = {
-    'kofi': [], 'ekow': [('head/head-scale-horiz-decr', 0.45), ('head/head-oval', 0.4)], 'yaw': [('head/head-square', 0.7), ('neck/neck-scale-horiz-incr', 0.3)],
-    'fiifi': [('head/head-diamond', 0.55), ('head/head-scale-vert-incr', 0.35)], 'kojo': [('head/head-rectangular', 0.6), ('head/head-fat-incr', 0.2)],
-    'kwesi': [('head/head-invertedtriangular', 0.55), ('forehead/forehead-scale-vert-incr', 0.4)], 'nii': [('head/head-round', 0.6), ('head/head-fat-incr', 0.45)],
-    'selorm': [('head/head-scale-vert-incr', 0.5), ('head/head-scale-horiz-decr', 0.3)], 'ato': [('head/head-triangular', 0.5), ('forehead/forehead-nubian-incr', 0.4)],
-    'ebo': [('head/head-fat-decr', 0.55), ('head/head-scale-horiz-incr', 0.3)],
-}
-FACE = FACE + [(n, a * 1.7) for n, a in OWN[WHO]] + SKULL[WHO]
+ME = PEOPLE[WHO]
+FACE = FACE + [(n, a * (1 if n.startswith(('head/', 'neck/', 'ears/')) else 0.65)) for n, a in ME['face']]
 MATE = WHO != 'kofi'      # everyone but the first reuses his textures and writes only what differs
 pos = verts.copy()
 for name, a in SHAPE + [f for f in FACE if os.path.exists(os.path.join(data, 'targets', f[0] + '.target'))]: morph(pos, name, a)
@@ -85,6 +84,13 @@ def enlarge_head(by):
     t = np.clip((pos[:, 1] - (neck[1] + head[1]) / 2) / (head[1] - (neck[1] + head[1]) / 2 + 0.2), 0, 1)
     t = (t * t * (3 - 2 * t)) * (np.abs(pos[:, 0]) < 1.5)
     pos[:] = pos + (pos - head) * (by - 1) * t[:, None]
+def head_only():
+    neck = pos[skel['joints'][skel['bones']['neck01']['head']]].mean(axis=0); head = pos[skel['joints'][skel['bones']['head']['head']]].mean(axis=0)
+    t = np.clip((pos[:, 1] - (neck[1] + head[1]) / 2) / (head[1] - (neck[1] + head[1]) / 2 + 0.2), 0, 1)
+    return (t * t * (3 - 2 * t)) * (np.abs(pos[:, 0]) < 1.5)
+if ME['age']:
+    older = np.zeros_like(pos); morph(older, 'macrodetails/african-male-old', 1); morph(older, 'macrodetails/african-male-young', -1)
+    pos[:] = pos + older * (head_only() * ME['age'])[:, None]
 enlarge_head(1.05)
 EXPRESSIONS = {
     'blink': [('eye-left-closure', 1), ('eye-right-closure', 1)],
@@ -568,6 +574,7 @@ def scalp_weight(p):
     """How much hair grows here: 1 on top, fading away down the sides and back, sharp on the forehead."""
     x, y, z = abs(p.x), p.z - eye_mid.z, -(p.y - eye_mid.y)   # sideways, up, forward from the eyes
     hairline = 0.064 + 0.01 * step(0.018, 0.05, x) - 0.012 * step(0.052, 0.066, x)
+    if ME['crop'] == 'receding': hairline += 0.026 + 0.03 * step(0.012, 0.045, x)     # bare temples, high brow
     edge = np.interp(z, [-0.2, -0.15, -0.128, -0.11, -0.065, -0.03, -0.012, 0.1], [-0.046, -0.042, -0.008, 0.03, 0.03, 0.028, hairline, hairline])
     front = step(-0.04, -0.008, z) * step(0.04, 0.055, y)     # the barber's line: no fade there
     soft = step(edge - 0.014, edge + 0.034, y)
@@ -585,11 +592,99 @@ w = {v: scalp_weight(v.co) + noise.noise(v.co * 260) * 0.14 for v in bm.verts}
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if sum(w[v] for v in f.verts) / len(f.verts) < 0.8], context='FACES')
 bm.normal_update()
 # nothing stands up at the edge: the length grows from the skin, with a short curl on top
-moves = {v: v.normal * (0.0002 + step(0.78, 1.0, scalp_weight(v.co)) * (0.0012 + max(0, noise.noise(v.co * 380)) * 0.0022)) for v in bm.verts}
+def grown(v):
+    full = step(0.78, 1.0, scalp_weight(v.co)); curl = 0.0012 + max(0, noise.noise(v.co * 380)) * 0.0022
+    kind = ME['crop']; up_ = v.co.z - eye_mid.z
+    m = v.normal * (0.0002 + full * curl * (0.12 if kind == 'shaved' else 0.6 if kind == 'receding' else 1.5 if kind == 'crop' else 1))
+    if kind == 'hightop': m += Vector((0, 0, max(0.0, min(0.034, 0.142 - up_)))) * full * step(0.05, 0.08, up_)   # cut flat on top
+    if kind == 'shaved': m = v.normal * (0.0002 + 0.0015 * full)     # clear of the skin, or the two flicker through each other
+    if kind == 'mohawk':
+        strip = full * step(0.03, 0.012, abs(v.co.x)) * step(0.04, 0.08, up_)
+        m += v.normal * strip * (0.022 + noise.noise(v.co * 160) * 0.008)
+        if abs(v.co.x) > 0.026: m = v.normal * 0.0003
+    return m
+moves = {v: grown(v) for v in bm.verts}
 for v, m in moves.items(): v.co += m
 bm.to_mesh(hair.data); bm.free()
 apply_mod(hair, 'DECIMATE', ratio=0.3)
 for p in hair.data.polygons: p.use_smooth = True
+
+# ---- facial hair: how thickly it grows at a point, by the kind he wears ----
+lip_w = np.maximum(reach(['mouth/mouth-upperlip-volume-incr', 'mouth/mouth-upperlip-height-incr']), reach(['mouth/mouth-lowerlip-volume-incr', 'mouth/mouth-lowerlip-height-incr']))
+lips_ = [B(pos[i]) for i in np.nonzero(lip_w > 0.35)[0] if main[i] == 4]
+lip_top, lip_low = max(q.z for q in lips_), min(q.z for q in lips_)
+lip_y = sum(q.y for q in lips_) / len(lips_)
+def chin_z(): return min(B(pos[i]).z for f, _ in body for i in f if abs(B(pos[i]).x) < 0.02 and main[i] == 4 and B(pos[i]).y < lip_y + 0.025)
+chin_low = chin_z()
+def jaw_region(p):
+    x = abs(p.x); front = lip_y + 0.075 - p.y          # how far forward of the ears
+    lip = min((q - p).length for q in lips_) < 0.0045
+    under = lip_low - 0.001 - p.z
+    top = lip_low - 0.004 + 0.05 * step(0.028, 0.068, x)     # the cheek line rises to the ears
+    jaw = step(top + 0.012, top - 0.008, p.z) * step(chin_low - 0.026, chin_low - 0.006, p.z) * step(-0.006, 0.03, front)
+    tash = step(0.034, 0.016, x) * step(lip_top - 0.006, lip_top + 0.001, p.z) * step(lip_top + 0.017, lip_top + 0.007, p.z) * step(0.045, 0.068, front)
+    chin = step(0.033, 0.014, x) * step(-0.002, 0.008, under) * step(chin_low - 0.024, chin_low - 0.004, p.z) * step(0.045, 0.068, front)
+    burn = step(0.052, 0.068, x) * step(lip_top + 0.062, lip_top + 0.03, p.z) * step(lip_low - 0.02, lip_low + 0.004, p.z) * step(-0.004, 0.012, front) * step(0.056, 0.03, front)
+    if lip: return 0, 0, 0, 0
+    return jaw, tash, chin, burn
+def beard_weight(p, kind):
+    if p.z > eye_mid.z - 0.02 or p.z < chin_low - 0.03: return 0
+    jaw, tash, chin, burn = jaw_region(p)
+    if kind == 'full': return max(jaw, tash, burn)
+    if kind == 'tash': return tash
+    if kind == 'goatee': return chin
+    if kind == 'circle': return max(chin, tash, step(0.034, 0.028, abs(p.x)) * jaw)
+    if kind == 'strap': return max(jaw * step(chin_low + 0.022, chin_low + 0.012, p.z), burn)
+    return 0
+face_faces = [(f, t) for f, t in body if all(main[i] in (3, 4) for i in f) and sum(B(pos[i]).z for i in f) / len(f) < eye_mid.z]
+def patch(name, faces, levels, weight, threshold, lift, keep):   # keep: share of triangles left
+    ob, _ = make(name, faces, pos, uvs=False)
+    apply_mod(ob, 'SUBSURF', levels=levels)
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.normal_update()
+    w = {v: weight(v.co) for v in bm.verts}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if sum(w[v] for v in f.verts) / len(f.verts) < threshold], context='FACES')
+    bm.normal_update()
+    moves = {v: v.normal * lift(v.co) for v in bm.verts}
+    for v, m in moves.items(): v.co += m
+    bm.to_mesh(ob.data); bm.free()
+    if keep < 1: apply_mod(ob, 'DECIMATE', ratio=keep)
+    for p_ in ob.data.polygons: p_.use_smooth = True
+    ob.vertex_groups.clear()
+    return ob
+kind = ME['beard']
+solid = kind in ('full', 'goatee', 'circle', 'strap', 'tash')
+def shell(n, height, much):
+    ob = patch('shell', face_faces, 1, lambda p: beard_weight(p, kind), 0.1, lambda p: height * (0.35 + 0.65 * step(0.3, 1.0, beard_weight(p, kind))) * (0.8 + 0.7 * noise.noise(p * 380)), 0.3)
+    f_ = ob.data.color_attributes.new('Fade', 'FLOAT_COLOR', 'POINT')
+    for v in ob.data.vertices:
+        g_ = beard_weight(v.co, kind) ** 1.6 * much * (0.6 + 1.5 * noise.noise(v.co * 520 + Vector((n * 7, 0, 0))))
+        g_ = max(0.0, min(1.0, g_)); f_.data[v.index].color = (g_, g_, g_, 1)
+    return ob
+if solid:
+    deep = 0.0032 if kind == 'full' else 0.0019
+    beard = shell(0, deep * 0.3, 0.72)
+    for n_, (h_, m_) in enumerate(((1.0, 0.45),), 1):
+        extra = shell(n_, deep * h_, m_); active(beard); extra.select_set(True); bpy.ops.object.join()
+else:      # nothing to show: a speck under the chin, out of sight, so every face has the same parts
+    me_ = bpy.data.meshes.new('beard'); c_ = Vector((0, lip_y + 0.05, chin_low + 0.02))
+    me_.from_pydata([c_, c_ + Vector((0.0004, 0, 0)), c_ + Vector((0, 0.0004, 0))], [], [[0, 1, 2]]); beard = bpy.data.objects.new('beard', me_); scene.collection.objects.link(beard)
+    beard.data.color_attributes.new('Fade', 'FLOAT_COLOR', 'POINT')
+def shade(p):     # how dark the skin shows the hair that is cut too short to stand
+    if p.z > eye_mid.z - 0.04: head_ = scalp_weight(p) * {'mohawk': 0.62, 'shaved': 0.55, 'receding': 0.85}.get(ME['crop'], 0.9)
+    else: head_ = 0
+    face_ = beard_weight(p, kind if solid else 'full') * {'stubble': 0.55, 'none': 0.0}.get(kind, 0.35 if solid else 0)
+    return min(1, max(head_, face_))
+stubble = patch('stubble', [(f, t) for f, t in body if all(main[i] in (3, 4) for i in f) and sum(B(pos[i]).z for i in f) / len(f) > chin_low - 0.02], 2,
+                shade, 0.08, lambda p: 0.0011, 0.22)
+fade = stubble.data.color_attributes.new('Fade', 'FLOAT_COLOR', 'POINT')
+for v in stubble.data.vertices:
+    g_ = max(0.0, min(1.0, shade(v.co) * (0.94 + 0.12 * noise.noise(v.co * 700))))
+    fade.data[v.index].color = (g_, g_, g_, 1)
+bm = bmesh.new(); bm.from_mesh(stubble.data); lay = bm.verts.layers.float_color['Fade']
+for _ in range(2):   # even it out, or the thinned mesh shows it as blotches
+    new = {v: (Vector(v[lay]) * 2 + sum((Vector(e.other_vert(v)[lay]) for e in v.link_edges), Vector((0, 0, 0, 0))) * (2 / max(1, len(v.link_edges)))) / 4 for v in bm.verts}
+    for v, c in new.items(): v[lay] = c
+bm.to_mesh(stubble.data); bm.free()
 
 # ---------------- skin textures, painted from where each texel is on the body ----------------
 SIZE = 2048
@@ -676,10 +771,8 @@ col = mix(col, hexc('#8a5638'), near(np.array([Vector((0, eyes[0].y - 0.012, eye
 col *= (0.985 + 0.03 * vnoise(P, 420, 8))[:, None]
 # shadow of the cropped beard, very faint, and a darker hairline under the hair
 jaw = face * np.clip((-0.062 - Y) / 0.02, 0, 1) * np.clip((Y + 0.135) / 0.02, 0, 1) * (1 - np.clip(lips * 3, 0, 1))
-col = mix(col, hexc('#3a261b'), jaw * 0.08 * vnoise(P, 700, 4) * 2)
 scalp = np.array([scalp_weight(Vector(p)) if p[2] > eye_mid.z - 0.1 else 0 for p in P])
-col = mix(col, hexc('#140d09'), scalp * (0.82 + 0.3 * vnoise(P, 640, 6)))     # stubble under and below the crop
-rough = 0.62 + 0.3 * scalp + 0.1 * (vnoise(P, 300, 5) - 0.5) - 0.12 * lips - 0.1 * near(np.array([nose_tip]), P, 0.035) - 0.08 * near(np.array([Vector((0, eyes[0].y - 0.012, eye_mid.z + 0.052))]), P, 0.045)
+rough = 0.62 + 0.1 * (vnoise(P, 300, 5) - 0.5) - 0.12 * lips - 0.1 * near(np.array([nose_tip]), P, 0.035) - 0.08 * near(np.array([Vector((0, eyes[0].y - 0.012, eye_mid.z + 0.052))]), P, 0.045)
 
 def save(name, rgb, alpha=None):
     full = np.zeros((SIZE, SIZE, 4)); done = hit.copy()
@@ -700,7 +793,7 @@ if MATE:
     skin_img, rough_img, spec_img = load('skin', False), load('rough'), load('spec')
 else:
     skin_img = save('skin', col)
-    spec_img = save('spec', np.repeat((0.22 * (1 - np.clip(scalp * 5, 0, 1)) * np.clip((Z + 0.012) / 0.02, 0, 1))[:, None], 3, axis=1))
+    spec_img = save('spec', np.repeat((0.22 * np.clip((Z + 0.012) / 0.02, 0, 1) * np.clip((0.075 - Y) / 0.02, 0, 1))[:, None], 3, axis=1))
     rough_img = save('rough', np.repeat(np.clip(rough, 0.2, 1)[:, None], 3, axis=1))
 mat = bpy.data.materials.new('skin'); mat.use_nodes = True
 skin.data.materials.clear(); skin.data.materials.append(mat)
@@ -742,7 +835,20 @@ def plain(ob, h, r, name=None):
     m = bpy.data.materials.new(name or ob.name); m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = lin(h); b.inputs['Roughness'].default_value = r
     ob.data.materials.clear(); ob.data.materials.append(m); return m
-plain(shirt, '#1668d8', 0.85); plain(shorts, '#14213d', 0.88); plain(socks, '#14213d', 0.9); plain(boots, '#9bd01a', 0.45); plain(hair, '#100b08', 0.95)
+def see_through(ob, colour):
+    m = bpy.data.materials.new('stubble'); m.use_nodes = True
+    b_ = m.node_tree.nodes['Principled BSDF']; b_.inputs['Base Color'].default_value = lin(colour); b_.inputs['Roughness'].default_value = 0.95; b_.inputs['Specular IOR Level'].default_value = 0.0
+    a_ = m.node_tree.nodes.new('ShaderNodeVertexColor'); a_.layer_name = 'Fade'
+    m.node_tree.links.new(a_.outputs['Color'], b_.inputs['Alpha'])
+    ob.data.materials.clear(); ob.data.materials.append(m)
+hair_colour = ME.get('hair', '#100b08')
+see_through(stubble, hair_colour); see_through(beard, hair_colour)
+# this player's skin tone, over the shared painting (the game tints it the same way)
+tone_ = [a_ / b_ for a_, b_ in zip(lin(ME['tone'])[:3], lin('#70472f')[:3])]
+tint_ = nt.nodes.new('ShaderNodeMix'); tint_.data_type = 'RGBA'; tint_.blend_type = 'MULTIPLY'; tint_.clamp_result = False; tint_.inputs['Factor'].default_value = 1
+base_link = bsdf.inputs['Base Color'].links[0].from_socket
+nt.links.new(base_link, tint_.inputs[6]); tint_.inputs[7].default_value = (*tone_, 1); nt.links.new(tint_.outputs[2], bsdf.inputs['Base Color'])
+plain(shirt, '#1668d8', 0.85); plain(shorts, '#14213d', 0.88); plain(socks, '#14213d', 0.9); plain(boots, '#9bd01a', 0.45); plain(hair, hair_colour, 0.95)
 hair.data.materials[0].node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0.15
 # white sleeves, as the Blue kit has, and a white collar
 trim = bpy.data.materials.new('trim'); trim.use_nodes = True
@@ -886,8 +992,8 @@ for i, (name, parent, src_) in enumerate(UE):
     if parent: b.parent = made[NAMES.index(parent)]
     made.append(b)
 bpy.ops.object.mode_set(mode='OBJECT')
-parts = [skin, eyeballs, hair, fringe, shirt, collar, shorts, socks, boots]
-for ob in [hair, fringe, eyeballs]:
+parts = [skin, eyeballs, hair, fringe, stubble, beard, shirt, collar, shorts, socks, boots]
+for ob in [hair, fringe, stubble, beard, eyeballs]:
     ob.vertex_groups.clear(); ob.vertex_groups.new(name='head').add(range(len(ob.data.vertices)), 1, 'REPLACE')
 for ob in parts:
     ob.parent = rig; m = ob.modifiers.new('rig', 'ARMATURE'); m.object = rig
@@ -938,6 +1044,7 @@ def export(objects, name):
                 axes = lambda v: [v.x, v.z, -v.y]
                 entry['print'] = {'side': 1 if arm['L'][0].x > 0 else -1, 'chest': arm['L'][0].z - 0.062, 'back': neck_base.z - 0.2}
                 entry['sleeves'] = [{'at': axes(arm[S][0].lerp(arm[S][1], SEAM)), 'along': axes((arm[S][1] - arm[S][0]).normalized())} for S in 'LR']
+            if kind in ('stubble', 'beard'): entry['fade'] = put(np.array([me.color_attributes['Fade'].data[v].color[0] for v, _ in order], np.float32))
             if uv: entry['uv'] = put(np.array([uv[li].uv for _, li in order], np.float32))
             if cols: entry['color'] = put(np.array([cols.data[v].color[:3] for v, _ in order], np.float32))
             if keys:
@@ -955,9 +1062,9 @@ def thinner(ob, ratio):
     if ratio < 1: apply_mod(dup, 'DECIMATE', ratio=ratio, use_collapse_triangulate=True)
     for p in dup.data.polygons: p.use_smooth = True
     return dup
-kinds = [('eyes', eyeballs), ('hair', hair), ('lash', fringe), ('shirt', shirt), ('trim', collar), ('shorts', shorts), ('socks', socks), ('boots', boots)]
-for level, ratios, face in (('near', {'eyes': 0.04, 'hair': 0.22, 'lash': 1, 'shirt': 0.35, 'trim': 1, 'shorts': 0.32, 'socks': 0.5, 'boots': 0.8}, None),
-                            ('far', {'eyes': 0.01, 'hair': 0.06, 'lash': 0.5, 'shirt': 0.1, 'trim': 0.35, 'shorts': 0.12, 'socks': 0.15, 'boots': 0.3}, 0.28)):
+kinds = [('eyes', eyeballs), ('hair', hair), ('lash', fringe), ('stubble', stubble), ('beard', beard), ('shirt', shirt), ('trim', collar), ('shorts', shorts), ('socks', socks), ('boots', boots)]
+for level, ratios, face in (('near', {'eyes': 0.04, 'hair': 0.22, 'lash': 1, 'stubble': 1, 'beard': 1, 'shirt': 0.35, 'trim': 1, 'shorts': 0.32, 'socks': 0.5, 'boots': 0.8}, None),
+                            ('far', {'eyes': 0.01, 'hair': 0.06, 'lash': 0.5, 'stubble': 0.25, 'beard': 0.3, 'shirt': 0.1, 'trim': 0.35, 'shorts': 0.12, 'socks': 0.15, 'boots': 0.3}, 0.28)):
     made_ = [('skin', plain_skin if face is None else thinner(plain_skin, face))] + [(k, thinner(o, ratios[k])) for k, o in kinds]
     export(made_, level)
     for _, o in made_:
@@ -972,7 +1079,7 @@ if RENDER and MATE:
     RENDER = False; PORTRAIT = True
 else: PORTRAIT = False
 if RENDER or PORTRAIT:
-    scene.render.engine = 'CYCLES'; scene.cycles.samples = 48; scene.cycles.use_denoising = True
+    scene.render.engine = 'CYCLES'; scene.cycles.samples = 48; scene.cycles.transparent_max_bounces = 24; scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = 700, 900
     world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
     bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.6, 0.6, 0.6, 1); bg.inputs['Strength'].default_value = 0.55

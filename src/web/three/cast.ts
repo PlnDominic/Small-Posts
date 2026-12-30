@@ -11,7 +11,7 @@ import type { Person } from './people';
 import type { Mood } from './faces';
 import type { Hair } from './look';
 
-interface Part { kind: string; verts: number; tris: number; position: number; normal: number; skinIndex: number; skinWeight: number; index: number; uv?: number; color?: number; morphs?: number[]; sleeves?: { at: number[]; along: number[] }[]; print?: { side: number; chest: number; back: number } }
+interface Part { kind: string; verts: number; tris: number; position: number; normal: number; skinIndex: number; skinWeight: number; index: number; uv?: number; color?: number; fade?: number; morphs?: number[]; sleeves?: { at: number[]; along: number[] }[]; print?: { side: number; chest: number; back: number } }
 type Own = Record<string, Partial<Part> & { kind: string; verts: number; position: number; normal: number }>;
 type Level = 'near' | 'far';
 interface Body { meta: Part; geometry: THREE.BufferGeometry }
@@ -24,8 +24,11 @@ export interface Dressing {
 export const WHO = [['kofi', 'ekow', 'yaw', 'fiifi', 'ato'], ['kojo', 'kwesi', 'nii', 'selorm', 'ebo']];
 const DELTA = 0.1 / 32767;            // as pack.py wrote them
 const PAINTED = new THREE.Color('#70472f'); // the tone the skin texture was painted in
-const HAIR_PARTS = new Set(['hair']);
-/** Styles that stand off the head; the others are the Blender crop. */
+/** Hair that has greyed; everyone else's is as the squad list says. */
+const GREY: Record<string, string> = { ebo: '#6a645f' };
+/** Parts that are hair or eyes: no dust on them, and no shadow from them. */
+const CLEAN = new Set(['hair', 'lash', 'stubble', 'beard', 'eyes']);
+/** Styles that stand off the head, worn over the Blender crop; the others are the crop alone. */
 const TALL: Hair[] = ['Afro', 'Short twists', 'Dreadlocks', 'Braids'];
 
 async function bytes(path: string) {
@@ -54,6 +57,11 @@ function geometry(p: Part, data: ArrayBuffer) {
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, p.index, p.tris * 3), 1));
   if (p.uv !== undefined) g.setAttribute('uv', floats(p.uv, 2));
   if (p.color !== undefined) g.setAttribute('color', floats(p.color, 3));
+  if (p.fade !== undefined) { // hair too short to stand: how much of the skin it covers, point by point
+    const from = new Float32Array(data, p.fade, p.verts), rgba = new Float32Array(p.verts * 4).fill(1);
+    for (let i = 0; i < p.verts; i++) rgba[i * 4 + 3] = from[i]!;
+    g.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+  }
   if (p.morphs) { g.morphAttributes.position = p.morphs.map((at) => floats(at, 3)); g.morphTargetsRelative = true; }
   return g;
 }
@@ -68,6 +76,32 @@ function moved(base: Body, data: ArrayBuffer, own: Own[string]): Body {
   return { meta: base.meta, geometry: g };
 }
 
+/** For each point of the light face, the nearest point of the fine one, so it can move with it. */
+function pairs(light: THREE.BufferGeometry, fine: THREE.BufferGeometry) {
+  const a = light.getAttribute('position').array, b = fine.getAttribute('position').array;
+  let top = -Infinity;
+  for (let i = 1; i < b.length; i += 3) top = Math.max(top, b[i]!);
+  const head: number[] = [];
+  for (let i = 0; i < b.length / 3; i++) if (b[i * 3 + 1]! > top - 0.4) head.push(i);
+  return Int32Array.from({ length: a.length / 3 }, (_, v) => {
+    if (a[v * 3 + 1]! < top - 0.35) return -1; // hands and legs are everyone's
+    let best = Infinity, at = -1;
+    for (const i of head) {
+      const d = (b[i * 3]! - a[v * 3]!) ** 2 + (b[i * 3 + 1]! - a[v * 3 + 1]!) ** 2 + (b[i * 3 + 2]! - a[v * 3 + 2]!) ** 2;
+      if (d < best) { best = d; at = i; }
+    }
+    return at;
+  });
+}
+
+/** The light skin, moved as far as this face's fine skin is from the first player's. */
+function followed(light: Body, fine: Body, mine: Body, map: Int32Array): Body {
+  const g = light.geometry.clone(), was = fine.geometry.getAttribute('position').array, now = mine.geometry.getAttribute('position').array;
+  const to = g.getAttribute('position').array as Float32Array;
+  map.forEach((i, v) => { if (i >= 0) for (let k = 0; k < 3; k++) to[v * 3 + k]! += now[i * 3 + k]! - was[i * 3 + k]!; });
+  return { meta: light.meta, geometry: g };
+}
+
 export async function loadCast(): Promise<Cast> {
   const base = Object.fromEntries(await Promise.all((['near', 'far'] as const).map(async (level) => {
     const [meta, data] = await Promise.all([json<Part[]>(`/players/${level}.json`), bytes(`/players/${level}.bin.gz`)]);
@@ -75,6 +109,8 @@ export async function loadCast(): Promise<Cast> {
   }))) as Record<Level, Body[]>;
   const [first, ...rest] = WHO.flat();
   const levels = new Map<string, Record<Level, Body[]>>([[first!, base]]);
+  const skinOf = (list: Body[]) => list.find((b) => b.meta.kind === 'skin')!;
+  const map = pairs(skinOf(base.far).geometry, skinOf(base.near).geometry);
   await Promise.all(rest.map(async (who) => {
     const [own, data] = await Promise.all([json<Own>(`/players/${who}.json`), bytes(`/players/${who}.bin.gz`)]);
     const at = (level: Level) => base[level].map((b) => {
@@ -83,7 +119,8 @@ export async function loadCast(): Promise<Cast> {
       if (mine.index === undefined) return moved(b, data, mine);
       return { meta: mine as Part, geometry: geometry(mine as Part, data) };
     });
-    levels.set(who, { near: at('near'), far: at('far') });
+    const near = at('near'), far = at('far').map((b) => (b.meta.kind === 'skin' ? followed(b, skinOf(base.near), skinOf(near), map) : b));
+    levels.set(who, { near, far });
   }));
   const [skin, normal, rough] = await Promise.all([picture('skin', true), picture('normal', false), picture('rough', false)]);
   return { levels, skin, normal, rough };
@@ -174,13 +211,14 @@ const UNDER_BLOOM = (shader: THREE.WebGLProgramParametersWithUniforms) => {
 };
 const std = (color: THREE.ColorRepresentation, roughness: number, much = 1) => dusty(new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide }), much, UNDER_BLOOM);
 
-function material(cast: Cast, p: Part, look: Dressing, tint: THREE.Color) {
+function material(cast: Cast, p: Part, look: Dressing, tint: THREE.Color, hair: string) {
   switch (p.kind) {
     // a little of its own light, so a face turned from the sun can still be read
     case 'skin': return dusty(new THREE.MeshStandardMaterial({ map: cast.skin, normalMap: cast.normal, roughnessMap: cast.rough, roughness: 1, color: tint, emissive: tint.clone().multiplyScalar(0.07), emissiveMap: cast.skin }), 0.3);
     case 'eyes': return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, emissive: '#2a2522' });
     case 'lash': return new THREE.MeshStandardMaterial({ color: '#100b08', roughness: 0.95, side: THREE.DoubleSide });
-    case 'hair': return new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.95, side: THREE.DoubleSide });
+    case 'hair': return new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95, side: THREE.DoubleSide });
+    case 'stubble': case 'beard': return new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     case 'shirt': return shirtPaint(p, look);
     case 'trim': return std(look.trim, 0.85);
     case 'shorts': return std(look.shorts, 0.88);
@@ -207,20 +245,20 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
   const want = new THREE.Color(look.skin);
   const tint = new THREE.Color().setRGB(Math.min(2, want.r / PAINTED.r), Math.min(2, want.g / PAINTED.g), Math.min(2, want.b / PAINTED.b));
   const tall = TALL.includes(look.style);
+  const hair = GREY[who] ?? look.hair;
   const meshes: THREE.SkinnedMesh[] = [], moving: THREE.SkinnedMesh[] = [];
   const make = (level: Level) => {
     const group = new THREE.Group();
     for (const { meta, geometry: shared } of levels[level]) {
-      if (tall && HAIR_PARTS.has(meta.kind)) continue;
       const g = new THREE.BufferGeometry();
       for (const [name, a] of Object.entries(shared.attributes)) g.setAttribute(name, a);
       g.setIndex(shared.index); g.morphAttributes = shared.morphAttributes; g.morphTargetsRelative = shared.morphTargetsRelative;
       g.setAttribute('dirt', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count), 1));
       g.userData = { shared, kind: meta.kind };
-      const mesh = new THREE.SkinnedMesh(g, material(cast, meta, look, tint));
+      const mesh = new THREE.SkinnedMesh(g, material(cast, meta, look, tint, hair));
       mesh.bind(body.skeleton, body.bindMatrix);
-      mesh.castShadow = meta.kind !== 'lash' && meta.kind !== 'eyes';
-      mesh.receiveShadow = meta.kind !== 'hair' && meta.kind !== 'lash' && meta.kind !== 'eyes'; // shadow on a surface this close to the skin only speckles
+      mesh.castShadow = !CLEAN.has(meta.kind) || meta.kind === 'hair';
+      mesh.receiveShadow = !CLEAN.has(meta.kind); // shadow on a surface this close to the skin only speckles
       mesh.frustumCulled = false;
       if (g.morphAttributes.position) { mesh.updateMorphTargets(); moving.push(mesh); }
       meshes.push(mesh); group.add(mesh);
@@ -238,7 +276,7 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
     for (let i = 0; i < at.count; i++) if (at.getY(i) > head[1]! + 0.09) scalp.push(new THREE.Vector3(at.getX(i) - head[0]!, at.getY(i) - head[1]!, at.getZ(i) - head[2]!));
     const shape = hairStyle(look.style, scalp);
     if (shape) {
-      crown = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.95 }));
+      crown = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95 }));
       crown.castShadow = true;
       person.bones.head.add(crown);
     }
@@ -251,7 +289,7 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
     soil(amount, standing) {
       for (const m of meshes) {
         const kind = m.geometry.userData.kind as string;
-        if (kind === 'hair' || kind === 'lash' || kind === 'eyes') continue;
+        if (CLEAN.has(kind)) continue;
         const map = matching(m.geometry.userData.shared, standing), to = m.geometry.getAttribute('dirt') as THREE.BufferAttribute;
         const out = to.array as Float32Array;
         for (let i = 0; i < out.length; i++) out[i] = kind === 'skin' && m.geometry.getAttribute('position').getY(i) > 1.5 ? 0 : amount[map[i]!]!;
