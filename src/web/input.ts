@@ -5,6 +5,8 @@ import { v, len, norm, mul } from '../game/vec';
 export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLElement, passBtn: HTMLElement, throughBtn: HTMLElement) {
   let stick = v(), stickId: number | null = null, origin = v();
   let shootStart: number | null = null, shot: number | null = null, pass = false, through = false, loft = false, passStart = 0, throughStart = 0, power = 0, tackle = false, swap = false, owning = false;
+  let chip = false, chipped = false, skill = false, shootY = 0, passY = 0, slid = false;
+  const UP = 28; // pixels of slide that turn Shoot into a chip and Pass into a skill move
   const keys = new Set<string>();
   // one reading of the hold, used by both the meter and the kick itself
   const held = (since: number) => Math.min(1, (performance.now() - since) / CHARGE_MS);
@@ -25,16 +27,20 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
     pad.addEventListener(type, (e) => { if ((e as PointerEvent).pointerId === stickId) { stickId = null; stick = v(); moveKnob(0, 0); } });
 
   const pressShoot = () => { if (owning) shootStart = performance.now(); else tackle = true; };
-  const releaseShoot = () => { if (shootStart !== null) { shot = held(shootStart); shootStart = null; } };
+  const releaseShoot = () => { if (shootStart !== null) { shot = held(shootStart); chip = chipped; shootStart = null; } chipped = false; };
   // passes go on release: a tap is a short one, a longer hold drives it, the top of the meter lofts it
   const pressPass = () => { if (owning) passStart = performance.now(); else swap = true; };
   const pressThrough = () => { if (owning) throughStart = performance.now(); else swap = true; };
-  const releasePass = () => { if (passStart) { power = held(passStart); loft = power >= LOFT_AT; pass = true; passStart = 0; } };
+  const releasePass = () => { if (passStart) { if (slid) skill = true; else { power = held(passStart); loft = power >= LOFT_AT; pass = true; } passStart = 0; } slid = false; };
   const releaseThrough = () => { if (throughStart) { power = held(throughStart); loft = power >= LOFT_AT; through = true; throughStart = 0; } };
 
-  shootBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressShoot(); });
+  // a finger keeps its button while it slides off the top of it
+  const keep = (el: HTMLElement, e: PointerEvent) => { try { el.setPointerCapture(e.pointerId); } catch { /* fine without */ } };
+  shootBtn.addEventListener('pointermove', (e) => { if (shootStart !== null && shootY - e.clientY > UP) chipped = true; });
+  passBtn.addEventListener('pointermove', (e) => { if (passStart && passY - e.clientY > UP) slid = true; });
+  shootBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); shootY = e.clientY; chipped = false; keep(shootBtn, e); pressShoot(); });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) shootBtn.addEventListener(type, releaseShoot);
-  passBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressPass(); });
+  passBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); passY = e.clientY; slid = false; keep(passBtn, e); pressPass(); });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) passBtn.addEventListener(type, releasePass);
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) throughBtn.addEventListener(type, releaseThrough);
   throughBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); pressThrough(); });
@@ -48,23 +54,25 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
     if (k === ' ' || k === 'k') pressShoot();
     if (k === 'j' || k === 'x') pressPass();
     if (k === 'l' || k === 'c') pressThrough();
+    if (k === 'u') { pressShoot(); chipped = true; }
+    if (k === 'i') skill = true;
   });
-  addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ' || k === 'k') releaseShoot(); if (k === 'j' || k === 'x') releasePass(); if (k === 'l' || k === 'c') releaseThrough(); });
-  addEventListener('blur', () => { keys.clear(); shootStart = null; passStart = throughStart = 0; stick = v(); stickId = null; moveKnob(0, 0); });
+  addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys.delete(k); if (k === ' ' || k === 'k') releaseShoot(); if (k === 'j' || k === 'x') releasePass(); if (k === 'l' || k === 'c') releaseThrough(); if (k === 'u') releaseShoot(); });
+  addEventListener('blur', () => { keys.clear(); chipped = slid = false; shootStart = null; passStart = throughStart = 0; stick = v(); stickId = null; moveKnob(0, 0); });
 
   const axis = (a: string[], b: string[]) => (b.some((k) => keys.has(k)) ? 1 : 0) - (a.some((k) => keys.has(k)) ? 1 : 0);
   return {
     /** The button being held and how hard the kick would be if let go now. */
-    charging: (): { kind: 'shoot' | 'pass' | 'through'; power: number } | null =>
-      shootStart !== null ? { kind: 'shoot', power: held(shootStart) } : passStart ? { kind: 'pass', power: held(passStart) } : throughStart ? { kind: 'through', power: held(throughStart) } : null,
+    charging: (): { kind: 'shoot' | 'pass' | 'through'; power: number; move?: 'Chip' | 'Skill' } | null =>
+      shootStart !== null && chipped ? { kind: 'shoot', power: held(shootStart), move: 'Chip' } : passStart && slid ? { kind: 'pass', power: held(passStart), move: 'Skill' } : shootStart !== null ? { kind: 'shoot', power: held(shootStart) } : passStart ? { kind: 'pass', power: held(passStart) } : throughStart ? { kind: 'through', power: held(throughStart) } : null,
     read(haveBall: boolean): Controls {
       if (owning && !haveBall) { shootStart = null; passStart = throughStart = 0; }
       owning = haveBall;
       const key = v(axis(['a', 'arrowleft'], ['d', 'arrowright']), axis(['w', 'arrowup'], ['s', 'arrowdown']));
       const move = len(key) ? norm(key) : stick;
       // push the stick all the way (or hold shift) to sprint
-      const c: Controls = { move, shoot: shot, pass, through, loft, power, tackle, swap, sprint: keys.has('shift') || (!len(key) && len(move) > 0.97) };
-      shot = null; pass = through = loft = tackle = swap = false; power = 0;
+      const c: Controls = { move, shoot: shot, pass, through, loft, power, tackle, swap, chip, skill, sprint: keys.has('shift') || (!len(key) && len(move) > 0.97) };
+      shot = null; pass = through = loft = tackle = swap = chip = skill = false; power = 0;
       return c;
     },
   };

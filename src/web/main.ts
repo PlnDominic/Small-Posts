@@ -1,4 +1,4 @@
-import { createState, step, noControls, invite, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
+import { createState, step, noControls, invite, substitute, secondHalf, bench, aerial, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { moodOf } from '../game/crowd';
 import { momentOf, line, BIG, type Moment } from '../game/commentary';
@@ -457,7 +457,12 @@ const CALLS: Partial<Record<GameEvent, string[]>> = {
   post: ['Off the post!', 'So close!', 'E hit the iron!'],
   save: ['What a save!', 'Keeper!', 'He catch am!'],
   foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
+  head: ['Header!', 'He head am!'],
+  volley: ['First time!', 'Volley! Chale!'],
+  chip: ['Cheeky chip!', 'He lift am!'],
+  skill: ['Ei, skills!', 'He sell am dummy!', 'Too sweet!'],
 };
+const MOVES: GameEvent[] = ['save', 'foul', 'head', 'volley', 'chip', 'skill']; // said even over another shout
 let callText = '', callUntil = 0;
 // the commentator: one line at a time, under the pitch
 let talkText = '', talkUntil = 0, opened = false;
@@ -480,7 +485,7 @@ function announce(was: string) {
 }
 function shout(e: GameEvent) {
   const lines = CALLS[e];
-  if (!lines || num('shouts') === 0 || (performance.now() < callUntil && e !== 'save' && e !== 'foul')) return;
+  if (!lines || num('shouts') === 0 || (performance.now() < callUntil && !MOVES.includes(e))) return;
   callText = lines[Math.floor(Math.random() * lines.length)]; callUntil = performance.now() + 1400;
 }
 
@@ -504,8 +509,9 @@ function hud() {
   $('clock').textContent = state.suddenDeath ? 'NEXT GOAL' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   $('target').textContent = state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
   const haveBall = !!pinned || state.ball.owner === state.players[state.active];
-  $('shoot').textContent = haveBall ? 'Shoot' : 'Tackle';
-  $('pass').textContent = haveBall ? 'Pass' : 'Switch';
+  const up = haveBall ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
+  $('shoot').textContent = haveBall ? 'Shoot' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle';
+  $('pass').textContent = haveBall ? 'Pass' : up ? 'Nod on' : 'Switch';
   $('through').textContent = 'Through';
   $('through').classList.toggle('off', !haveBall);
   const hold = running && !paused && !replay ? (pinned ?? input.charging()) : null;
@@ -518,7 +524,7 @@ function hud() {
     const lob = hold.kind !== 'shoot' && hold.power >= LOFT_AT;
     $('power').className = hold.kind + (lob ? ' lob' : '') + (hold.power >= 1 ? ' full' : '');
     $('power').style.setProperty('--charge', String(hold.power));
-    $('power-name').textContent = lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through';
+    $('power-name').textContent = (hold as { move?: string }).move || (lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through');
     $('power-value').textContent = `${Math.round(hold.power * 100)}%`;
   }
   $('banner').textContent = view && running && !replay && !lesson ? state.message : '';

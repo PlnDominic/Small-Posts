@@ -1,5 +1,5 @@
 // What every player you are not controlling does.
-import { FIELD, GOAL, PLAYER_R, BALL_R, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle } from './sim';
+import { FIELD, GOAL, PLAYER_R, BALL_R, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle, chip, skill } from './sim';
 import { difficulty } from './rules';
 import { v, add, sub, mul, len, dist, norm, rotate, clamp, type Vec } from './vec';
 
@@ -21,6 +21,16 @@ export function think(s: State, p: Player) {
     if (inFront && lined && range < 48 && s.rand() < 0.75) {
       shoot(s, p, rotate(norm(sub(goal, p.pos)), (s.rand() - 0.5) * 2 * lvl.aim), 0.3 + s.rand() * 0.5);
       return;
+    }
+    // a man in the road: lift it over them, or go past with a move
+    const foes = s.players.filter((o) => o.team !== p.team);
+    const inRoad = foes.some((o) => { const d = dist(o.pos, p.pos); return d < 17 && d > 5 && ((o.pos.x - p.pos.x) * (goal.x - p.pos.x) + (o.pos.y - p.pos.y) * (goal.y - p.pos.y)) / (d * range || 1) > 0.9; });
+    const cheek = 0.12 * (p.team === 0 || s.friend ? 1 : lvl.tackle);
+    if (inRoad && inFront && range > 26 && range < 56 && s.rand() < cheek) { chip(s, p, norm(sub(goal, p.pos))); return; }
+    const close = foes.find((o) => dist(o.pos, p.pos) < 11);
+    if (close && p.wait <= 0 && s.rand() < cheek * 1.6) {
+      const away = norm(sub(p.pos, close.pos)), on = norm(sub(goal, p.pos));
+      if (skill(s, p, s.rand() < 0.4 ? on : norm(add(on, mul(v(-on.y, on.x), away.x * -on.y + away.y * on.x > 0 ? 1.4 : -1.4))))) return;
     }
     const mate = nearest(s, p.team, goal, p);
     if (pressure(s, p) < 11 && mate.team === p.team && mate !== p && pressure(s, mate) > 9 && s.rand() < 0.55) {

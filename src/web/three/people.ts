@@ -331,6 +331,10 @@ export interface Pose {
   move?: { clip: Clip; u: number }; // a recorded one-off move, shown in place of all the above
   trap?: number; // 0..1 through taking a ball under control
   high?: boolean; // that ball came in the air: take it on the chest
+  head?: number; // 0..1 through a header
+  volley?: number; // 0..1 through a volley, right leg
+  cut?: number; // 0..1 through a step-over and cut
+  flick?: number; // 0..1 through lifting the ball over a man
 }
 
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -534,6 +538,33 @@ export function pose(p: Person, o: Pose) {
     hipY = p.hips;
     p.root.rotation.x = down * 1.55;
     p.root.position.y = down * 0.11;
+  }
+  // the special moves: each swells and dies away over its own 0..1
+  if (o.head !== undefined) {
+    const k = Math.sin(Math.min(1, o.head) * Math.PI), snapped = smooth(0.3, 0.55, o.head), out = Math.sign(p.bones.armL.position.x) || 1;
+    turn(p, 'armL', -0.3 * k, out * 1.0 * k); turn(p, 'armR', -0.3 * k, -out * 1.0 * k);
+    nudge(p, 'spine', (-0.35 + 0.75 * snapped) * k); nudge(p, 'head', (-0.3 + 0.8 * snapped) * k);
+    nudge(p, 'shinL', 0.9 * k); nudge(p, 'shinR', 0.6 * k);
+  }
+  if (o.volley !== undefined) {
+    const k = Math.sin(Math.min(1, o.volley) * Math.PI), out = Math.sign(p.bones.armL.position.x) || 1;
+    blended(p, k, () => {
+      turn(p, 'thighR', -1.55); turn(p, 'shinR', 0.35); turn(p, 'thighL', 0.15); turn(p, 'shinL', 0.35);
+      turn(p, 'armL', -0.5, out * 1.25); turn(p, 'armR', 0.5, -out * 0.9); turn(p, 'chest', -0.3);
+    });
+  }
+  if (o.cut !== undefined) {
+    const k = Math.sin(Math.min(1, o.cut) * Math.PI), out = Math.sign(p.bones.thighL.position.x) || 1;
+    nudge(p, 'thighR', -0.5 * k, -out * 0.55 * k); nudge(p, 'shinR', 0.55 * k);
+    nudge(p, 'thighL', 0.1 * k, out * 0.12 * k); nudge(p, 'spine', 0.15 * k, out * 0.3 * k);
+    nudge(p, 'armL', -0.2 * k, out * 0.7 * k); nudge(p, 'armR', 0.2 * k, -out * 0.3 * k);
+    hipY -= 0.07 * k;
+  }
+  if (o.flick !== undefined) {
+    const k = Math.sin(Math.min(1, o.flick) * Math.PI), out = Math.sign(p.bones.armL.position.x) || 1;
+    nudge(p, 'thighR', 0.35 * k); nudge(p, 'shinR', 1.6 * k); nudge(p, 'shinL', 0.5 * k);
+    nudge(p, 'armL', -0.3 * k, out * 0.8 * k); nudge(p, 'armR', -0.3 * k, -out * 0.8 * k);
+    nudge(p, 'spine', 0.2 * k);
   }
   if (o.despair) {
     const out = Math.sign(p.bones.armL.position.x) || 1;

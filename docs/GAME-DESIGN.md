@@ -272,3 +272,10 @@ about a thousand matches. The host's screen must stay on and in front.
 A fall or a slide marks the parts that touched down (`src/web/three/dirt.ts`), in patches the colour of
 the ground (very little on turf). It builds up through the match, stays on through replays and a change
 of shirt, goes off with a substitute and starts clean in a new match.
+
+## Special moves
+
+No new buttons. Slide up off Shoot for a chip; slide up off Pass for a skill move (forward at a man lifts
+the ball over them, any other way cuts past). With the ball in the air nearby, Shoot reads Head or Volley
+and Pass reads Nod on; a press up to half a second early still counts. Keys: U chip, I skill. Computer
+players use all of them.

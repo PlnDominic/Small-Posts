@@ -2,7 +2,7 @@
 import { setDust } from './dirt';
 import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
-import { FIELD, PLAYER_R, goalY, type State } from '../../game/sim';
+import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
 import { HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
 import { clamp } from '../../game/vec';
@@ -260,9 +260,13 @@ export function buildScene(mirrors = true) {
       const bend = clamp((-d * gait[i]) * 0.09, -0.2, 0.2);
       m.root.rotation.z += (bend - m.root.rotation.z) * Math.min(1, dt * 8);
       const swinging = s.swing && s.players[s.swing.p] === p;
+      // how far through a special move; it has met the ball by the time it starts, so a header joins mid-leap
+      const done = p.act ? 1 - p.actT / ACT_SECONDS[p.act] : 0;
+      const header = p.act === 1 ? 0.3 + 0.7 * done : undefined, volley = p.act === 2 ? 0.35 + 0.65 * done : undefined;
+      if (p.act === 1 || p.act === 2) kicking[i] = 1;
       if (swinging && kicking[i] >= 1) kicking[i] = 0.25;
       // if the frame with the wind-up was missed (a replay), join at the moment of contact
-      if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0 && kicking[i] >= 1) kicking[i] = 0.6;
+      if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0 && !p.act && kicking[i] >= 1) kicking[i] = 0.6;
       kicking[i] = Math.min(1, kicking[i] + dt * (kicking[i] < 0.6 ? 3.8 : 2.6));
       const lunging = p.lunge > 0;
       // moving against the way they face: backwards, or across
@@ -291,10 +295,15 @@ export function buildScene(mirrors = true) {
         arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
         kick: kicking[i] < 1 ? kicking[i] : undefined, slide: sliding[i], poke: poking[i], fall: falling,
         stumble: p.stumble > 0 ? p.stumble / 0.5 : 0,
+        head: header, volley, cut: p.act === 3 ? done : undefined, flick: p.act === 4 ? done : undefined,
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
       m.root.rotation.x += -0.75 * sliding[i];
+      // off the ground for it
+      if (header !== undefined) m.root.position.y += Math.sin(Math.min(1, header) * Math.PI) * 0.55;
+      if (volley !== undefined) m.root.position.y += Math.sin(Math.min(1, volley) * Math.PI) * 0.2;
+      if (p.act === 4) m.root.position.y += Math.sin(done * Math.PI) * 0.22;
       // on the ground means on it: seat, knees and feet come down to the dirt
       if (sliding[i] > 0.02) aground(m, Math.min(1, sliding[i] * 1.3));
       else if (falling !== undefined) {
