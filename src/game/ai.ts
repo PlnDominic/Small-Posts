@@ -1,5 +1,5 @@
 // What every player you are not controlling does.
-import { FIELD, GOAL, PLAYER_R, BALL_R, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle, chip, skill } from './sim';
+import { FIELD, GOAL, type Player, type State, type Team, goalY, isKeeper, nearest, passTo, ratings, shoot, tackle, chip, skill } from './sim';
 import { difficulty } from './rules';
 import { v, add, sub, mul, len, dist, norm, rotate, clamp, type Vec } from './vec';
 
@@ -48,7 +48,10 @@ export function think(s: State, p: Player) {
 
   const post = v(FIELD.w / 2, ownY);
   if (isKeeper(s, p) && !(owner?.team === p.team)) return keep(s, p, post);
-  const chaser = nearest(s, p.team, ball.pos);
+  // The keeper follows the goal-line routine above. An outfielder must
+  // still chase a loose ball just beyond the keeper's reach.
+  const closest = nearest(s, p.team, ball.pos);
+  const chaser = isKeeper(s, closest) ? nearest(s, p.team, ball.pos, closest) : closest;
   const isBack = s.rules.teamSize > 1 && p.slot === s.rules.teamSize - 1;
   // A shot coming our way: step into its path.
   if (!owner && len(ball.vel) > 30 && (ownY - ball.pos.y) * ball.vel.y > 0 && (isBack || chaser === p)) {
@@ -71,10 +74,10 @@ export function think(s: State, p: Player) {
     const lead = add(ball.pos, mul(owner.vel, 0.18));
     if (chaser === p) {
       // Shepherd: stay goal side and hold them up, and nip in when the touch runs long.
-      const loose = dist(owner.pos, ball.pos) > PLAYER_R + BALL_R + lvl.wait * 0.4;
+      const loose = dist(owner.pos, ball.pos) > 1.32 + lvl.wait * .08;
       go(p, add(lead, mul(norm(sub(post, lead)), loose || dist(p.pos, lead) < 8 ? 0.5 : 7)), 1);
       // Put a foot in when the ball is showing: run long, or on our side of them. Never through their back.
-      const near = dist(p.pos, ball.pos), showing = loose || near < dist(p.pos, owner.pos) - 1.5;
+      const near = dist(p.pos, ball.pos), showing = loose || near < dist(p.pos, owner.pos) - .75;
       const through = norm(sub(owner.pos, p.pos)), behind = through.x * owner.face.x + through.y * owner.face.y > 0.5;
       if (p.team === 1 && !s.friend && showing && !behind && near < 9.5 && s.rand() < 0.3 * lvl.tackle) { p.face = norm(sub(ball.pos, p.pos)); tackle(s, p); }
       return;

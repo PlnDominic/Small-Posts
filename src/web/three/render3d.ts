@@ -197,6 +197,7 @@ export function buildScene(mirrors = true) {
     const build = squads[as]![who]!; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
+    p.root.userData.moves = true;
     scene.add(p.root); players[i] = p;
     dirty(p, stains.get(String(ids[as * SQUAD + who])));
     dressings[i] = {
@@ -327,6 +328,7 @@ export function buildScene(mirrors = true) {
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 130);
   const look = new THREE.Vector3(0, 0, 0);
   let penalty: 0 | 1 | null = null; // whose goal a shootout kick is at
+  let crowdFrame = 0;
   let replaying = false;
   const setReplay = (on: boolean) => { if (on !== replaying) puff.reset(); replaying = on; };
   let buzz: Buzz | null = null, cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
@@ -461,8 +463,6 @@ export function buildScene(mirrors = true) {
 
     const b = s.ball.pos;
     ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
-    const owner = s.ball.owner; // at the right foot when dribbled, so it shows past the legs
-    if (owner) { ball.position.x -= owner.face.y * 0.12; ball.position.z += owner.face.x * 0.12; }
     loose.update(ball.position, dt);
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
     if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
@@ -484,7 +484,9 @@ export function buildScene(mirrors = true) {
     const felt = moodOf(s);
     if (felt) { buzz = felt; cheerUntil = clock + (felt.kind === 'goal' ? 2.6 : 1.4); }
     const excited = clock < cheerUntil;
+    crowdFrame++;
     crowd.forEach((p, i) => {
+      if (!mirrors && !snap && (i + crowdFrame) % 2) return;
       // at rest only every third onlooker fidgets, to spare slow phones
       if (!excited && (i % 3 !== 1) && !snap && clock > cheerUntil + 0.2) return;
       const sitting = !!p.root.userData.sitting;
@@ -699,8 +701,10 @@ export function buildScene(mirrors = true) {
   }
   /** Run after the camera is placed: shadows follow it, and anything new learns to read them. */
   function light() {
+    const refreshShadows = changed;
     if (changed) { shade.adopt(); changed = false; }
     shade.update();
+    return refreshShadows;
   }
 
   const setPenalty = (end: 0 | 1 | null) => { penalty = end; };
@@ -741,12 +745,13 @@ export function createView3D(canvas: HTMLCanvasElement) {
   /**
    * How much the picture costs, dearest first. The first step is the whole effects chain (computers,
    * and High). The rest draw straight to the screen with the street's shadows kept from one frame to
-   * the next and a soft patch under each player, at fewer and fewer pixels. Phones start on the second.
+   * the next and a soft patch under each player, at fewer and fewer pixels. Phones start on the third.
    */
   const STEPS = [1.75, 1.5, 1.25, 1, 0.8] as const;
   const FAST = 3;
   /** 0 eases off by itself on a slow phone, 1 stays sharp, 2 stays light. */
-  let quality = 0, step = phone ? 1 : 0;
+  const initialStep = phone ? 2 : 0;
+  let quality = 0, step = initialStep;
   const full = () => step === 0;
   function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -761,18 +766,18 @@ export function createView3D(canvas: HTMLCanvasElement) {
     world.reflectors.forEach((r) => (r.visible = full()));
     world.shade.set(full() && !phone);
     renderer.shadowMap.autoUpdate = full(); // otherwise the sun is drawn now and then, not every frame
-    age = 0;
+    shadowsDirty = true;
     if (w) resize();
   }
   function setQuality(q: number) {
     if (q === quality) return;
     quality = q; pace.restart();
     post.bloom.enabled = q !== 2;
-    setStep(q === 1 ? 0 : q === 2 ? FAST : phone ? 1 : 0);
+    setStep(q === 1 ? 0 : q === 2 ? FAST : initialStep);
   }
 
   /** Slower than about 48 pictures a second for a while: one step cheaper. It never steps back up. */
-  const pace = pacer();
+  const pace = phone ? pacer(12, 30) : pacer();
   let seen = 0;
   function watchSpeed(dt: number) {
     const now = performance.now(), took = (now - seen) / 1000;
@@ -780,20 +785,29 @@ export function createView3D(canvas: HTMLCanvasElement) {
     if (dt > 0 && quality === 0 && pace.tick(took) && step < STEPS.length - 1) { setStep(step + 1); pace.restart(); }
   }
 
-  /** The cheap way to shadows: draw them once in a while, with only what stays put casting. */
-  let age = 0;
+  /** The cheap way to shadows: refresh the static map when the scene or lighting changes. */
+  let shadowsDirty = true;
   function keepShadows() {
     if (full()) {
-      if (age === 0) { world.scene.traverse((o) => { if (o.userData.cast !== undefined) { o.castShadow = o.userData.cast; delete o.userData.cast; } }); age = 1; }
+      if (shadowsDirty) { world.scene.traverse((o) => { if (o.userData.cast !== undefined) { o.castShadow = o.userData.cast; delete o.userData.cast; } }); shadowsDirty = false; }
       return;
     }
-    if (age++ % 90 !== 0) return;
+    if (!shadowsDirty) return;
+    shadowsDirty = false;
     world.scene.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh && o.castShadow && ((o as THREE.SkinnedMesh).isSkinnedMesh || o.userData.moves || o.parent?.userData.moves)) { o.userData.cast = true; o.castShadow = false; }
+      if (!(o instanceof THREE.Mesh) || !o.castShadow) return;
+      // Boots, hair and faces also move, several bones below the player root.
+      for (let parent: THREE.Object3D | null = o; parent; parent = parent.parent) {
+        if (parent instanceof THREE.SkinnedMesh || parent.userData.moves) {
+          o.userData.cast = true;
+          o.castShadow = false;
+          break;
+        }
+      }
     });
     renderer.shadowMap.needsUpdate = true;
   }
-  world.onCast(() => { age = 0; renderer.compileAsync?.(world.scene, world.camera).catch(() => {}); });
+  world.onCast(() => { shadowsDirty = true; renderer.compileAsync?.(world.scene, world.camera).catch(() => {}); });
   setStep(step);
 
   return {
@@ -832,7 +846,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
       watchSpeed(dt);
       world.allowCloseUps(quality === 1 || (quality === 0 && step <= 2));
       world.faces(s);
-      world.light();
+      if (world.light()) shadowsDirty = true;
       world.cull();
       keepShadows();
       if (!full()) { renderer.render(world.scene, world.camera); return; }

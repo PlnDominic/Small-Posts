@@ -271,6 +271,8 @@ describe('match settings', () => {
     const [jog, jogNear] = reach(false), [fast] = reach(true);
     expect(jog - jogNear).toBeGreaterThan(0.4); // the ball goes out and is caught up
     expect(fast).toBeGreaterThan(jog);
+    expect(jog).toBeLessThan(1.65);
+    expect(fast).toBeLessThan(1.9);
     const s = playing(), me = s.players[0];
     give(s, me); s.ball.pos = v(me.pos.x + 20, me.pos.y);
     step(s, noControls(), 1 / 60);

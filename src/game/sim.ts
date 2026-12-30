@@ -12,6 +12,12 @@ export const GOAL = { half: 5.6, inset: 12, postR: 0.3, height: 5, top: 1.3, dep
 const SEEN_R = 0.45; // the ball as it is drawn, for the bar and the net
 const FRAME_R = 0.6; // and as the pipes feel it
 export const PLAYER_R = 3.2;
+// One pitch unit is 30 cm. Player collision radii include room to tackle.
+const BOOT_LEAD = 1.04;
+function atBoot(p: Player, lead = BOOT_LEAD) {
+  return v(p.pos.x + p.face.x * lead - p.face.y * .34,
+    p.pos.y + p.face.y * lead + p.face.x * .34);
+}
 export const BALL_R = 1.6;
 const RUN = 23; // units per second, about a hard run on foot
 const CARRY = 0.82;
@@ -98,7 +104,7 @@ export function setKickoff(s: State, team: Team) {
     const dir = p.team === 0 ? -1 : 1;
     const taker = p.team === team && p.slot === 0;
     const x = taker ? FIELD.w / 2 : (FIELD.w * (p.slot + 0.5)) / n;
-    const depth = taker ? FIELD.h / 2 - GOAL.inset - 4 : n > 1 && p.slot === n - 1 ? 16 : 36 + (p.slot % 2) * 10;
+    const depth = taker ? FIELD.h / 2 - GOAL.inset - BOOT_LEAD : n > 1 && p.slot === n - 1 ? 16 : 36 + (p.slot % 2) * 10;
     p.pos = v(x, own + dir * depth);
     p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0; p.down = 0; p.stumble = 0; p.touch = 0; p.rise = 0; p.act = 0; p.actT = 0; p.wait = 0;
   }
@@ -217,7 +223,7 @@ const stray = (s: State, dir: Vec, rating: number) => rotate(dir, (s.rand() - 0.
 /** Put the ball at a player's feet. */
 export function give(s: State, p: Player) {
   s.swing = null; s.ball.owner = p; s.ball.lastTouch = p.team; p.touch = 0;
-  s.ball.pos = add(p.pos, mul(p.face, 2.4)); s.ball.vel = v(); s.ball.z = s.ball.vz = s.ball.spin = 0; s.ball.chip = false;
+  s.ball.pos = atBoot(p); s.ball.vel = v(); s.ball.z = s.ball.vz = s.ball.spin = 0; s.ball.chip = false;
 }
 
 /** Start a kick. The ball leaves when the boot gets there, a moment later. */
@@ -238,7 +244,7 @@ function followThrough(s: State, dt: number) {
   s.lastPlayer = w.p;
   const ahead = sub(s.ball.pos, p.pos);
   s.ball.owner = null;
-  if (ahead.x * w.dir.x + ahead.y * w.dir.y < 1.5 || len(ahead) > PLAYER_R + 2.5) s.ball.pos = add(p.pos, mul(w.dir, PLAYER_R + 0.2));
+  if (ahead.x * w.dir.x + ahead.y * w.dir.y < .5 || len(ahead) > 1.9) s.ball.pos = add(p.pos, mul(w.dir, BOOT_LEAD));
   s.ball.vel = mul(w.dir, w.speed);
   s.ball.vz = w.lift; s.ball.spin = w.spin; s.ball.z = 0;
   s.ball.lastTouch = p.team;
@@ -369,11 +375,11 @@ export function skill(s: State, p: Player, aim: Vec): boolean {
   const b = s.ball;
   if (over) {
     p.act = 4; p.actT = ACT_SECONDS[4]; p.cooldown = 0.28; p.vel = mul(a, RUN * 1.1);
-    b.owner = null; b.pos = add(p.pos, mul(a, 2.6)); b.vel = mul(a, 27); b.vz = 17; b.z = 0.1; b.chip = true;
+    b.owner = null; b.pos = atBoot(p); b.vel = mul(a, 27); b.vz = 17; b.z = 0.1; b.chip = true;
     b.lastTouch = p.team; s.lastPlayer = s.players.indexOf(p);
   } else {
     p.act = 3; p.actT = ACT_SECONDS[3]; p.vel = mul(a, RUN * 1.2); p.touch = 0.16;
-    b.pos = add(p.pos, mul(a, 3.4)); b.vel = mul(a, RUN * 1.25);
+    b.pos = atBoot(p, 1.6); b.vel = mul(a, RUN * 1.25);
     // a defender close by may buy the dummy and lose their balance
     for (const o of foes) if (dist(o.pos, p.pos) < 11 && o.down <= 0 && s.rand() < 0.6 * boost(ratings(p).control, 0.8) / boost(ratings(o).tackle, 0.8)) { o.stumble = 0.55; o.stun = 0.18; }
   }
@@ -626,47 +632,33 @@ function scoreGoal(s: State, scorer: Team) {
   s.kickoff = (1 - scorer) as Team;
 }
 
-/**
- * Dribbling is real touches on a rolling ball: it runs ahead, further at a sprint, and can be nicked.
- * The carrier stays with it: a turn brings a quicker touch, and a ball getting behind or wide is
- * drawn back into stride, so it is never simply left.
- */
+/** Roll the ball off the boot and catch it on the next stride. */
 function dribble(s: State, o: Player, dt: number) {
-  const b = s.ball, pace = len(o.vel), sprint = pace > RUN * 1.02;
-  const easy = helped(s, o.team);
-  const T = easy ? (sprint ? 0.2 : 0.14) : sprint ? 0.34 : 0.2, ahead = easy ? (sprint ? 2.4 : 1.6) : sprint ? 4.2 : 2.6;
-  const way = pace > 3 ? norm(o.vel) : o.face;
-  o.touch -= dt;
-  const rolling = len(b.vel);
-  const turned = pace > 3 && rolling > 3 && (b.vel.x * way.x + b.vel.y * way.y) / rolling < 0.85 && o.touch < T - 0.07;
-  if (o.lunge <= 0 && o.down <= 0 && (o.touch <= 0 || turned) && dist(o.pos, b.pos) <= PLAYER_R + BALL_R + 1.8) {
-    if (pace > 3) {
-      const lead = add(o.pos, add(mul(o.vel, T), mul(o.face, ahead))); // where to meet it next
-      const sloppy = easy ? 0 : ((99 - ratings(o).control) / 99) * (sprint ? 0.3 : 0.14);
-      b.vel = rotate(mul(sub(lead, b.pos), 1.12 / T), (s.rand() - 0.5) * sloppy);
-      o.touch = T;
-    } else b.vel = mul(sub(add(o.pos, mul(o.face, 2.4)), b.pos), 9); // standing over it
+  const b = s.ball;
+  if (dist(o.pos, b.pos) > PLAYER_R + BALL_R + 9) {
+    b.owner = null;
+    o.cooldown = .1;
+    return;
   }
-  b.pos = add(b.pos, mul(b.vel, dt));
-  b.vel = mul(b.vel, Math.exp(-1.2 * dt));
-
-  const off = sub(b.pos, o.pos), along = off.x * way.x + off.y * way.y, wide = Math.abs(off.x * way.y - off.y * way.x);
-  if (o.down <= 0 && (along < 0.8 || wide > 3)) {
-    const to = add(o.pos, mul(way, PLAYER_R + BALL_R));
-    const want = add(o.vel, mul(sub(to, b.pos), 9));
-    b.vel = add(b.vel, mul(sub(want, b.vel), Math.min(1, dt * 14)));
-  }
-  const most = PLAYER_R + BALL_R + (sprint ? 3.6 : 2.6), gap = len(off);
-  if (o.down <= 0 && gap > most && gap < most + 6) {
-    b.pos = add(o.pos, mul(off, most / gap));
-    b.vel = add(b.vel, mul(sub(o.vel, b.vel), 0.5));
-  }
+  const pace = len(o.vel), sprint = pace > RUN * 1.02;
+  const interval = sprint ? .26 : .22;
+  const moving = pace > 3 && !s.swing;
+  o.touch = moving ? o.touch - dt : 0;
+  if (moving && o.touch <= 0) o.touch += interval;
+  const phase = clamp(1 - o.touch / interval, 0, 1);
+  const control = helped(s, o.team) ? 1 : ratings(o).control / 99;
+  const reach = (sprint ? .68 : .45) + .1 * (1 - control);
+  const lead = BOOT_LEAD + (moving ? reach * Math.sin(Math.PI * phase) : 0);
+  const target = atBoot(o, lead);
+  // Bound the roll speed on a sharp turn or the first step after a pass.
+  const delta = sub(target, b.pos);
+  b.vel = mul(delta, Math.min(1 / Math.max(dt, .001), (pace + 9) / Math.max(.001, len(delta))));
+  b.pos = target;
   // running along the kerb is not a gutter ball
   b.pos = v(clamp(b.pos.x, BALL_R, FIELD.w - BALL_R), clamp(b.pos.y, BALL_R, FIELD.h - BALL_R));
   b.z = b.vz = b.spin = 0;
   b.lastTouch = o.team;
   s.lastPlayer = s.players.indexOf(o);
-  if (dist(o.pos, b.pos) > PLAYER_R + BALL_R + 9) { b.owner = null; o.cooldown = 0.1; } // knocked clean away
 }
 
 function moveBall(s: State, dt: number) {
@@ -757,13 +749,13 @@ function contest(s: State, dt: number) {
       if (keeper && pace > 40) {
         s.events.push('save');
         // held if their hands are good enough for it, otherwise parried wide
-        if (pace < 45 + who.keeping * 0.55) { b.owner = p; b.lastTouch = p.team; }
+        if (pace < 45 + who.keeping * 0.55) { b.owner = p; b.pos = atBoot(p); b.lastTouch = p.team; }
         else { b.vel = rotate(mul(b.vel, -0.4), (s.rand() - 0.5) * 1.6); b.lastTouch = p.team; p.cooldown = 0.35; }
         continue;
       }
       // first touch: a ball too hot for this player's control comes off them (not when they are helped)
       if (!helped(s, p.team) && pace > 52 + who.control * 0.38) { b.vel = mul(b.vel, -0.25); b.lastTouch = p.team; p.cooldown = 0.2; continue; }
-      b.owner = p; b.lastTouch = p.team; p.touch = 0; s.expect = null;
+      b.owner = p; b.pos = atBoot(p); b.lastTouch = p.team; p.touch = 0; s.expect = null;
     } else if (b.owner!.team !== p.team) {
       const carrier = b.owner!, shielded = helped(s, carrier.team);
       if (shielded && s.swing) continue; // a helped kick gets away
@@ -785,7 +777,7 @@ function contest(s: State, dt: number) {
       const odds = dt * (nearer ? 13 : 2.5) * (computer(s, p.team) ? lvl.tackle : 1) * (shielded ? 0.25 : 1) * boost(who.tackle, 0.8) / boost(ratings(carrier).control, 0.6);
       if (s.rand() < odds) {
         carrier.cooldown = 0.6; carrier.stun = 0.25; carrier.stumble = 0.35;
-        b.owner = p; b.lastTouch = p.team; p.touch = 0; s.swing = null;
+        b.owner = p; b.pos = atBoot(p); b.lastTouch = p.team; p.touch = 0; s.swing = null;
         s.events.push('tackle');
       }
     }
@@ -855,7 +847,7 @@ export function step(s: State, c: Controls, dt: number, other: Controls = noCont
     for (const p of s.players) p.down = p.stumble = p.rise = p.lunge = 0;
     // the other side drops off until the kick is taken
     for (const p of s.players) if (p.team !== s.kickoff && (p.pos.y - spot.y) * forward < 30) { p.pos = v(clamp(p.pos.x, 8, FIELD.w - 8), spot.y + forward * (30 + p.slot * 4)); p.vel = v(); }
-    taker.pos = v(spot.x, spot.y - forward * 3); taker.vel = v(); taker.face = v(0, forward); taker.cooldown = 0; taker.stun = 0;
+    taker.pos = v(spot.x, spot.y - forward * BOOT_LEAD); taker.vel = v(); taker.face = v(0, forward); taker.cooldown = 0; taker.stun = 0;
     give(s, taker);
     s.phase = 'play'; s.message = '';
     return;
