@@ -202,3 +202,10 @@ Wikimedia Commons of Nima and High Street (Accra), Kejetia (Kumasi) and village 
 of Bibiani was found, so it follows written descriptions of a mining and cocoa town in forest hills.
 No photograph is copied into the game, and every shop and brand name is made up. The glass towers
 now stand in Accra.
+
+## First match lesson
+
+A player's first "Play now" starts with seven things to do, one at a time, in a real match: run,
+sprint, pass, lob, shoot, change player, tackle (`src/game/lesson.ts`, which only watches the match
+and sets the ball up). The other side stands until it is their turn to hold the ball. It can be
+skipped, and replayed from Settings, Controls.

@@ -1,4 +1,5 @@
-import { createState, step, noControls, type State, type GameEvent, LOFT_AT } from '../game/sim';
+import { createState, step, noControls, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
+import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
@@ -73,7 +74,7 @@ function apply() {
   $('preview').style.setProperty('--size', String(value('buttons')));
   $('preview').style.setProperty('--loud', String(value('loud')));
   $('preview-note').textContent = `${label('camera')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
-  $('play-note').textContent = `${label('players')} · ${label('level')} · ${label('park')}`;
+  $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')}` : 'Starts with a short lesson';
 }
 const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
@@ -95,18 +96,45 @@ const STEP = 1 / 60;
 
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
+  lesson = null;
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
   running = false; paused = false; picking = false; replay = null; history = []; pending = [];
   previous = current = capture(state);
 }
 
+// ---- the first match lesson ----
+let lesson: Lesson | null = null;
+const LEARNT = 'small-poles-lesson';
+const learnt = () => { try { return !!localStorage.getItem(LEARNT); } catch { return true; } };
+const remember = () => { try { localStorage.setItem(LEARNT, '1'); } catch { /* asked again next visit */ } };
+const touchScreen = !!window.matchMedia?.('(pointer: coarse)').matches;
+function coach() {
+  const card = $('coach'), l = running ? lesson : null;
+  card.hidden = !l || paused || !!replay;
+  const step = l && l.rest <= 0 ? STEPS[l.at] : null;
+  for (const [id, on] of [['ring', step?.id === 'move' || step?.id === 'sprint'], ['pass', step?.id === 'pass' || step?.id === 'lob' || step?.id === 'switch'], ['shoot', step?.id === 'shoot' || step?.id === 'tackle']] as const)
+    $(id).classList.toggle('want', on);
+  if (!l) return;
+  card.classList.toggle('done', l.rest > 0);
+  const at = Math.min(l.at, STEPS.length - 1);
+  $('coach-step').textContent = `Lesson · ${l.at >= STEPS.length ? STEPS.length : at + 1} of ${STEPS.length}`;
+  $('coach-title').textContent = l.rest > 0 ? (l.at >= STEPS.length ? 'You are ready' : 'Nice one') : STEPS[at]!.title;
+  $('coach-text').textContent = l.rest > 0 ? (l.at >= STEPS.length ? 'The real match starts now.' : 'Next one coming.') : STEPS[at]![touchScreen ? 'touch' : 'keys'];
+}
+
 /** `again` is a rematch or a restart: the same street, with everything stood up again. */
 let streetSeed = 11;
-function start(again = false) {
+function start(again = false, teach = !learnt()) {
   unlockAudio();
   surprise = Math.random();
   dressSides();
   lineUp();
+  lesson = teach ? newLesson() : null;
+  if (lesson) { // two a side, no end to it, and nothing that stops play
+    state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), goalsToWin: 99, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
+    state.timer = 0;
+    previous = current = capture(state);
+  }
   if (!again) streetSeed = 1 + Math.floor(Math.random() * 100000);
   view?.newMatch(streetSeed);
   running = true; goals = [];
@@ -122,7 +150,9 @@ function pause() {
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
 for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
-for (const id of ['rematch', 'restart']) $(id).addEventListener('click', () => start(true));
+for (const id of ['rematch', 'restart']) $(id).addEventListener('click', () => start(true, !!lesson));
+$('lesson').addEventListener('click', () => start(false, true));
+$('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
 $('pause').addEventListener('click', pause);
 $('camera').addEventListener('click', () => { cycle('camera'); apply(); });
@@ -274,10 +304,11 @@ function hud() {
     $('power-name').textContent = lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through';
     $('power-value').textContent = `${Math.round(hold.power * 100)}%`;
   }
-  $('banner').textContent = view && running && !replay ? state.message : '';
+  $('banner').textContent = view && running && !replay && !lesson ? state.message : '';
   $('who').textContent = NAMES[0][state.players[state.active].slot];
   const set = yourSetPiece();
-  $('kicker').hidden = !set;
+  $('kicker').hidden = !set || !!lesson;
+  coach();
   if (!set && picking) { picking = false; $('kicker-list').hidden = true; }
   $('kicker-name').textContent = slotName(state.taker ?? 0);
   $('replay').hidden = !replay;
@@ -307,15 +338,18 @@ function tick() {
   // stick directions are screen directions: turn them by the way the camera faces
   if (view) controls.move = toPitch(controls.move, view.heading());
   const was = state.phase;
+  if (lesson) prepare(lesson, state, STEP);
   step(state, controls, STEP);
+  if (lesson) learn(lesson, controls);
+  if (!running) return;
   state.events.forEach(play);
-  state.events.forEach(shout);
+  if (!lesson) state.events.forEach(shout);
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
   if (state.events.includes('goal')) {
     // the last three seconds, then a short hold on the ball in the net
-    if (num('replays') === 1) replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
+    if (num('replays') === 1 && !lesson) replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
     const who = state.players[state.scorer];
     const elapsed = Math.max(0, Math.floor(state.rules.matchSeconds - state.time));
     $('scorer').textContent = `${NAMES[who.team][who.slot]} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
@@ -324,6 +358,12 @@ function tick() {
     history = [];
   }
   if ((state.phase as string) === 'over' && !replay) end();
+}
+
+function learn(l: Lesson, controls: Controls) {
+  check(l, state, controls, STEP);
+  if (l.at >= STEPS.length) remember();
+  if (finished(l)) start(true, false);
 }
 
 function frame(now: number) {
