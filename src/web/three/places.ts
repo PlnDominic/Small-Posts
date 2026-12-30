@@ -91,8 +91,8 @@ function canopy(scene: THREE.Scene, n: number, at: (i: number) => [number, numbe
 function hill(scene: THREE.Scene, x: number, z: number, wide: number, high: number, tint: string, rand: Rand) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(tint));
   dome.scale.set(wide * 0.45, high, wide); dome.position.set(x, -0.2, z); scene.add(dome);
-  canopy(scene, Math.round(wide * 32), () => {
-    const a = (rand() - 0.5) * Math.PI * 1.15, up = Math.asin(rand()), r = 0.55 + rand() * 0.65;
+  canopy(scene, Math.round(wide * 17), () => {
+    const a = (rand() - 0.5) * Math.PI * 1.15, up = Math.asin(rand()), r = 0.75 + rand() * 0.75;
     return [x + Math.cos(a) * Math.cos(up) * wide * 0.45, -0.2 + Math.sin(up) * high, z + Math.sin(a) * Math.cos(up) * wide, r];
   }, rand);
 }
