@@ -15,13 +15,14 @@ import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput, KEYS } from './input';
 import { report, watch } from './report';
-import { setVolume, unlockAudio } from './audio';
-import { music } from './music';
+import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
+import { music, footsteps, groundOf } from './music';
+import { moodOf } from '../game/crowd';
 import { newLeague, record as recordDay, table, opponent as leagueRival, over as seasonOver, day as matchDay, readLeague, DAYS, type League } from '../game/league';
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
-import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit } from './kits';
+import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit, BIBS } from './kits';
 import { BEARDS, EXTRAS, MAX_SIDE, SQUAD } from './three/look';
 import { squads, arrange, ROSTER, SIDE } from '../game/squad';
 import { createCareerUI } from './career-ui';
@@ -78,20 +79,24 @@ const rival = (): { name: string; kit: number } | null => {
 };
 /** Own jerseys for this side? Not online, and a cup or league side wears its club's kit. */
 const own = (team: number) => num('wear') === 2 && !net && !(team === 1 && (cupMatch || leagueMatch || careerMatch));
+/** The bib your whole side has on, if any. Not online, where the two phones must agree on colours. */
+const sideBib = () => (net ? BIBS[0] : BIBS[num('bibs')]!);
 /** A side's colours for the score, the map and the flat picture: with own jerseys, blue and red. */
-const flag = (team: number): Kit => (own(team) ? { ...kits[team]!, name: ['Blue', 'Red'][team]!, main: TEAM_COLOURS[team]!, second: '#f4f4f0', pattern: 'plain', shorts: '#14213d' } : kits[team]!);
+const flag = (team: number): Kit => (team === 0 && sideBib().color ? { ...kits[0]!, name: sideBib().name, main: sideBib().color, second: '#14213d', pattern: 'plain' } : own(team) ? { ...kits[team]!, name: ['Blue', 'Red'][team]!, main: TEAM_COLOURS[team]!, second: '#f4f4f0', pattern: 'plain', shorts: '#14213d' } : kits[team]!);
 const flags = (): [Kit, Kit] => [flag(0), flag(1)];
 const teamName = (team: number) => ((team === 1 ? rival()?.name : null) ?? flag(team).name).toUpperCase();
 function dressSides() {
   const mine = KITS[num('kit')];
   const side = rival();
-  kits = [mine, theirKit(mine, side ? side.kit : num('rival'), surprise)];
+  const seen: Kit = sideBib().color ? { ...mine, main: sideBib().color, pattern: 'plain' } : mine; // they must not look like your bibs
+  kits = [mine, theirKit(seen, side ? side.kit : num('rival'), surprise)];
   wear();
 }
 function wear() {
   view?.setClothes(num('wear') === 1);
   view?.setKits(...kits);
   view?.setOwn(own(0), own(1));
+  view?.setBib(sideBib().color);
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
   const bar = (kit: Kit) => `linear-gradient(90deg, ${kit.main} 50%, ${kit.second} 50%)`;
@@ -111,6 +116,7 @@ function apply() {
   view?.setQuality(num('graphics'));
   view?.setNames(num('names') === 1);
   setVolume(num('loud'));
+  setCrowd(num('crowd') === 1);
   $('game').style.setProperty('--size', String(value('buttons')));
   $('game').classList.toggle('mirrored', num('side') === 1);
   map.style.display = num('map') === 0 ? 'none' : '';
@@ -566,10 +572,10 @@ useTeam(team); // before anything reads your six
 
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
-  build: (n) => BUILDS[n], beard: (n) => BEARDS[n], extra: (n) => EXTRAS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`, jersey: (n) => KITS[n]!.name,
+  build: (n) => BUILDS[n], beard: (n) => BEARDS[n], extra: (n) => EXTRAS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`, jersey: (n) => KITS[n]!.name, bib: (n) => BIBS[n]!.name,
 };
 const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, boots: BOOTS };
-const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length, beard: BEARDS.length, extra: EXTRAS.length };
+const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length, beard: BEARDS.length, extra: EXTRAS.length, bib: BIBS.length };
 function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
@@ -718,6 +724,7 @@ const menu = createMenu(
     apply();
     // a change to who plays or the goals shows at once behind the menu
     if (k && !running) lineUp();
+    if (k === 'loud') { unlockAudio(); play('kick'); }
     // the player in the picture is one of the side whose kit you are choosing
     if (k === 'kit' || k === 'rival') view?.setShowcase(k === 'kit' ? 0 : MAX_SIDE);
     const picked = KITS[num('rival')];
@@ -868,6 +875,7 @@ function tick() {
     if (practice.done && (over += STEP) > 1.2) return endPractice(practice);
   }
   if (!running) return;
+  sound(state.events);
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
@@ -890,10 +898,17 @@ function shoot(so: Shootout) {
   const controls = input.read(so.turn === 0 && so.stage === 'aim');
   if (view) controls.move = toPitch(controls.move, view.heading());
   shootoutStep(so, state, controls, STEP, Object.keys(difficulty).indexOf(value('level') as string));
+  state.events.forEach((e) => play(e, so.turn === 0));
   pending.push(...state.events);
   view?.setPenalty((1 - so.turn) as 0 | 1);
   previous = current; current = capture(state);
   if (so.done && (over += STEP) > 1.6) endShootout(so);
+}
+
+/** The match's events, heard from your side of the touchline. */
+function sound(events: readonly GameEvent[]) {
+  const felt = moodOf(state);
+  events.forEach((e) => play(e, !felt || felt.by === 0));
 }
 
 function noteGoal() {
@@ -967,6 +982,7 @@ function arrived(data: unknown) {
   const before = current;
   if (!unpack(m.d, state)) return;
   previous = before; current = capture(state); gotAt = performance.now();
+  sound(state.events);
   pending.push(...state.events);
   if (state.events.includes('goal')) noteGoal();
 }
@@ -1031,7 +1047,10 @@ function frame(now: number) {
   }
   view?.setReplay(!!rolling);
   view?.setReplayView(replayView);
+  const inPlay = running && !paused && !document.hidden;
+  ambience(inPlay);
   const screen = menu.on();
+  if (inPlay && !replay && !playing) footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
   music(!running && screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
   view?.setAngle(lesson || net ? 0 : num('angle'));

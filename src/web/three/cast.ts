@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { dust } from './dirt';
 import { hairStyle } from './hair';
 import { badge, lettering } from './badges';
+import { bib } from './bib';
 import { SHAPES, BONE_NAMES } from './people-data';
 import { PATTERNS, type Pattern } from '../kits';
 import type { Person } from './people';
@@ -18,7 +19,7 @@ interface Body { meta: Part; geometry: THREE.BufferGeometry }
 export interface Cast { levels: Map<string, Record<Level, Body[]>>; skin: THREE.Texture; normal: THREE.Texture; rough: THREE.Texture }
 export interface Dressing {
   shirt: string; trim: string; shorts: string; socks: string; boots: string; pattern: Pattern;
-  skin: string; style: Hair; hair: string; name: string; number: number; team: string;
+  skin: string; style: Hair; hair: string; name: string; number: number; team: string; bib?: string;
 }
 
 export const WHO = [['kudom', 'kwesismith', 'lidin', 'farbeng', 'mawuli', 'speezy'], ['ben', 'cyrus', 'suncity', 'richie', 'anokye', 'damptey']];
@@ -265,7 +266,7 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
   const tint = new THREE.Color().setRGB(Math.min(2, want.r / PAINTED.r), Math.min(2, want.g / PAINTED.g), Math.min(2, want.b / PAINTED.b));
   const tall = TALL.includes(look.style);
   const hair = GREY[who] ?? look.hair;
-  const meshes: THREE.SkinnedMesh[] = [], moving: THREE.SkinnedMesh[] = [];
+  const meshes: THREE.SkinnedMesh[] = [], moving: THREE.SkinnedMesh[] = [], bibs: THREE.SkinnedMesh[] = [];
   const make = (level: Level) => {
     const group = new THREE.Group();
     for (const { meta, geometry: shared } of levels[level]) {
@@ -281,6 +282,10 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
       mesh.frustumCulled = false;
       if (g.morphAttributes.position) { mesh.updateMorphTargets(); moving.push(mesh); }
       meshes.push(mesh); group.add(mesh);
+      if (look.bib && meta.kind === 'shirt') {
+        const over = bib(g, body, { color: look.bib, name: look.name, number: look.number, backY: meta.print!.back });
+        bibs.push(over); group.add(over);
+      }
     }
     person.root.add(group);
     return group;
@@ -318,6 +323,7 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
     dispose() {
       for (const m of meshes) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
       crown?.geometry.dispose();
+      for (const m of bibs) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     },
   };
 }

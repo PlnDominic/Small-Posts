@@ -26,6 +26,12 @@ export const KITS: readonly Kit[] = [
   k('Slate', '#252833', '#edf1fa', 'fade', '#15171e', '#fafbfc'),
 ];
 
+/** Bibs to pull on over a jersey. The first is none. */
+export const BIBS = [
+  { name: 'None', color: '' }, { name: 'Orange', color: '#ff7a00' }, { name: 'Yellow', color: '#f7e11a' }, { name: 'Green', color: '#3fd65a' },
+  { name: 'Pink', color: '#ff4fa3' }, { name: 'Sky', color: '#35c4f5' }, { name: 'Red', color: '#e02f2f' }, { name: 'White', color: '#eeeeea' }, { name: 'Purple', color: '#8a46d6' },
+] as const;
+
 /** CIELAB, so "looks alike" follows the eye rather than the numbers. */
 function lab(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });

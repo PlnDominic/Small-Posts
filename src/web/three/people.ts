@@ -2,6 +2,7 @@
 // (see scripts/build-people.mjs). Kits and skin are painted per person, and the
 // movement is animated in code.
 import * as THREE from 'three';
+import { bib } from './bib';
 import { CLIPS, type Clip } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
@@ -16,7 +17,7 @@ import { dust, soil } from './dirt';
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
 export type Shape = 'player' | 'elder' | 'woman';
-export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number }
+export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; bib?: string; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number }
 
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -399,6 +400,11 @@ export function person(look: Look): Person {
     bones.footR.add(footballBoot(look.shoes, -1));
   }
   if (!look.far) dressHead(person, p, shape, look);
+  // added to the body itself, so it is hidden with it when a close-up figure stands in
+  if (look.bib && !look.far) {
+    const body = root.children[0] as THREE.SkinnedMesh;
+    body.add(bib(body.geometry, body, { color: look.bib, name: look.name ?? '', number: look.number ?? 0, backY: person.chestAt.y + 0.095 }, (i) => p.region[i] === 1));
+  }
   if (look.extra) accessories(person, shape, look.extra);
   pose(person, {});
   return person;
@@ -452,8 +458,8 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
     mesh.castShadow = true;
     person.bones.head.add(mesh);
   }
-  if (look.number && look.team) print(person, lettering(look.name ?? '', look.number, look.shirt), 0.25, 0.25, 0, back.y + 0.015, back.z - 0.012, true);
-  if (look.team) {
+  if (look.number && look.team && !look.bib) print(person, lettering(look.name ?? '', look.number, look.shirt), 0.25, 0.25, 0, back.y + 0.015, back.z - 0.012, true);
+  if (look.team && !look.bib) {
     // over the heart: find how far forward the cloth is just there
     const x = (person.bones.armL.position.x < 0 ? -1 : 1) * 0.072, y = shape.joints[BONE_NAMES.indexOf('armL')]![1]! - 0.045;
     let front = -1;

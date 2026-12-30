@@ -3,7 +3,7 @@ import { difficulty, TIMED } from '../game/rules';
 import { PARKS } from './three/park';
 import { WEATHERS } from './three/weather';
 import { BALLS } from './three/render3d';
-import { KITS } from './kits';
+import { KITS, BIBS } from './kits';
 
 type List = readonly (readonly [string | number, string])[];
 const onOff: List = [[1, 'On'], [0, 'Off']];
@@ -24,6 +24,7 @@ export const OPTIONS = {
   time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
   weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
   ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),
+  bibs: o('Your bibs', 'A bib over your whole side’s jerseys. For one player at a time, use My squad.', BIBS.map((b, i) => [i, i ? b.name : 'As each picks'] as const)),
   kit: o('Your kit', 'Your side’s shirts, shorts and socks.', KITS.map((k, i) => [i, k.name] as const), 'arrows', KITS.findIndex(k => k.name === 'Ivory')),
   rival: o('Their kit', 'A kit that looks like yours is never worn against you.', [[-1, 'Surprise me'], ...KITS.map((k, i) => [i, k.name] as const)]),
   // rules
@@ -49,7 +50,8 @@ export const OPTIONS = {
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
   replays: o('Goal replays', 'Slow motion after every goal.', onOff),
   // sound
-  loud: o('Menu volume', 'Adjust the menu music. Matches are silent.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
+  loud: o('Volume', 'Match sounds and menu music.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
+  crowd: o('Crowd and drums', 'Voices, claps, bell and drums while you play.', onOff),
   music: o('Menu music', 'A highlife tune on the menus, made for this game.', onOff),
   // controls
   assist: o('Play', 'Assisted aims passes and shots and keeps the ball close. Manual is all your own thumbs.', [[1, 'Assisted'], [0, 'Manual']], 'choices'),
@@ -60,11 +62,11 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'win', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
+  match: ['level', 'win', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'bibs', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   tactics: ['formation', 'defence', 'attack'],
   display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
-  sound: ['loud', 'music'],
+  sound: ['loud', 'crowd', 'music'],
   controls: ['assist', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 

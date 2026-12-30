@@ -9,7 +9,7 @@ import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
-import { STREET } from '../kits';
+import { STREET, BIBS } from '../kits';
 import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, MAX_SIDE, SQUAD, PLAYERS, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
@@ -176,6 +176,12 @@ export function buildScene(mirrors = true) {
     casual = on;
     looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
   };
+  let teamBib = ''; // one colour for your whole side
+  const setBib = (color: string) => {
+    if (color === teamBib) return;
+    teamBib = color;
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
+  };
   /** Which sides wear their own jerseys rather than one kit. */
   const setOwn = (mine: boolean, theirs: boolean) => {
     if (mine === own[0] && theirs === own[1]) return;
@@ -204,18 +210,20 @@ export function buildScene(mirrors = true) {
     const side = own[as] ? KITS[c.jersey]! : sides[as]!, home = STREET[as]![who % STREET[as]!.length]!;
     const kit = casual ? { shirt: home[0], trim: home[0], pattern: 'plain' as const, shorts: home[1], socks: '#e9e4d8' } : { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
     const name = c.name, crest = casual ? '' : side.name;
+    // your side's colour for everyone, or each man's own choice; the other side wears none
+    const bibbed = as === 0 ? teamBib || BIBS[c.bib]!.color : '';
     looks[i] = c;
-    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest, extra: c.extra });
+    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest, extra: c.extra, bib: bibbed });
     const [broad, tall] = proportions(c);
     const build = squads[as]![who]!; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
-    if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
+    if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); old.root.traverse((o) => { if (o.userData.bib) { (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); } }); }
     p.root.userData.moves = true;
     scene.add(p.root); players[i] = p;
     dirty(p, stains.get(String(ids[as * SQUAD + who])));
     dressings[i] = {
       ...kit, boots: BOOTS[c.boots]!,
-      skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name, team: crest,
+      skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name, team: crest, bib: bibbed,
     };
     figures[i]?.dispose(); figures[i] = null;
     kitEffects[i] = exertion(p);
@@ -754,7 +762,7 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -863,6 +871,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setKits: world.setKits,
     setNames: world.setNames,
     setClothes: world.setClothes,
+    setBib: world.setBib,
     setOwn: world.setOwn,
     setRoster: world.setRoster,
     setSixth: world.setSixth,

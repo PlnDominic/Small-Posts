@@ -1,5 +1,5 @@
 // What you can change about a player, and how it is saved on this device.
-import { KITS } from '../kits';
+import { KITS, BIBS } from '../kits';
 import { picked } from '../../game/squad';
 export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'Dreadlocks', 'Braids', 'High top', 'Tied locs', 'Coils'] as const;
 export type Hair = (typeof HAIR)[number];
@@ -12,6 +12,7 @@ export interface Custom {
   boots: number; build: number;
   jersey: number;
   beard: number; extra: number;
+  bib: number; // worn over the jersey: see BIBS in kits.ts, 0 for none
 }
 
 // the six of your side, then the six of theirs
@@ -27,7 +28,7 @@ const rosterAvatar = [2, 0, 13, 3, 16, 1, 6, 10, 8, 9, 12, 11];
 export function defaults(i: number): Custom {
   const { build, hair, face, skin, boots } = AVATARS[rosterAvatar[i]];
   return { name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i],
-    jersey: i, build, hair, face, skin, boots, beard: 0, extra: 0 };
+    jersey: i, build, hair, face, skin, boots, beard: 0, extra: 0, bib: 0 };
 }
 
 // The first option keeps the original role-dependent variation for existing saves.
@@ -66,7 +67,7 @@ export function avatarIndex(c: Custom) {
     a.face === c.face && a.skin === c.skin && a.boots === c.boots);
 }
 
-const limits = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length, beard: BEARDS.length, extra: EXTRAS.length };
+const limits = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length, beard: BEARDS.length, extra: EXTRAS.length, bib: BIBS.length };
 
 /** Anything read back from storage is checked before it is used. */
 export function clean(raw: unknown, i: number): Custom {
@@ -112,8 +113,8 @@ export function loadSquad(): Custom[] {
     const player = clean({ ...old, ...raw }, i);
     const unchanged = (['build', 'hair', 'face', 'skin', 'boots'] as const).every(key => player[key] === old[key]);
     if (!unchanged) return player;
-    const { name, number, jersey } = player;
-    return { ...defaults(i), name, number, jersey };
+    const { name, number, jersey, bib } = player;
+    return { ...defaults(i), name, number, jersey, bib };
   });
 }
 export function saveSquad(squad: Custom[]) {
