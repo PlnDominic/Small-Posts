@@ -1,7 +1,6 @@
 // Hairstyles and shirt numbers, fixed to the bones of a player.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { paint } from './kit';
 import type { Hair } from './look';
 import type { Person } from './people';
 
@@ -56,19 +55,19 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
   return mergeGeometries(flat);
 }
 
-/** A number on the back of the shirt. */
-export function shirtNumber(person: Person, n: number, ink: string, back: { y: number; z: number }) {
-  const tex = paint(128, 128, (c) => {
-    c.font = '900 92px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    // edged, so it reads over stripes and hoops as well
-    c.lineWidth = 12; c.lineJoin = 'round'; c.strokeStyle = ink === '#111318' ? '#ffffff' : '#111318'; c.strokeText(String(n), 64, 68);
-    c.fillStyle = ink; c.fillText(String(n), 64, 68);
-  });
+/** Lay a print flat on the shirt, on the chest so it moves with the body. `behind` faces it backwards. */
+export function print(person: Person, tex: THREE.Texture | null, w: number, h: number, x: number, y: number, z: number, behind = false) {
   if (!tex) return null;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: tex, color: '#a9a9a9', transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
-  plane.rotation.y = Math.PI;
-  const bone = person.bones.chest, at = person.chestAt;
-  plane.position.set(0, back.y - at.y, back.z - at.z - 0.012);
-  bone.add(plane);
+  const key = `${w}x${h}`;
+  let flat = planes.get(key);
+  if (!flat) planes.set(key, (flat = new THREE.PlaneGeometry(w, h)));
+  let skin = prints.get(tex);
+  if (!skin) prints.set(tex, (skin = new THREE.MeshStandardMaterial({ map: tex, color: '#a9a9a9', transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })));
+  const plane = new THREE.Mesh(flat, skin);
+  if (behind) plane.rotation.y = Math.PI;
+  const at = person.chestAt;
+  plane.position.set(x, y - at.y, z - at.z);
+  person.bones.chest.add(plane);
   return plane;
 }
+const planes = new Map<string, THREE.PlaneGeometry>(), prints = new Map<THREE.Texture, THREE.MeshStandardMaterial>();

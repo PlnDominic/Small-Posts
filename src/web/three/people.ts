@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { CLIPS, type Clip } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
-import { hairStyle, shirtNumber } from './hair';
+import { hairStyle, print } from './hair';
+import { badge, lettering } from './badges';
 import { FACES, type Hair } from './look';
 import { PATTERNS, type Pattern } from '../kits';
 import { dust, soil } from './dirt';
@@ -13,7 +14,7 @@ import { dust, soil } from './dirt';
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
 export type Shape = 'player' | 'elder' | 'woman';
-export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number }
+export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; style?: Hair; face?: number; number?: number; name?: string; team?: string }
 
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -145,7 +146,28 @@ skinMaterial.onBeforeCompile = (shader) => {
     .replace('#include <common>', `#include <common>
       varying vec2 vSurface; varying vec3 vBody; varying vec4 vTrim;
       uniform vec4 uDust; varying float vDirt;
-      float grain(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }`)
+      float grain(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }
+      // where a football shirt and shorts crease, on the standing figure: -1 valley .. 1 ridge.
+      // Broken noise, never a repeating wave: a regular one reads as stripes on the shirt.
+      float lump(vec3 p){
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        #define H(o) fract(sin(dot(i + o, vec3(127.1, 311.7, 74.7))) * 43758.55)
+        return mix(mix(mix(H(vec3(0,0,0)), H(vec3(1,0,0)), f.x), mix(H(vec3(0,1,0)), H(vec3(1,1,0)), f.x), f.y),
+                   mix(mix(H(vec3(0,0,1)), H(vec3(1,0,1)), f.x), mix(H(vec3(0,1,1)), H(vec3(1,1,1)), f.x), f.y), f.z) * 2.0 - 1.0;
+      }
+      float fold(vec3 p){
+        float x = abs(p.x);
+        // long creases lying roughly across the body, wandering as they go
+        vec3 q = p + vec3(0.0, lump(p * 11.0) * 0.05 + x * 0.25, 0.0);
+        float across = lump(q * vec3(9.0, 34.0, 9.0));
+        // gathered above the hem, pulled from under the arms, quiet across the chest and back
+        float waist = smoothstep(0.97, 1.03, p.y) * smoothstep(1.22, 1.08, p.y);
+        float pit = smoothstep(0.17, 0.03, length(vec2(x - 0.16, p.y - 1.35)));
+        float shorts = smoothstep(0.66, 0.74, p.y) * smoothstep(0.97, 0.88, p.y);
+        float f = across * (0.3 + 0.9 * waist + 0.5 * shorts) + pit * lump((p + vec3(0.0, x, 0.0)) * vec3(12.0, 55.0, 12.0));
+        // too small on screen to draw: fade out rather than shimmer
+        return clamp(f, -1.0, 1.0) * clamp(1.6 - length(fwidth(p)) * 55.0, 0.0, 1.0);
+      }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
       // the second colour of the kit, cut crisp across the shirt whatever the mesh (only shirt cloth differs in vTrim)
       int cut = int(vTrim.w + 0.5);
@@ -165,15 +187,23 @@ skinMaterial.onBeforeCompile = (shader) => {
     // dust from falls and slides, speckled, never so thick that the team's colour is lost
     .replace('#include <color_fragment>', `#include <color_fragment>
       float dusty = min(0.64, vDirt * uDust.a) * (0.9 + 0.1 * grain(vBody * 260.0));
-      diffuseColor.rgb = mix(diffuseColor.rgb, uDust.rgb, dusty);`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, uDust.rgb, dusty);
+      diffuseColor.rgb *= 1.0 + (1.0 - vSurface.y) * min(0.0, fold(vBody)) * 0.08; // shade in the valleys`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + (1.0 - vSurface.y) * 0.05 * (grain(vBody * 210.0) - 0.5);')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // cloth has a weave: tilt the normal by the slope of the grain
       vec3 thread = vBody * 140.0; float here = grain(thread);
       vec3 weave = vec3(grain(thread + vec3(1,0,0)), grain(thread + vec3(0,1,0)), grain(thread + vec3(0,0,1))) - here;
-      // soft creases running across the cloth, deeper at the waist and elbows
-      float crease = sin(vBody.y * 95.0 + sin(vBody.x * 31.0) * 2.4 + vBody.z * 17.0) * 0.6 + sin(vBody.y * 41.0 - vBody.x * 53.0) * 0.4;
-      normal = normalize(normal + (weave * 0.035 + vec3(0.0, crease * 0.11, 0.0)) * (1.0 - vSurface.y));`)
+      normal = normalize(normal + weave * 0.035 * (1.0 - vSurface.y));
+      // folds, as a height over the cloth: the light then falls on them from wherever it is
+      {
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        float high = fold(vBody) * 0.006 * (1.0 - vSurface.y);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        vec3 slope = sign(det) * (dFdx(high) * r1 + dFdy(high) * r2);
+        normal = normalize(abs(det) * normal - slope);
+      }`)
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
     .replace('#include <opaque_fragment>', `// white cloth in full sun stops short of the level that blooms
       if (vSurface.y < 0.5) outgoingLight *= min(1.0, 0.82 / max(0.001, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b))));
@@ -288,7 +318,7 @@ export function dirty(man: Person, store: Float32Array | undefined, how?: 'fall'
   return amount.slice();
 }
 
-/** Face shape, hairstyle and shirt number, for players seen up close. */
+/** Face shape, hairstyle and what is printed on the shirt, for players seen up close. */
 function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], look: Look) {
   const head = shape.joints[BONE_NAMES.indexOf('head')];
   const [wide, tall] = [[1, 1], [1.07, 0.97], [0.95, 1.07], [1.1, 1], [0.92, 1.02]][look.face ?? 0] ?? [1, 1];
@@ -305,7 +335,15 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
     mesh.castShadow = true;
     person.bones.head.add(mesh);
   }
-  if (look.number) shirtNumber(person, look.number, new THREE.Color(look.shirt).getHSL({ h: 0, s: 0, l: 0 }).l > 0.6 ? '#111318' : '#ffffff', back);
+  if (look.number) print(person, lettering(look.name ?? '', look.number, look.shirt), 0.25, 0.25, 0, back.y + 0.015, back.z - 0.012, true);
+  if (look.team) {
+    // over the heart: find how far forward the cloth is just there
+    const x = (person.bones.armL.position.x < 0 ? -1 : 1) * 0.066, y = person.chestAt.y + 0.11;
+    let front = -1;
+    for (let i = 0; i < p.region.length; i++)
+      if (p.region[i] === 1 && Math.abs(p.position.getX(i) - x) < 0.035 && Math.abs(p.position.getY(i) - y) < 0.035) front = Math.max(front, p.position.getZ(i));
+    if (front > -1) print(person, badge(look.team, look.shirt, look.trim ?? '#ffffff'), 0.072, 0.072, x, y, front + 0.008);
+  }
 }
 
 export interface Pose {
