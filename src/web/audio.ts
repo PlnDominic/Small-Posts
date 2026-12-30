@@ -31,6 +31,8 @@ export function setVolume(v: number) {
   if (master) master.gain.value = v;
   if (muted) ambience(false);
 }
+/** Where other sounds plug in, once a touch has allowed sound. */
+export const output = () => (ctx && master && !muted ? { ctx, master } : null);
 export function setCrowd(on: boolean) { crowdOn = on; if (!on) ambience(false); }
 
 // The touchline: a low murmur of voices and a hand-drum pattern, all synthesised.

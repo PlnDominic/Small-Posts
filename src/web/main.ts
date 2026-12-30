@@ -19,6 +19,7 @@ import { drawMap } from './minimap';
 import { createInput } from './input';
 import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
+import { music, footsteps, groundOf } from './music';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
 import { KITS, cloth, clash, theirKit, type Kit } from './kits';
@@ -725,6 +726,10 @@ function frame(now: number) {
   }
   view?.setReplay(!!replay);
   ambience(running && !paused && !document.hidden);
+  const screen = menu.on();
+  music(screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
+  if (running && !paused && !replay && !document.hidden)
+    footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
   if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, kits);
   pending = [];
   drawMap(map, shown, kits);
@@ -735,4 +740,6 @@ function frame(now: number) {
 apply();
 lineUp();
 menu.go('home');
+// browsers allow sound only after a touch, so any one wakes it
+for (const type of ['pointerup', 'keydown']) addEventListener(type, () => unlockAudio(), { capture: true });
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });

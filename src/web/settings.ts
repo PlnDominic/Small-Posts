@@ -46,6 +46,7 @@ export const OPTIONS = {
   // sound
   loud: o('Match sounds', 'Kicks, whistle, drum and crowd.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
   crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
+  music: o('Menu music', 'A highlife tune on the menus, made for this game.', onOff),
   // controls
   buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),
   reports: o('Crash reports', 'If the game breaks, send what broke. No name, nothing about you.', onOff),
@@ -57,7 +58,7 @@ export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
-  sound: ['loud', 'crowd', 'talk', 'voice', 'shouts'],
+  sound: ['loud', 'music', 'crowd', 'talk', 'voice', 'shouts'],
   controls: ['buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 
