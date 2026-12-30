@@ -409,6 +409,7 @@ export function buildScene(mirrors = true) {
         moisture[id] = Math.min(1, moisture[id] + effort * dt / 65);
       }
       kitEffects[i].soak(showcase === null ? moisture[id] : 0);
+      const hit = impact[i] === 0 && (down || sliding0 || lunging || p.stumble > 0 || p.stun > 0);
       impact[i] = down || p.stumble > 0 || p.stun > 0 ? 1 : lunging ? .55 : Math.max(0, impact[i] - dt * 3);
       if (!replaying && ((down && !touched[i]) || (sliding0 && !slid[i]))) {
         const key = `${p.team}:${playing[i]}`;
@@ -433,6 +434,8 @@ export function buildScene(mirrors = true) {
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
+      const gust = Math.sin(clock * 2.4 + x * .38 + z * .14) * (.65 + .35 * Math.cos(turn));
+      kitEffects[i].ripple(snap ? 0 : dt, gust, surge[i], hit);
       m.root.rotation.x += -0.75 * sliding[i];
       // off the ground for it
       if (header !== undefined) m.root.position.y += Math.sin(Math.min(1, header) * Math.PI) * 0.55;

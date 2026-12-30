@@ -296,10 +296,12 @@ function shirtFolds(p: Parts) {
     const delta = new THREE.BufferAttribute(new Float32Array(3 * p.region.length), 3);
     p.region.forEach((r, i) => {
       const y = p.position.getY(i);
-      if (r !== 1 || y <= 1.025 || y >= 1.255) return;
+      // Both envelopes vanish before the shared seams.
+      const u = r === 1 ? (y - 1.025) / .23 : r === 2 ? (y - .715) / .19 : 0;
+      if (u <= 0 || u >= 1) return;
       const x = p.position.getX(i);
-      const envelope = Math.sin(Math.PI * (y - 1.025) / .23) ** 2;
-      const lift = .005 * envelope * Math.sin(47*y + 12*x + phase);
+      const envelope = Math.sin(Math.PI * u) ** 2;
+      const lift = .005 * envelope * Math.sin(47*y + 12*x + (r === 2 ? -phase : phase));
       delta.setXYZ(i, lift * p.normal.getX(i), 0, lift * p.normal.getZ(i));
     });
     return delta;

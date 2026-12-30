@@ -8,7 +8,7 @@ export function exertion(p: Person) {
   const g = body.geometry, regions: Uint8Array = p.root.userData.region;
   const color = g.getAttribute('color'), dry = color.clone();
   const surface = g.getAttribute('bodyKind'), at = g.getAttribute('position');
-  let level = 0;
+  let level = 0, offset = 0, velocity = 0;
   function soak(amount: number) {
     const step = Math.round(amount * 16);
     if (step === level) return;
@@ -28,5 +28,17 @@ export function exertion(p: Person) {
     });
     color.needsUpdate = wet.needsUpdate = true;
   }
-  return { soak };
+  function ripple(dt: number, wind: number, acceleration: number, hit: boolean) {
+    const waves = body.morphTargetInfluences;
+    if (!waves) return;
+    if (!dt) offset = velocity = 0;
+    // Damped spring trails changes in pace and rebounds on impact.
+    if (hit && dt) velocity += 10;
+    const h = Math.min(.04, dt);
+    velocity += h * (135 * (.24 * wind - .55 * acceleration - offset) - 13 * velocity);
+    offset = THREE.MathUtils.clamp(offset + h * velocity, -.95, .95);
+    waves[0] += offset;
+    waves[1] += velocity * .045;
+  }
+  return { soak, ripple };
 }
