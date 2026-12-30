@@ -254,7 +254,10 @@ export function buildScene(mirrors = true) {
   let angle = 0;
   const setAngle = (a: number) => { angle = a; };
   /** Two on one phone and penalties are always watched side on. */
-  const watched = () => (duo || penalty !== null ? 0 : angle);
+  // replays: 0 close on the ball, 1 side on, 2 broadcast, 3 follow, 4 behind the goal, 5 on the scorer
+  let replayView = 0;
+  const setReplayView = (v: number) => { replayView = v; };
+  const watched = () => (replaying ? (replayView >= 1 && replayView <= 4 ? replayView - 1 : 0) : duo || penalty !== null ? 0 : angle);
   /** Which way is "up" on the screen, for the stick. */
   const heading = () => (watched() >= 2 ? 0 : -Math.PI / 2);
   const aim = { x: 0, z: 0 }; // what the cameras behind look at, eased
@@ -485,7 +488,7 @@ export function buildScene(mirrors = true) {
     // camera: follows the play from the side, never letting your player leave the picture
     const at = { x: ball.position.x, z: ball.position.z };
     // waiting on a restart, watch the spot: your player is about to be put there
-    const you = duo || s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
+    const you = replaying || duo || s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * (dt === 0 ? 1 : k); // a paused match still shows a camera change
     // close to either goal, pull back and slide across until the goal is in the picture
@@ -512,10 +515,11 @@ export function buildScene(mirrors = true) {
         camera.lookAt(aim.x, 0.6, aim.z - 4);
       } else {
         // the camera stays put behind your goal and the lens closes in as play goes away from it
-        const end = wz(goalY(0));
-        camera.position.set(0, 7.5, end + 7);
-        camera.lookAt(aim.x, 0.4, aim.z - 1);
-        const away = Math.hypot(end + 7 - aim.z, 7.5);
+        // (a replay is filmed from behind the goal the ball went to)
+        const end = wz(goalY(replaying && at.z < 0 ? 1 : 0)), out = Math.sign(end) * 7;
+        camera.position.set(0, 7.5, end + out);
+        camera.lookAt(aim.x, 0.4, aim.z - Math.sign(end));
+        const away = Math.hypot(end + out - aim.z, 7.5);
         fov = clamp((2 * Math.atan(((tall ? 8.5 : 5) * near) / away) * 180) / Math.PI, 13, 55);
       }
     } else {
@@ -540,6 +544,17 @@ export function buildScene(mirrors = true) {
   function film() {
     camera.position.set(clamp(ball.position.x + 6.5, -8, (FIELD.w / 2) * S + 2.5), 1.5, ball.position.z + (ball.position.z < 0 ? 4 : -4));
     camera.lookAt(ball.position.x, 0.9, ball.position.z);
+    tag.visible = marker.visible = other.visible = rings.visible = false;
+  }
+
+  /** A replay from the angle asked for: the match cameras have already been placed by `update`. */
+  function filmed(s: State) {
+    if (replayView === 0) return film();
+    if (replayView === 5) { // low and close, going with the man who scored
+      const at = scorerOf(s).root.position, side = ball.position.x > at.x ? -1 : 1;
+      camera.position.set(at.x + side * 3.4, 1.7, at.z + 2.4);
+      camera.lookAt(at.x, 1, at.z);
+    }
     tag.visible = marker.visible = other.visible = rings.visible = false;
   }
 
@@ -659,7 +674,7 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -745,6 +760,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setZoom: world.setZoom,
     heading: world.heading,
     setAngle: world.setAngle,
+    setReplayView: world.setReplayView,
     setReplay: world.setReplay,
     customise: world.customise,
     newMatch: world.newMatch,

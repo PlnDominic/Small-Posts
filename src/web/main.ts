@@ -129,6 +129,9 @@ let running = false, paused = false, picking = false, last = 0, acc = 0;
 let previous: Frame = capture(state), current: Frame = previous;
 let history: Frame[] = [];
 let replay: { frames: Frame[]; at: number } | null = null;
+// where replays are watched from; the choice lasts until the page is closed
+const REPLAY_VIEWS = ['Close', 'Side on', 'Broadcast', 'Follow', 'Behind goal', 'Scorer'];
+let replayView = 0;
 let pending: GameEvent[] = [];
 let goals: string[] = [];
 const STEP = 1 / 60;
@@ -404,7 +407,15 @@ $('coach-skip').addEventListener('click', () => { remember(); start(true, false)
 $('resume').addEventListener('click', resume);
 $('pause').addEventListener('click', pause);
 let angleSaid = 0;
+/** A new angle on the goal, shown from the start of the move so you see all of it from there. */
+function turnReplay() {
+  replayView = (replayView + 1) % REPLAY_VIEWS.length;
+  $('replay-angle').textContent = `🎥 ${REPLAY_VIEWS[replayView]}`;
+  if (replay) replay.at = 0;
+}
+$('replay-angle').addEventListener('click', turnReplay);
 $('camera').addEventListener('click', () => {
+  if (replay) return turnReplay();
   cycle('angle'); apply();
   $('angle-name').textContent = label('angle'); $('angle-name').hidden = false;
   clearTimeout(angleSaid); angleSaid = window.setTimeout(() => ($('angle-name').hidden = true), 1600);
@@ -903,6 +914,7 @@ function frame(now: number) {
     shown = { ...blend(state, previous, current, net?.role === 'guest' ? Math.min(1, (performance.now() - gotAt) / 50) : acc / STEP), events: pending };
   }
   view?.setReplay(!!replay);
+  view?.setReplayView(replayView);
   ambience(running && !paused && !document.hidden);
   const screen = menu.on();
   music(screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
