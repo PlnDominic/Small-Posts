@@ -1,6 +1,8 @@
 import { createState, step, noControls, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { moodOf } from '../game/crowd';
+import { momentOf, line, BIG, type Moment } from '../game/commentary';
+import { speak, hush, wakeVoice } from './voice';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, type Difficulty, type Rules } from '../game/rules';
@@ -110,6 +112,7 @@ const STEP = 1 / 60;
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
   lesson = null; practice = null;
+  opened = false; talkUntil = 0; hush();
   if (cupMatch) { cupMatch = false; dressSides(); }
   $('rematch').textContent = 'Rematch';
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
@@ -246,6 +249,7 @@ function endCup() {
 let streetSeed = 11;
 function start(again = false, teach = !learnt(), forCup = false) {
   unlockAudio();
+  if (num('talk') && num('voice') === 1) wakeVoice();
   surprise = Math.random();
   lineUp();
   cupMatch = forCup;
@@ -268,6 +272,7 @@ function start(again = false, teach = !learnt(), forCup = false) {
 function pause() {
   if (!running || paused) return;
   paused = true;
+  hush();
   $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
 }
@@ -445,6 +450,25 @@ const CALLS: Partial<Record<GameEvent, string[]>> = {
   foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
 };
 let callText = '', callUntil = 0;
+// the commentator: one line at a time, under the pitch
+let talkText = '', talkUntil = 0, opened = false;
+function announce(was: string) {
+  const lang = num('talk');
+  if (!lang) return;
+  let moment: Moment | null = momentOf(state, was);
+  if (!moment && !opened && state.events.includes('whistle') && state.phase === 'play') moment = 'start';
+  if (state.phase === 'play') opened = true;
+  if (!moment || (performance.now() < talkUntil && !BIG.includes(moment))) return;
+  const title = (t: string) => t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  const scorer = state.players[moment === 'goal' || moment === 'own' ? state.scorer : state.lastPlayer];
+  const ahead = state.score[1] > state.score[0] ? 1 : 0;
+  const team = moment === 'full' ? ahead : scorer.team;
+  const high = Math.max(...state.score), low = Math.min(...state.score);
+  talkText = line(lang === 2 ? 'english' : 'pidgin', moment,
+    { name: NAMES[scorer.team][scorer.slot], team: title(teamName(team)), score: moment === 'full' ? `${high}-${low}` : `${state.score[0]}-${state.score[1]}` }, Math.random());
+  talkUntil = performance.now() + 2800;
+  if (num('voice') === 1) speak(talkText, value('loud') as number, BIG.includes(moment));
+}
 function shout(e: GameEvent) {
   const lines = CALLS[e];
   if (!lines || num('shouts') === 0 || (performance.now() < callUntil && e !== 'save' && e !== 'foul')) return;
@@ -499,6 +523,8 @@ function hud() {
   $('replay').hidden = !replay;
   $('energy').style.setProperty('--left', String(state.players[state.active].energy));
   $('call').textContent = running && !replay && performance.now() < callUntil ? callText : '';
+  const said = running && !paused && performance.now() < talkUntil ? talkText : '';
+  if ($('talk').textContent !== said) $('talk').textContent = said;
 }
 
 function end() {
@@ -535,7 +561,7 @@ function tick() {
   if (!running) return;
   const felt = moodOf(state);
   state.events.forEach((e) => play(e, !felt || felt.by === 0));
-  if (!lesson && !practice) state.events.forEach(shout);
+  if (!lesson && !practice) { state.events.forEach(shout); announce(was); }
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }

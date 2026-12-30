@@ -245,3 +245,11 @@ unplayed.
 has one side cheering and the other holding its head; a post, a save or a shot just wide has the
 attackers' supporters holding theirs. Your goals roar, theirs draw a groan, near misses an "ooh".
 The crowd sounds are still made by the computer and follow the crowd switch.
+
+## Commentary
+
+`src/game/commentary.ts` holds original lines in Ghanaian Pidgin and English for kick-off, goals, own
+goals, saves, misses, the post, fouls, the gutter, goal kicks, half time, sudden death and full time.
+They show under the pitch, and are read aloud if the device has an English voice of its own
+(`src/web/voice.ts`; voices that would send text to a server are not used). There is no Pidgin voice,
+so Pidgin is read with an English one. Settings, Sound: Pidgin, English or Off, and spoken on or off.
