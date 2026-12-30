@@ -398,6 +398,22 @@ const whoIn = (slot: number) => state.players.find((p) => p.team === 0 && p.slot
 const slotName = (slot: number) => `${mine[whoIn(slot)].number} ${NAMES[0][slot]}`;
 
 // ---- your squad: names, numbers and looks, kept on this device ----
+let borrowed: number | null = null; // a place lent to someone off the pitch, to be seen in the menu
+/** Give the lent place back to whoever plays there. */
+function giveBack() {
+  if (borrowed === null) return;
+  view?.customise(borrowed, mine[whoIn(borrowed)], 0, whoIn(borrowed));
+  borrowed = null;
+}
+/** The place on the pitch where one of your squad can be looked at. */
+function stand(who: number) {
+  giveBack();
+  const on = state.players.find((p) => p.team === 0 && p.who === who);
+  const slot = on ? on.slot : who < MAX_SIDE && !state.players.some((p) => p.team === 0 && p.slot === who) ? who : MAX_SIDE - 1;
+  view?.customise(slot, mine[who], 0, who);
+  if (whoIn(slot) !== who) borrowed = slot;
+  return slot;
+}
 const mine = loadSquad();
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
@@ -432,7 +448,7 @@ function showSquad() {
 function change(next: Partial<Custom>) {
   mine[editing] = clean({ ...mine[editing], ...next }, editing);
   saveSquad(mine);
-  view?.customise(editing, mine[editing]);
+  view?.setShowcase(stand(editing));
   showSquad();
 }
 for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
@@ -444,18 +460,18 @@ for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
 for (let slot = 0; slot < mine.length; slot++) {
   const b = document.createElement('button');
   b.type = 'button'; b.setAttribute('role', 'tab');
-  b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(slot); });
+  b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(stand(slot)); });
   $('roster').append(b);
 }
 $('kit-row').addEventListener('click', () => { cycle('kit'); apply(); showSquad(); });
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
-for (let slot = 0; slot < mine.length; slot++) {
+for (let slot = 0; slot < MAX_SIDE; slot++) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = slotName(slot);
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
   $('kicker-list').append(b);
 }
-mine.forEach((c, slot) => view?.customise(slot, c));
+mine.slice(0, MAX_SIDE).forEach((c, slot) => view?.customise(slot, c));
 
 // ---- half time and substitutions ----
 let dressed = '';
@@ -525,7 +541,7 @@ const menu = createMenu(
       for (const e of document.querySelectorAll('[data-help]')) e.textContent = `${picked.name} looks too much like your ${kits[0].name}: they wear ${kits[1].name}.`;
   },
   // the menus show one of your players close up; the match and its pause show the pitch
-  (screen) => { if (screen === 'modes') showDrills(); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
+  (screen) => { if (screen === 'modes') showDrills(); if (screen !== 'squad') giveBack(); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? stand(editing) : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
 );
 showSquad();
 

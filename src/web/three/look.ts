@@ -10,14 +10,17 @@ export interface Custom {
   boots: number;
 }
 
-const NAMES = ['Kofi', 'Ekow', 'Yaw', 'Fiifi', 'Kojo', 'Kwesi', 'Nii', 'Selorm', 'Ato', 'Ebo'];
+// the six of your side, then the six of theirs
+const NAMES = ['Kudom', 'Kwesi Smith', 'Lidin', 'Farbeng', 'Mawuli', 'Speezy', 'Ben', 'Cyrus', 'Suncity', 'Richie', 'Anokye', 'Damptey'];
 export const MAX_SIDE = 5;
-/** Where a player's starting look is kept: the fifth of each side came later, so sits at the end. */
-export const lookIndex = (team: number, slot: number) => (slot < 4 ? team * 4 + slot : 8 + team);
-/** Ten different people to start with. */
+/** Players a side has to choose from: one more than can be on the pitch. */
+export const SQUAD = 6;
+/** Where a player's starting look is kept. */
+export const lookIndex = (team: number, who: number) => team * SQUAD + who;
+/** Twelve different people to start with. */
 export const defaults = (i: number): Custom => ({
-  name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [0, 5, 0, 4, 1, 3, 0, 2, 0, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
-  skin: [2, 0, 5, 1, 3, 0, 5, 2, 4, 1][i], boots: [3, 0, 2, 4][i % 4],
+  name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i], hair: [0, 0, 0, 4, 0, 0, 1, 3, 0, 2, 1, 1][i], face: [0, 4, 3, 1, 2, 0, 0, 1, 4, 2, 3, 0][i],
+  skin: [2, 0, 5, 1, 4, 0, 3, 0, 5, 2, 1, 3][i], boots: [3, 0, 2, 4][i % 4],
 });
 
 const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
@@ -25,7 +28,7 @@ const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length,
 /** Anything read back from storage is checked before it is used. */
 export function clean(raw: unknown, i: number): Custom {
   const out = defaults(i), r = (raw ?? {}) as Record<string, unknown>;
-  if (typeof r.name === 'string' && r.name.trim()) out.name = r.name.trim().slice(0, 10);
+  if (typeof r.name === 'string' && r.name.trim()) out.name = r.name.trim().slice(0, 12).trim();
   if (Number.isInteger(r.number) && (r.number as number) >= 1 && (r.number as number) <= 99) out.number = r.number as number;
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
     const n = r[key];
@@ -34,11 +37,11 @@ export function clean(raw: unknown, i: number): Custom {
   return out;
 }
 
-const KEY = 'small-posts-squad';
+const KEY = 'small-poles-squad-12';
 export function loadSquad(): Custom[] {
   let saved: unknown[] = [];
   try { const x = JSON.parse(localStorage.getItem(KEY) ?? '[]'); if (Array.isArray(x)) saved = x; } catch { /* no storage here */ }
-  return [0, 1, 2, 3, 4].map((slot) => clean(saved[slot], lookIndex(0, slot)));
+  return Array.from({ length: SQUAD }, (_, who) => clean(saved[who], lookIndex(0, who)));
 }
 export function saveSquad(squad: Custom[]) {
   try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch { /* kept for this visit only */ }

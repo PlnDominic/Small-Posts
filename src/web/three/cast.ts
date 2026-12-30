@@ -21,11 +21,11 @@ export interface Dressing {
   skin: string; style: Hair; hair: string; name: string; number: number; team: string;
 }
 
-export const WHO = [['kofi', 'ekow', 'yaw', 'fiifi', 'ato'], ['kojo', 'kwesi', 'nii', 'selorm', 'ebo']];
+export const WHO = [['kudom', 'kwesismith', 'lidin', 'farbeng', 'mawuli', 'speezy'], ['ben', 'cyrus', 'suncity', 'richie', 'anokye', 'damptey']];
 const DELTA = 0.1 / 32767;            // as pack.py wrote them
 const PAINTED = new THREE.Color('#70472f'); // the tone the skin texture was painted in
 /** Hair that has greyed; everyone else's is as the squad list says. */
-const GREY: Record<string, string> = { ebo: '#6a645f' };
+const GREY: Record<string, string> = { anokye: '#6a645f' };
 /** Parts that are hair or eyes: no dust on them, and no shadow from them. */
 const CLEAN = new Set(['hair', 'lash', 'stubble', 'beard', 'eyes']);
 /** Styles that stand off the head, worn over the Blender crop; the others are the crop alone. */
@@ -218,7 +218,8 @@ function material(cast: Cast, p: Part, look: Dressing, tint: THREE.Color, hair: 
     case 'eyes': return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, emissive: '#2a2522' });
     case 'lash': return new THREE.MeshStandardMaterial({ color: '#100b08', roughness: 0.95, side: THREE.DoubleSide });
     case 'hair': return new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95, side: THREE.DoubleSide });
-    case 'stubble': case 'beard': return new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    case 'beard': return new THREE.MeshStandardMaterial({ color: hair, roughness: 0.9, side: THREE.DoubleSide });
+    case 'stubble': return new THREE.MeshStandardMaterial({ color: hair, roughness: 0.95, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     case 'shirt': return shirtPaint(p, look);
     case 'trim': return std(look.trim, 0.85);
     case 'shorts': return std(look.shorts, 0.88);

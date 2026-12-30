@@ -452,11 +452,11 @@ describe('half-time and substitutions', () => {
     run(s, 0.1);
     secondHalf(s);
     expect(s.players[1]!.who).toBe(on);
-    expect(ratings(s.players[1]!).name).toBe('Fiifi');
+    expect(ratings(s.players[1]!).name).toBe('Farbeng');
   });
-  it('will not bring on a man already playing, and five a side has no bench', () => {
+  it('will not bring on a man already playing, and five a side leaves one on the bench', () => {
     const s = playing();
     expect(substitute(s, 0, 0, 1)).toBe(false);
-    expect(bench(createState('normal', seeded(), { ...rules, teamSize: 5 }), 0)).toEqual([]);
+    expect(bench(createState('normal', seeded(), { ...rules, teamSize: 5 }), 0)).toEqual([5]);
   });
 });
