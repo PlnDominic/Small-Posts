@@ -1,10 +1,11 @@
+import { addHead, loadHeads } from '../src/web/three/faces';
 import { it, expect } from 'vitest';
 import * as THREE from 'three';
 import { buildScene } from '../src/web/three/render3d';
 import { pose, person } from '../src/web/three/people';
 import { toPitch } from '../src/web/three/heading';
 import { hairStyle } from '../src/web/three/hair';
-import { AVATARS, avatarIndex, BOOTS, clean, defaults, HAIR, proportions } from '../src/web/three/look';
+import { AVATARS, avatarIndex, BOOTS, loadSquad, clean, defaults, HAIR, proportions } from '../src/web/three/look';
 import { createState, goalY, FIELD } from '../src/game/sim';
 import { hdrSky } from '../src/web/three/sky';
 import { subdivide } from '../src/web/three/subdivide';
@@ -172,4 +173,44 @@ it('keeps the two laceless designs selectable without changing older colour slot
   });
   expect(designs[0].geometry).toBe(designs[1].geometry);
   expect(designs[0].material).not.toBe(designs[1].material);
+});
+
+it('starts a fresh squad with five different appearances and retains each player name', () => {
+  const squad = loadSquad();
+  expect(squad.map(avatarIndex)).toEqual([0, 1, 2, 3, 4]);
+  expect(squad.map(c => c.name)).toEqual(['Kofi', 'Ekow', 'Yaw', 'Fiifi', 'Ato']);
+  expect(new Set(squad.map(c => c.face)).size).toBe(5);
+});
+
+it('supports the seven reference boot designs on both feet', () => {
+  expect(BOOTS.slice(5)).toHaveLength(7);
+  for (const shoes of BOOTS.slice(5)) {
+    const p = person({ shirt: '#fff', shorts: '#111', skin: '#63391f', shoes, number: 9 });
+    const l = p.bones.footL.getObjectByName('BootL') as THREE.Mesh;
+    const r = p.bones.footR.getObjectByName('BootR') as THREE.Mesh;
+    expect(l.geometry).toBe(r.geometry);
+    expect(l.geometry.index!.count / 3).toBeLessThan(750);
+  }
+});
+
+it('uses a reduced match face and the same animated portrait on each return to the squad', () => {
+  const heads = loadHeads();
+  AVATARS.forEach((preset, i) => {
+    const look = clean(preset, i);
+    const p = person({ shirt: '#fff', shorts: '#eee', skin: '#75442a', style: HAIR[look.hair], face: look.face });
+    const show = addHead(p, heads, look);
+    const portrait = p.bones.head.getObjectByName('Portrait') as THREE.Mesh;
+    const field = portrait.geometry;
+    expect(field.index!.count / 3).toBeLessThan(7000);
+    const mood = { blink: .5, shout: 0, grin: .2, dismay: 0 };
+    show(true, mood);
+    const detail = portrait.geometry;
+    expect(detail.index!.count).toBeGreaterThan(field.index!.count);
+    expect(detail.attributes.position.array.every(Number.isFinite)).toBe(true);
+    expect(portrait.morphTargetInfluences).toEqual([.5, 0, .2, 0]);
+    show(false);
+    expect(portrait.geometry).toBe(field);
+    show(true, mood);
+    expect(portrait.geometry).toBe(detail);
+  });
 });

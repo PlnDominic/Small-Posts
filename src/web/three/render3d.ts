@@ -13,7 +13,7 @@ import { street, groundPlane } from './street';
 import { props } from './props';
 import { cascades } from './shadows';
 import { CLIPS } from './motion-data';
-import { loadHeads, addHead, type Heads, type Mood } from './faces';
+import { loadHeads, addHead, type Mood } from './faces';
 import { parks, type Park } from './park';
 import { isTown } from './places';
 import { hdrSky } from './sky';
@@ -94,21 +94,18 @@ export function buildScene(mirrors = true) {
 
   let changed = true; // something new needs its shaders prepared
   const players: Person[] = [], looks: Custom[] = [];
-  // close-up heads: fetched once, when a match starts or the squad is opened
-  let heads: Heads | null = null, fetching = false, squadOpen = false, closeUps = true;
-  const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
-  function needHeads() {
-    if (fetching) return;
-    fetching = true;
-    loadHeads().then((h) => { heads = h; players.forEach((p, i) => (swap[i] = addHead(p, h, looks[i]))); changed = true; })
-      .catch(() => { /* a copy of the game without the files keeps the light heads */ });
-  }
-  const setSquad = (on: boolean) => { squadOpen = on; if (on) needHeads(); };
+  const heads = loadHeads();
+  let squadOpen = false, closeUps = true;
+  const swap: ReturnType<typeof addHead>[] = [];
+  const setSquad = (on: boolean) => { squadOpen = on; };
   const allowCloseUps = (on: boolean) => { closeUps = on; };
   /** Replays, celebrations and the squad screen show the better heads; play does not. */
   function faces(s: State) {
     const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen);
-    swap.forEach((f, i) => f?.(close, close ? mood(s, i) : undefined));
+    swap.forEach((f, i) => {
+      const detailed = close && (showcase === null || showcase === i);
+      f(detailed, detailed ? mood(s, i) : undefined);
+    });
   }
   /** Everyone blinks in his own time; after a goal the scorers shout and grin, the others fall long-faced. */
   function mood(s: State, i: number): Mood {
@@ -118,7 +115,7 @@ export function buildScene(mirrors = true) {
     return {
       blink: t < 0.18 ? Math.sin((t / 0.18) * Math.PI) : 0,
       shout: after && ours ? 0.45 + 0.55 * beat : 0,
-      grin: after && ours ? 0.7 : 0,
+      grin: squadOpen ? (looks[i].face === 3 ? .24 : 0) : after && ours ? 0.7 : 0,
       dismay: after && !ours ? 0.9 : 0,
     };
   }
@@ -140,13 +137,13 @@ export function buildScene(mirrors = true) {
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
     dirty(p, stains.get(`${team}:${who}`));
-    swap[i] = heads ? addHead(p, heads, c) : null;
+    swap[i] = addHead(p, heads, c);
     changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {

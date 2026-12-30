@@ -21,7 +21,7 @@ export const OPTIONS = {
   time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
   weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
   ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),
-  kit: o('Your kit', 'Your side’s shirts, shorts and socks.', KITS.map((k, i) => [i, k.name] as const)),
+  kit: o('Your kit', 'Your side’s shirts, shorts and socks.', KITS.map((k, i) => [i, k.name] as const), 'arrows', KITS.findIndex(k => k.name === 'Ivory')),
   rival: o('Their kit', 'A kit that looks like yours is never worn against you.', [[-1, 'Surprise me'], ...KITS.map((k, i) => [i, k.name] as const)]),
   // rules
   preset: o('Rules', 'A ready-made set, or your own.', [['street', 'Traditional'], ['formal', 'Small-sided'], ['own', 'Your own']]),

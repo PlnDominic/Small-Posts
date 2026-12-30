@@ -16,6 +16,6 @@ it('keeps your pick for them when it is clear enough', () => expect(theirKit(KIT
 it('treats a kit as clashing with itself', () => expect(KITS.every((k) => clash(k, k))).toBe(true));
 it('has no striped, hooped, sashed or banded shirt', () => {
   for (const bad of ['stripes', 'hoops', 'sash', 'band', 'panels']) expect(PATTERNS as readonly string[]).not.toContain(bad);
-  expect(KITS.length).toBe(12);
-  expect(new Set(KITS.map((k) => k.name)).size).toBe(12);
+  expect(KITS.length).toBe(15);
+  expect(new Set(KITS.map((k) => k.name)).size).toBe(15);
 });

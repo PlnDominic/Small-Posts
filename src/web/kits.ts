@@ -17,6 +17,9 @@ export const KITS: readonly Kit[] = [
   k('Black', '#17191f', '#f5d20a', 'yoke', '#111111', '#f5d20a'),
   k('Green', '#14804a', '#e8e24a', 'sleeves', '#f4f4f0', '#14804a'),
   k('Sky', '#6fc3ee', '#7a1f2b', 'trim', '#f4f4f0', '#7a1f2b'),
+  k('Ivory', '#fbfaf7', '#191c24', 'trim', '#f7f6f2', '#faf9f6'),
+  k('Cobalt', '#14549f', '#f8fafc', 'yoke', '#235da6', '#16478d'),
+  k('Pearl', '#f3f3f5', '#272830', 'plain', '#ebecef', '#f4f5f7'),
 ];
 
 /** CIELAB, so "looks alike" follows the eye rather than the numbers. */

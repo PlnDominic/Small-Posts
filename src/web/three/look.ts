@@ -2,8 +2,8 @@
 export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'Dreadlocks', 'Braids', 'High top', 'Tied locs', 'Coils'] as const;
 export type Hair = (typeof HAIR)[number];
 export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow'] as const;
-export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616'];
-export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222', '#dc2135', '#1849bf'];
+export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616', '#955d37', '#75442a'];
+export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222', '#dc2135', '#1849bf', '#f33234', '#ebff30', '#ff9912', '#ff316b', '#b7eafa'];
 
 export interface Custom {
   name: string; number: number; hair: number; face: number; skin: number;
@@ -31,11 +31,11 @@ export function proportions(c: Custom) {
 
 // A preset only changes appearance. The roster and match ratings stay with the slot.
 export const AVATARS = [
-  { title: 'Kweku', build: 1, hair: 7, face: 0, skin: 3, boots: 5 },
-  { title: 'Mensah', build: 2, hair: 8, face: 3, skin: 4, boots: 6 },
-  { title: 'Tetteh', build: 3, hair: 9, face: 2, skin: 1, boots: 3 },
-  { title: 'Kobby', build: 4, hair: 3, face: 1, skin: 5, boots: 4 },
-  { title: 'Sena', build: 5, hair: 4, face: 4, skin: 2, boots: 0 },
+  { title: 'Kweku', build: 5, hair: 9, face: 0, skin: 6, boots: 5 },
+  { title: 'Mensah', build: 2, hair: 1, face: 3, skin: 4, boots: 6 },
+  { title: 'Tetteh', build: 3, hair: 0, face: 4, skin: 2, boots: 7 },
+  { title: 'Kobby', build: 4, hair: 3, face: 1, skin: 5, boots: 9 },
+  { title: 'Sena', build: 1, hair: 8, face: 2, skin: 0, boots: 11 },
 ];
 export function avatarIndex(c: Custom) {
   return AVATARS.findIndex(a => a.build === c.build && a.hair === c.hair &&
@@ -60,7 +60,7 @@ const KEY = 'small-posts-squad';
 export function loadSquad(): Custom[] {
   let saved: unknown[] = [];
   try { const x = JSON.parse(localStorage.getItem(KEY) ?? '[]'); if (Array.isArray(x)) saved = x; } catch { /* no storage here */ }
-  return [0, 1, 2, 3, 4].map((slot) => clean(saved[slot], lookIndex(0, slot)));
+  return [0, 1, 2, 3, 4].map((slot) => clean(saved[slot] ?? AVATARS[slot], lookIndex(0, slot)));
 }
 export function saveSquad(squad: Custom[]) {
   try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch { /* kept for this visit only */ }

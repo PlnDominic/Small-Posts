@@ -21,12 +21,13 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     top.scale(1.16, 1, 1.08 * size.z / size.x);
     place(top, new THREE.Vector3(centre.x, box.max.y, centre.z));
   } else if (style === 'Tied locs') {
-    const knot = new THREE.Vector3(centre.x, box.max.y + 0.016, centre.z - size.z * 0.31);
+    place(new THREE.SphereGeometry(.081, 16, 10).scale(1, .77, 1.16), new THREE.Vector3(centre.x, centre.y - .027, centre.z));
+    const knot = new THREE.Vector3(centre.x, box.max.y - 0.003, centre.z - size.z * 0.31);
     for (let i = 0; i < 18; i++) {
       const a = i * Math.PI / 9, x = Math.sin(a), z = Math.cos(a);
       const path = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(centre.x + x * size.x * 0.45, centre.y, centre.z + z * size.z * 0.43),
-        new THREE.Vector3(centre.x + x * size.x * 0.34, box.max.y - 0.009, centre.z + z * size.z * 0.29),
+        new THREE.Vector3(centre.x + x * size.x * 0.45, centre.y - .028, centre.z + z * size.z * 0.43),
+        new THREE.Vector3(centre.x + x * size.x * 0.34, box.max.y - 0.025, centre.z + z * size.z * 0.29),
         knot.clone().add(new THREE.Vector3(x * 0.021, 0, z * 0.021)),
         knot.clone().add(new THREE.Vector3(x * 0.04, 0.035 + rand(i) * 0.018, z * 0.04)),
         knot.clone().add(new THREE.Vector3(x * 0.061, 0.018, z * 0.061 - 0.018)),
@@ -36,17 +37,23 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     place(new THREE.IcosahedronGeometry(0.042, 1), knot.clone().setY(knot.y + 0.028));
   } else if (style === 'Coils') {
     // Distribute curls over an ellipsoid instead of relying on vertex density at each LOD.
-    for (let i = 0; i < 80; i++) {
-      const a = i * 2.4, t = (i + 0.5) / 80, r = Math.sqrt(1 - t * t);
-      place(new THREE.IcosahedronGeometry(0.017 + rand(i) * 0.009, 0),
-        new THREE.Vector3(centre.x + Math.cos(a) * size.x * 0.46 * r,
-          centre.y + size.y * 0.6 * t, centre.z + Math.sin(a) * size.z * 0.45 * r));
+    for (let i = 0; i < 108; i++) {
+      const a = i * 2.4, t = (i + 0.5) / 108, r = Math.sqrt(1 - t * t);
+      place(new THREE.IcosahedronGeometry(0.012 + rand(i) * 0.010, 1),
+        new THREE.Vector3(centre.x + Math.cos(a) * size.x * 0.49 * r,
+          centre.y - .016 + size.y * 0.53 * t + .005 * rand(i + 8), centre.z + Math.sin(a) * size.z * 0.48 * r));
     }
   } else if (style === 'Afro') {
     const g = new THREE.IcosahedronGeometry(size.x * 0.66, 3), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const k = 1 + (rand(Math.round(p.getX(i) * 900) + Math.round(p.getY(i) * 70)) - 0.5) * 0.1; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.9, p.getZ(i) * k); }
+    for (let i = 0; i < p.count; i++) { const k = 1 + (rand(Math.round(p.getX(i) * 900) + Math.round(p.getY(i) * 70)) - 0.5) * 0.07; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.9, p.getZ(i) * k); }
     g.computeVertexNormals();
-    place(g, new THREE.Vector3(centre.x, box.max.y - size.x * 0.36, centre.z - size.z * 0.14));
+    const middle = new THREE.Vector3(centre.x, box.max.y - size.x * .36, centre.z - size.z * .14);
+    place(g, middle);
+    for (let i = 0; i < 160; i++) {
+      const a = i * 2.4, t = (i + .5) * 1.54 / 160 - .54, r = Math.sqrt(1 - t * t);
+      place(new THREE.IcosahedronGeometry(.012 + rand(i) * .006, 0),
+        middle.clone().add(new THREE.Vector3(Math.cos(a) * r, t * .9, Math.sin(a) * r).multiplyScalar(size.x * .63)));
+    }
   } else if (style === 'Short twists') {
     every(130).forEach((p, i) => place(new THREE.IcosahedronGeometry(0.011 + rand(i) * 0.006, 0), p.clone().setY(p.y + 0.006)));
   } else if (style === 'Dreadlocks') {

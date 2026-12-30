@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { CLIPS, type Clip } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
+import { tailor } from './tailoring';
 import { footballBoot } from './boots';
 import { hairStyle, print } from './hair';
 import { badge, lettering } from './badges';
@@ -332,6 +333,7 @@ export function person(look: Look): Person {
     geometry.setAttribute('position', position);
     geometry.setAttribute('skinIndex', joints);
     geometry.setAttribute('skinWeight', weights);
+    tailor(mesh, p.region, look);
     bones.footL.add(footballBoot(look.shoes, 1));
     bones.footR.add(footballBoot(look.shoes, -1));
   }
@@ -355,6 +357,10 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
   const head = shape.joints[BONE_NAMES.indexOf('head')];
   const [wide, tall] = [[1, 1], [1.07, 0.97], [0.95, 1.07], [1.1, 1], [0.92, 1.02]][look.face ?? 0] ?? [1, 1];
   if (FACES[look.face ?? 0]) person.bones.head.scale.set(wide, tall, (wide + 1) / 2);
+  if (look.number) {
+    if (look.style === 'Coils') person.bones.head.scale.set(1.14, 1.11, 1.1);
+    else if (look.face === 4) person.bones.head.scale.set(1.02, 1.05, 1.02);
+  }
   const scalp: THREE.Vector3[] = [], back = { y: person.chestAt.y + 0.08, z: 0 };
   for (let i = 0; i < p.region.length; i++) {
     const x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
@@ -553,6 +559,7 @@ export function pose(p: Person, o: Pose) {
     nudge(p, `arm${s}`, -low * 0.15, out * (low * 0.18 + aside * 0.1));
   }
   nudge(p, 'spine', (0.05 * run * (o.lean ?? 1)) * (1 - (o.back ?? 0) * 1.4) + aside * 0.08 + breathe + low * 0.18 + surge * (surge > 0 ? 0.18 : 0.24));
+  if (p.bones.footL.children.length) nudge(p, 'head', -.06);
   nudge(p, 'head', -low * 0.1 + (o.dribble ? 0.22 : 0)); // eyes on the ball
 
   // the lower foot stays on the ground; a runner also leaves it briefly
