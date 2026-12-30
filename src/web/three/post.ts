@@ -36,7 +36,7 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const soften = lens.render.bind(lens);
   lens.render = (...args: Parameters<typeof soften>) => {
     const hidden: THREE.Object3D[] = [];
-    scene.traverseVisible((o) => { if (o instanceof THREE.Sprite || o instanceof THREE.Points) hidden.push(o); });
+    scene.traverseVisible((o) => { if (o instanceof THREE.Sprite || o instanceof THREE.Points || o.name === 'Footfall dust' || o.name === 'Contact occlusion') hidden.push(o); });
     hidden.forEach((o) => (o.visible = false));
     soften(...args);
     hidden.forEach((o) => (o.visible = true));

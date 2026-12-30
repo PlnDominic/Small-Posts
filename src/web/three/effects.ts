@@ -1,8 +1,8 @@
 // Instanced clutter, puddle reflection, sunbeams and dust.
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { FIELD, type State } from '../../game/sim';
-import { S, wx, wz, paint } from './kit';
+import { FIELD } from '../../game/sim';
+import { S, paint } from './kit';
 import { tuft } from './plants';
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S;
@@ -87,12 +87,37 @@ export function contactShadows(scene: THREE.Scene, n: number) {
   const geo = new THREE.PlaneGeometry(2, 2); geo.rotateX(-Math.PI / 2);
   const make = () => { const m = new THREE.Mesh(geo, material); m.position.y = 0.02; scene.add(m); return m; };
   for (const [x, z, w, d] of [[-HX - 3.3, 0, 0.55, HZ + 1.5], [0, -HZ - 1.1, HX + 3, 0.55], [0, HZ + 1.1, HX + 3, 0.55]]) { const m = make(); m.position.set(x, 0.022, z); m.scale.set(w, 1, d); }
-  const spots = Array.from({ length: n }, make);
-  return (at: { x: number; z: number; r: number }[]) => spots.forEach((m, i) => {
-    const p = at[i];
-    m.visible = !!p; // a spot nobody is using must not sit as a smudge on the centre circle
-    if (p) { m.position.set(p.x, 0.02, p.z); m.scale.set(p.r, 1, p.r); }
-  });
+  // Approximate the solid angle blocked by each body and sole. As the
+  // occluder rises its shadow spreads out and loses density.
+  const shade = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: tex ? 1 : 0, depthWrite: false });
+  const strength = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
+  const patch = geo.clone();
+  patch.setAttribute('strength', strength);
+  shade.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute float strength; varying float occlusion;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n occlusion = strength;');
+    shader.fragmentShader = 'varying float occlusion;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= occlusion;');
+  };
+  const spots = new THREE.InstancedMesh(patch, shade, n);
+  spots.name = 'Contact occlusion';
+  spots.frustumCulled = false;
+  spots.count = 0;
+  scene.add(spots);
+  const o = new THREE.Object3D();
+  return (at: { x: number; z: number; r: number; depth?: number; angle?: number; lift?: number; opacity?: number }[]) => {
+    spots.count = at.length;
+    at.forEach((p, i) => {
+      const spread = 1 + Math.max(0, p.lift ?? 0) / p.r;
+      o.position.set(p.x, .012, p.z);
+      o.rotation.y = p.angle ?? 0;
+      o.scale.set(p.r * Math.sqrt(spread), 1, (p.depth ?? p.r) * Math.sqrt(spread));
+      o.updateMatrix();
+      spots.setMatrixAt(i, o.matrix);
+      strength.setX(i, (p.opacity ?? 1) / (spread * spread));
+    });
+    spots.instanceMatrix.needsUpdate = strength.needsUpdate = true;
+  };
 }
 
 /** Volumetric fog, approximated: soft banks of dust haze lying low over the street. */
@@ -133,38 +158,85 @@ export function sunbeams(scene: THREE.Scene) {
   return material;
 }
 
-/** Sand kicked up by running feet. */
+/** Integrate density through a wind-blown sphere at each impact.
+ * One draw call, with a bounded number of short rays per pixel. */
 export function dust(scene: THREE.Scene) {
-  const N = 160, pos = new Float32Array(N * 3).fill(-10), life = new Float32Array(N);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const soft = paint(64, 64, (c) => {
-    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(214,188,148,.9)'); g.addColorStop(1, 'rgba(214,188,148,0)');
-    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-  });
-  const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: soft, size: 0.45, transparent: true, opacity: soft ? 0.45 : 0, depthWrite: false }));
-  points.frustumCulled = false; scene.add(points);
-  let next = 0, wait = 0;
-  return (s: State, dt: number) => {
-    wait -= dt;
-    if (wait <= 0 && s.phase === 'play') {
-      wait = 0.07;
-      for (const p of s.players) {
-        const sliding = p.lunge > 0 && p.slide;
-        if (!sliding && Math.hypot(p.vel.x, p.vel.y) < 12) continue;
-        for (let k = 0; k < (sliding ? 7 : 1); k++) { // a slide leaves a trail behind the seat
-          const back = sliding ? Math.random() * 0.8 : 0;
-          pos.set([wx(p.pos.x) - p.face.x * back + (Math.random() - 0.5) * 0.3, 0.12, wz(p.pos.y) - p.face.y * back + (Math.random() - 0.5) * 0.3], next * 3);
-          life[next] = 0.5; next = (next + 1) % N;
+  const count = 96, random = seeded(41);
+  const geometry = new THREE.InstancedBufferGeometry();
+  const plane = new THREE.PlaneGeometry(2, 2);
+  geometry.setAttribute('position', plane.attributes.position);
+  geometry.setIndex(plane.index);
+  const centres = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
+  const opacity = new THREE.InstancedBufferAttribute(new Float32Array(count), 1);
+  geometry.setAttribute('centre', centres);
+  geometry.setAttribute('opacityAt', opacity);
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { tint: { value: new THREE.Color() } },
+    vertexShader: `
+      attribute vec4 centre;
+      attribute float opacityAt;
+      varying vec2 uvCloud;
+      varying float strength;
+      varying vec3 seed;
+      void main() {
+        strength = opacityAt;
+        uvCloud = position.xy;
+        seed = centre.xyz * 5.;
+        vec4 eye = modelViewMatrix * vec4(centre.xyz, 1.);
+        eye.xy += position.xy * centre.w;
+        gl_Position = projectionMatrix * eye;
+      }`,
+    fragmentShader: `
+      varying vec2 uvCloud;
+      varying float strength;
+      varying vec3 seed;
+      uniform vec3 tint;
+      void main() {
+        float d = 1. - dot(uvCloud, uvCloud);
+        if (d <= 0.) discard;
+        float h = sqrt(d), mass = 0.;
+        for (int i = 0; i < 5; i++) {
+          vec3 p = vec3(uvCloud, (.4 * float(i) - .8) * h);
+          vec3 eddy = sin(p * 5. + seed + 1.3 * sin(p.yzx * 9.));
+          mass += max(0., 1. - dot(p,p) + .19 * (eddy.x + eddy.y + eddy.z));
         }
-      }
+        gl_FragColor = vec4(tint * (1. + .18 * uvCloud.y), 1. - exp(-strength * h * mass));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const clouds = new THREE.Mesh(geometry, material);
+  clouds.name = 'Footfall dust';
+  clouds.frustumCulled = clouds.visible = false;
+  scene.add(clouds);
+  const pool = Array.from({ length: count }, () => ({ x: 0, z: 0, dx: 0, dz: 0, life: 0, power: 0 }));
+  let next = 0;
+  function emit(x: number, z: number, power: number) {
+    const p = pool[next++ % count];
+    p.x = x; p.z = z; p.life = 1; p.power = power;
+    p.dx = random() * .65 - .13;
+    p.dz = random() * .54 - .27;
+  }
+  function reset() {
+    for (const p of pool) p.life = 0;
+    clouds.visible = false;
+  }
+  function update(dt: number, wet: number, night: boolean) {
+    material.uniforms.tint.value.set(night ? '#a69884' : '#e2bd8b');
+    let n = 0;
+    for (const p of pool) {
+      if (p.life <= 0) continue;
+      p.life -= dt / (.42 + .52 * p.power);
+      if (p.life <= 0) continue;
+      const age = 1 - p.life;
+      const radius = .075 + age * (.21 + .24 * p.power);
+      centres.setXYZW(n, p.x + age*p.dx, .055 + age*(.19 + .31*p.power), p.z + age*p.dz, radius);
+      opacity.setX(n++, .25 * p.life ** 1.55 * p.power * (1 - wet) ** 2);
     }
-    for (let i = 0; i < N; i++) {
-      if (life[i] <= 0) continue;
-      life[i] -= dt; pos[i * 3 + 1] += dt * 0.7;
-      if (life[i] <= 0) pos[i * 3 + 1] = -10;
-    }
-    geo.attributes.position.needsUpdate = true;
-  };
+    clouds.visible = n > 0;
+    geometry.instanceCount = n;
+    if (n) centres.needsUpdate = opacity.needsUpdate = true;
+  }
+  return { emit, update, reset };
 }

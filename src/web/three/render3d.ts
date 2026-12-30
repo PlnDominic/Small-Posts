@@ -1,3 +1,4 @@
+import { sandBed } from './sand';
 import { fittedKit } from './tailoring';
 // The 3D view. It only reads the game state; the rules live in src/game.
 import { setDust } from './dirt';
@@ -77,10 +78,18 @@ export function buildScene(mirrors = true) {
   let weather: Weather = 'Changing';
   const setWeather = (w: Weather) => { weather = w; };
   const pitch = scene.getObjectByName('ground') as THREE.Mesh;
+  const sand = sandBed(pitch.material as THREE.MeshStandardMaterial);
+  const planted = new Uint8Array(MAX_SIDE * 4);
+  let surface: Park = 'sand';
   const setGround = parks(scene);
   setDust('sand');
   let night = false;
   const setPark = (park: Park, dark: boolean) => {
+    if (surface !== park) {
+      surface = park;
+      puff.reset();
+      planted.fill(0);
+    }
     night = dark;
     setDust(park);
     rebuild(seed, isTown(park) ? park : 'sand'); // the three parks share one neighbourhood
@@ -203,7 +212,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -246,6 +255,7 @@ export function buildScene(mirrors = true) {
     // the sixth man borrows one of their places while the line-up is up, and gives it back
     if (on === 'lineup' && wearing[MAX_SIDE] !== 0) dress(1, 0, sixth, MAX_SIDE, 0);
     else if (on !== 'lineup' && wearing[MAX_SIDE] === 0) dress(1, 0, seats[SQUAD]!, 0, 1);
+    if (showcase !== on) puff.reset();
     showcase = on;
     chalk.visible = on === 'lineup';
     if (on === 'pitch' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -330 * camera.aspect, -40, 1000 * camera.aspect, 1000);
@@ -266,7 +276,10 @@ export function buildScene(mirrors = true) {
   const heading = () => (watched() >= 2 ? 0 : -Math.PI / 2);
   const aim = { x: 0, z: 0 }; // what the cameras behind look at, eased
 
-  const ground = contactShadows(scene, MAX_SIDE * 2 + 1);
+  const ground = contactShadows(scene, MAX_SIDE * 6 + 1);
+  const sole = new THREE.Vector3(), direction = new THREE.Vector3();
+  const contacts: Parameters<typeof ground>[0] = [];
+  const feet = ['footL', 'footR'] as const;
 
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.82, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2; scene.add(marker);
@@ -315,7 +328,7 @@ export function buildScene(mirrors = true) {
   const look = new THREE.Vector3(0, 0, 0);
   let penalty: 0 | 1 | null = null; // whose goal a shootout kick is at
   let replaying = false;
-  const setReplay = (on: boolean) => { replaying = on; };
+  const setReplay = (on: boolean) => { if (on !== replaying) puff.reset(); replaying = on; };
   let buzz: Buzz | null = null, cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
 
   let framing = 0;
@@ -337,6 +350,9 @@ export function buildScene(mirrors = true) {
   /** Move everything to match the game. `dt` is seconds since the last frame. */
   function update(s: State, dt: number, snap = false) {
     clock += dt;
+    contacts.length = 0;
+    const wet = rainAt(weather, s.rules.matchSeconds - s.time);
+    const active = !snap && !replaying && showcase === null && s.phase === 'play' && dt > 0;
     goals.forEach((g) => g.set(s.rules.goalHalf * S, s.rules.poles));
     players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < (i < MAX_SIDE ? s.rules.teamSize : s.rules.away ?? s.rules.teamSize)));
     s.players.forEach((p) => {
@@ -410,6 +426,27 @@ export function buildScene(mirrors = true) {
         level(m, down * down); // only near the ground: standing, ankles and chest are not meant to be level
         aground(m, down);
       }
+      contacts.push({ x, z, r: .78, lift: m.root.position.y, opacity: .68 });
+      for (let j = 0; j < 2; j++) {
+        const bone = m.bones[feet[j]];
+        bone.updateWorldMatrix(true, false);
+        sole.set(0, -.087, .052).applyMatrix4(bone.matrixWorld);
+        direction.set(0, 0, 1).transformDirection(bone.matrixWorld);
+        const angle = Math.atan2(direction.x, direction.z);
+        contacts.push({ x: sole.x, z: sole.z, r: .155, depth: .245, angle, lift: sole.y });
+        const index = i * 2 + j;
+        // Hysteresis prevents a bouncing ankle stamping twice on landing.
+        const touching = sole.y < (planted[index] ? .095 : .052);
+        if (active && went > 0 && touching && !planted[index] && !down && !sliding0) {
+          const pressure = .55 + .45 * Math.min(1, gait[i] / 6);
+          if (surface === 'sand') sand.press(sole.x, sole.z, angle, pressure);
+          if (surface !== 'astro' && surface !== 'accra' && wet < .9 && gait[i] > 1)
+            puff.emit(sole.x, sole.z, pressure);
+        }
+        if (!replaying) planted[index] = Number(touching);
+      }
+      if (active && sliding0 && wet < .9 && surface !== 'astro' && surface !== 'accra' &&
+        Math.floor(clock * 20) !== Math.floor((clock - dt) * 20)) puff.emit(x, z, 1.3);
     });
 
     // first touch: a ball that was travelling has just come under someone's control
@@ -468,7 +505,6 @@ export function buildScene(mirrors = true) {
     scene.environmentIntensity = night ? 0.45 : 0.4 - late * 0.15;
     scene.backgroundIntensity = night ? 0.05 : 1 - late * 0.82;
     // weather: clouds take the sun, the air thickens and the sand turns dark and shiny
-    const wet = rainAt(weather, s.rules.matchSeconds - s.time);
     sun.intensity *= 1 - wet * 0.65;
     sky.intensity *= 1 - wet * 0.2;
     const fog = scene.fog as THREE.Fog;
@@ -486,8 +522,9 @@ export function buildScene(mirrors = true) {
       if (m.userData.lamp) m.visible = night || late > 0.6; // by day a bare globe looks like a floating ball
     });
     beams.opacity = 0;
-    puff(s, dt);
-    ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
+    puff.update(dt, wet, night);
+    contacts.push({ x: ball.position.x, z: ball.position.z, r: .23, lift: ball.position.y - R });
+    ground(contacts);
 
     // camera: follows the play from the side, never letting your player leave the picture
     const at = { x: ball.position.x, z: ball.position.z };
