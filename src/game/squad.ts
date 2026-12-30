@@ -33,3 +33,16 @@ export const squads: Ratings[][] = [
 
 /** A rating as a multiplier: 50 is 1.0, 99 is about 1 + span / 2, 1 about 1 - span / 2. */
 export const boost = (rating: number, span: number) => 1 + ((rating - 50) / 98) * span;
+
+/** All twelve, in the order above. A player's number here is his for good, whichever side he is picked for. */
+export const ROSTER: readonly Ratings[] = squads.flat();
+export const SIDE = squads[0]!.length;
+/** A choice of six that makes sense: six different people who exist. */
+export const picked = (raw: unknown): raw is number[] => Array.isArray(raw) && raw.length === SIDE && new Set(raw).size === SIDE && raw.every((i) => Number.isInteger(i) && i >= 0 && i < ROSTER.length);
+/** Put your six on your side and everyone else on theirs. Returns who now stands in each of the twelve places. */
+export function arrange(mine: readonly number[]): number[] {
+  const order = [...mine, ...ROSTER.map((_, i) => i).filter((i) => !mine.includes(i))];
+  squads[0]!.splice(0, SIDE, ...order.slice(0, SIDE).map((i) => ROSTER[i]!));
+  squads[1]!.splice(0, SIDE, ...order.slice(SIDE).map((i) => ROSTER[i]!));
+  return order;
+}

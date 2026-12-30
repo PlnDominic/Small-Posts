@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
 import { STREET } from '../kits';
-import { HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
+import { HAIR, SKIN_TONES, BOOTS, defaults, MAX_SIDE, SQUAD, PLAYERS, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
 import { person, pose, dirty, stride, setDetail, type Person } from './people';
@@ -22,7 +22,7 @@ import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
 import { createPost } from './post';
 import { makeGoal } from './goal';
-import { KITS, type Kit } from '../kits';
+import { KITS, TEAM_COLOURS, type Kit } from '../kits';
 import { pacer } from './pace';
 
 export const NAMES = squads.map((team) => team.map((p) => p.name));
@@ -104,7 +104,7 @@ export function buildScene(mirrors = true) {
   /** Put one of the Blender squad in the place of a light figure, dust and all. */
   function stand(i: number) {
     const p = players[i], team = wearing[i]!;
-    const f = figure(cast!, p, WHO[team]![playing[i]!]!, dressings[i]!);
+    const f = figure(cast!, p, WHO.flat()[ids[team * SQUAD + playing[i]!]!]!, dressings[i]!);
     figures[i] = f; swap[i] = f.show;
     p.root.userData.soiled = f.soil;
     const g = (p.root.children[0] as THREE.SkinnedMesh).geometry;
@@ -151,6 +151,22 @@ export function buildScene(mirrors = true) {
     casual = on;
     looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
   };
+  /** Which sides wear their own jerseys rather than one kit. */
+  const setOwn = (mine: boolean, theirs: boolean) => {
+    if (mine === own[0] && theirs === own[1]) return;
+    own = [mine, theirs];
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
+  };
+  let own: [boolean, boolean] = [false, false];
+  let ids = Array.from({ length: PLAYERS }, (_, i) => i); // who is in each of the two squads' places
+  let seats: Custom[] = ids.map(defaults); // and how each of them looks
+  /** A new choice of team: everyone takes their new place. */
+  const setRoster = (order: readonly number[], all: readonly Custom[]) => {
+    ids = [...order]; seats = order.map((i) => all[i]!);
+    sixth = seats[MAX_SIDE]!;
+    stains.clear();
+    for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!, slot, team);
+  };
   const playing: number[] = []; // which of the squad is in each place, after substitutions
   const wearing: number[] = []; // whose squad that is: your side's, but for one man lent to the title line-up
   let casual = false; // street clothes, not team kits
@@ -160,9 +176,9 @@ export function buildScene(mirrors = true) {
   function dress(team: number, slot: number, c: Custom, who = playing[team * MAX_SIDE + slot] ?? slot, as = team) {
     const i = team * MAX_SIDE + slot, old = players[i];
     playing[i] = who; wearing[i] = as;
-    const side = sides[as], own = STREET[as]![who % STREET[as]!.length]!;
-    const kit = casual ? { shirt: own[0], trim: own[0], pattern: 'plain' as const, shorts: own[1], socks: '#e9e4d8' } : { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
-    const name = as === 0 ? c.name : squads[1][who]!.name, crest = casual ? '' : side.name;
+    const side = own[as] ? KITS[c.jersey]! : sides[as]!, home = STREET[as]![who % STREET[as]!.length]!;
+    const kit = casual ? { shirt: home[0], trim: home[0], pattern: 'plain' as const, shorts: home[1], socks: '#e9e4d8' } : { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
+    const name = c.name, crest = casual ? '' : side.name;
     looks[i] = c;
     const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest });
     // no two builds alike: a little taller, shorter, broader or slighter
@@ -171,7 +187,7 @@ export function buildScene(mirrors = true) {
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
-    dirty(p, stains.get(`${as}:${who}`));
+    dirty(p, stains.get(String(ids[as * SQUAD + who])));
     dressings[i] = {
       ...kit, boots: BOOTS[c.boots]!,
       skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name, team: crest,
@@ -180,7 +196,7 @@ export function buildScene(mirrors = true) {
     if (cast) stand(i); else swap[i] = heads ? addHead(p, heads, c) : null;
     changed = true;
   }
-  for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
+  for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
   const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
@@ -216,7 +232,7 @@ export function buildScene(mirrors = true) {
   const setBall = (i: number) => { leather.color.set(BALLS[i].base); patch.color.set(BALLS[i].mark); };
   let zoom = 1;
   let showcase: number | 'pitch' | 'lineup' | null = null, names = true;
-  let sixth: Custom = defaults(lookIndex(0, MAX_SIDE)); // your sixth man, who stands with the five for the title
+  let sixth: Custom = defaults(MAX_SIDE); // your sixth man, who stands with the five for the title
   /** A player's slot for a close-up, 'pitch' to frame the match on the right of a menu, or nothing. */
   const setSixth = (c: Custom) => {
     sixth = c;
@@ -225,7 +241,7 @@ export function buildScene(mirrors = true) {
   const setShowcase = (on: number | 'pitch' | 'lineup' | null) => {
     // the sixth man borrows one of their places while the line-up is up, and gives it back
     if (on === 'lineup' && wearing[MAX_SIDE] !== 0) dress(1, 0, sixth, MAX_SIDE, 0);
-    else if (on !== 'lineup' && wearing[MAX_SIDE] === 0) dress(1, 0, defaults(lookIndex(1, 0)), 0, 1);
+    else if (on !== 'lineup' && wearing[MAX_SIDE] === 0) dress(1, 0, seats[SQUAD]!, 0, 1);
     showcase = on;
     chalk.visible = on === 'lineup';
     if (on === 'pitch' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -330 * camera.aspect, -40, 1000 * camera.aspect, 1000);
@@ -242,6 +258,20 @@ export function buildScene(mirrors = true) {
   const other = new THREE.Mesh(marker.geometry, new THREE.MeshBasicMaterial({ color: '#38e1ff', side: THREE.DoubleSide }));
   other.rotation.x = -Math.PI / 2; other.visible = false; scene.add(other);
   let duo = false; // two people on one phone
+  // own jerseys do not say which side anyone is on: a ring in the side's colour does, all drawn at once
+  const rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.5, 0.64, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), MAX_SIDE * 2);
+  rings.frustumCulled = false; scene.add(rings);
+  const hue = new THREE.Color(), spot = new THREE.Matrix4();
+  for (let i = 0; i < MAX_SIDE * 2; i++) rings.setColorAt(i, hue.set(TEAM_COLOURS[i < MAX_SIDE ? 0 : 1]!));
+  function ringSides() {
+    rings.visible = own[0] && !casual;
+    if (!rings.visible) return;
+    players.forEach((m, i) => {
+      if (m.root.visible) spot.makeTranslation(m.root.position.x, 0.03, m.root.position.z); else spot.makeScale(0, 0, 0);
+      rings.setMatrixAt(i, spot);
+    });
+    rings.instanceMatrix.needsUpdate = true;
+  }
   const setDuo = (on: boolean) => { duo = on; };
 
   const label = (name: string) => {
@@ -478,7 +508,7 @@ export function buildScene(mirrors = true) {
   function film() {
     camera.position.set(clamp(ball.position.x + 6.5, -8, (FIELD.w / 2) * S + 2.5), 1.5, ball.position.z + (ball.position.z < 0 ? 4 : -4));
     camera.lookAt(ball.position.x, 0.9, ball.position.z);
-    tag.visible = marker.visible = other.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
   }
 
   /** After the goal (and its replay): close on the man who scored, who turns to the camera. */
@@ -526,7 +556,7 @@ export function buildScene(mirrors = true) {
     const at = man.root.position; // go with him: a cartwheel travels a long way
     camera.position.set(at.x + 4.3, 1.55, at.z + 0.4);
     camera.lookAt(at.x, 1.15, at.z);
-    tag.visible = marker.visible = other.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
   }
 
   // the name in chalk on the ground, in front of where the six stand
@@ -544,7 +574,7 @@ export function buildScene(mirrors = true) {
     if (wearing[MAX_SIDE] !== 0) dress(1, 0, sixth, MAX_SIDE, 0); // a substitution elsewhere may have taken the place back
     const six = [0, 1, 2, 3, 4, MAX_SIDE].map((i) => players[i]!);
     players.forEach((m) => (m.root.visible = six.includes(m)));
-    tag.visible = marker.visible = other.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
     six.forEach((p, k) => {
       pose(p, { t: clock + k * 1.9 });
       p.root.position.set(k % 2 ? -0.18 : 0, 0, (k - 2.5) * 0.86); p.root.rotation.set(0, Math.PI / 2, 0);
@@ -560,7 +590,7 @@ export function buildScene(mirrors = true) {
   function present(i: number) {
     const p = players[i];
     players.forEach((m, n) => (m.root.visible = n === i));
-    tag.visible = marker.visible = other.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
     p.root.rotation.set(0, Math.PI / 2 - 0.35, 0);
     const { x, z } = p.root.position, swing = Math.sin(clock * 0.22) * 0.35, far = 4.3;
     ball.position.set(x + 0.45, R, z + 0.3);
@@ -597,7 +627,7 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -694,6 +724,8 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setKits: world.setKits,
     setNames: world.setNames,
     setClothes: world.setClothes,
+    setOwn: world.setOwn,
+    setRoster: world.setRoster,
     setSixth: world.setSixth,
     setDuo: world.setDuo,
     watchLoading: world.watchLoading,

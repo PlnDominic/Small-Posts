@@ -73,7 +73,7 @@
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
         <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Cup, league, penalties</small></button>
         <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, place, rules</small></button>
-        <button type="button" class="tile" data-open="squad">My squad<small>Names, looks, kit</small></button>
+        <button type="button" class="tile" data-open="squad">My squad<small>Pick your six, jerseys, looks</small></button>
         <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
       </nav>
       <footer class="credits">
@@ -115,6 +115,7 @@
     <div class="screen" data-screen="squad" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>My squad</h2><div class="tabs" id="roster" role="tablist"></div></header>
       <div class="body">
+        <button type="button" id="pick-open" class="go">Pick your six</button>
         <div class="player-card">
           <div class="card-top"><b id="card-rating"></b><div><p id="edit-who"></p><small id="card-side"></small></div><i class="shirt" id="card-shirt"></i></div>
           <div id="stats"></div>
@@ -126,10 +127,16 @@
           <div class="row"><button type="button" class="pick" data-look="face"><span>Face</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="skin"><span>Skin</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="boots"><span>Boots</span><b></b></button></div>
-          <div class="row"><button type="button" class="pick" id="kit-row"><span>Team kit</span><i class="shirt" id="kit-cloth"></i><b id="kit-name"></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="jersey"><span>Jersey</span><i class="shirt" id="jersey-cloth"></i><b></b></button></div>
         </div>
       </div>
       <footer><p>Tap a row to change it. It is saved on this phone.</p><button type="button" class="go" data-back>Done</button></footer>
+    </div>
+
+    <div class="screen" data-screen="pick" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Pick your six</h2></header>
+      <div class="body"><div id="pool"></div></div>
+      <footer><p id="pick-note" role="status"></p><button type="button" id="pick-clear">Clear</button><button type="button" id="pick-done" class="go">Use this team</button></footer>
     </div>
 
     <div class="screen" data-screen="modes" hidden>

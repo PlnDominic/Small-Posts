@@ -60,6 +60,9 @@ export function cloth(kit: Kit) {
   }[kit.pattern];
 }
 
+/** Yours and theirs, where the shirts do not say: the ring at each player's feet. */
+export const TEAM_COLOURS = ['#2f8cff', '#ff4d3d'] as const;
+
 /** Street clothes: what each man of a squad left home in, yours in bright colours and theirs in dark
  * ones so the sides still read apart. Shirt, shorts. */
 export const STREET: readonly (readonly (readonly [string, string])[])[] = [

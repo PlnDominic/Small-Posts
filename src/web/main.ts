@@ -10,7 +10,7 @@ import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
 import type { Park } from './three/park';
-import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, defaults, lookIndex, type Custom } from './three/look';
+import { HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, loadTeam, saveTeam, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
@@ -22,9 +22,9 @@ import { newLeague, record as recordDay, table, opponent as leagueRival, over as
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
-import { KITS, cloth, clash, theirKit, type Kit } from './kits';
+import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit } from './kits';
 import { MAX_SIDE, SQUAD } from './three/look';
-import { squads } from '../game/squad';
+import { squads, arrange, ROSTER, SIDE } from '../game/squad';
 import './style.css';
 import './menu.css';
 import { tooSoon } from './three/pace';
@@ -69,7 +69,12 @@ try { league = readLeague(JSON.parse(localStorage.getItem(LEAGUE) ?? 'null')); }
 const keepLeague = () => { try { localStorage.setItem(LEAGUE, JSON.stringify(league)); } catch { /* kept for this visit only */ } };
 /** The invented side you are up against in a cup or league match. */
 const rivalSide = () => (cupMatch ? opponent(cup!) : leagueMatch ? leagueRival(league!) : null);
-const teamName = (team: number) => { const n = team === 1 ? rivalSide() : null; return (n !== null ? SIDES[n]!.name : kits[team]!.name).toUpperCase(); };
+/** Own jerseys for this side? Not online, and a cup or league side wears its club's kit. */
+const own = (team: number) => num('wear') === 2 && !net && !(team === 1 && (cupMatch || leagueMatch));
+/** A side's colours for the score, the map and the flat picture: with own jerseys, blue and red. */
+const flag = (team: number): Kit => (own(team) ? { ...kits[team]!, name: ['Blue', 'Red'][team]!, main: TEAM_COLOURS[team]!, second: '#f4f4f0', pattern: 'plain', shorts: '#14213d' } : kits[team]!);
+const flags = (): [Kit, Kit] => [flag(0), flag(1)];
+const teamName = (team: number) => { const n = team === 1 ? rivalSide() : null; return (n !== null ? SIDES[n]!.name : flag(team).name).toUpperCase(); };
 function dressSides() {
   const mine = KITS[num('kit')];
   const n = rivalSide(), side = n !== null ? SIDES[n] : null;
@@ -77,13 +82,14 @@ function dressSides() {
   wear();
 }
 function wear() {
-  view?.setClothes(num('clothes') === 1);
+  view?.setClothes(num('wear') === 1);
   view?.setKits(...kits);
+  view?.setOwn(own(0), own(1));
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
   const bar = (kit: Kit) => `linear-gradient(90deg, ${kit.main} 50%, ${kit.second} 50%)`;
-  $('game').style.setProperty('--you', bar(kits[0]));
-  $('game').style.setProperty('--them', bar(kits[1]));
+  $('game').style.setProperty('--you', bar(flag(0)));
+  $('game').style.setProperty('--them', bar(flag(1)));
 }
 function apply() {
   theme();
@@ -292,7 +298,7 @@ function endLeague() {
   keepLeague();
   const top = table(league)[0]!.side;
   $('result').textContent = seasonOver(league) ? (top === YOU ? 'Champions' : 'Season over') : a > b ? 'Three points' : 'You lose';
-  $('final').textContent = `${kits[0].name.toUpperCase()} ${a} - ${b} ${lost}`;
+  $('final').textContent = `${teamName(0)} ${a} - ${b} ${lost}`;
   $('custom').textContent = seasonOver(league) ? (top === YOU ? 'The league is yours.' : `You finished ${nth(place(league))}. ${sideName(top)} won it.`) : `You are ${nth(place(league))} after ${matchDay(league)} of ${DAYS}.`;
   $('rematch').textContent = 'The table';
 }
@@ -343,7 +349,7 @@ function endCup() {
   keepCup();
   const won = champion(cup);
   $('result').textContent = won === YOU ? 'Champions' : alive(cup) ? 'You go through' : 'Knocked out';
-  $('final').textContent = `${kits[0].name.toUpperCase()} ${a} - ${b} ${lost}`;
+  $('final').textContent = `${teamName(0)} ${a} - ${b} ${lost}`;
   $('custom').textContent = won === YOU ? 'The community cup is yours.' : alive(cup) ? `Next: the ${ROUNDS[round(cup)]!.toLowerCase()}.` : `${sideName(won!)} won the cup.`;
   $('rematch').textContent = 'The draw';
 }
@@ -434,13 +440,28 @@ function stand(who: number) {
   if (whoIn(slot) !== who) borrowed = slot;
   return slot;
 }
-const mine = loadSquad();
+// all twelve as they look, and which six are yours
+const everyone = loadSquad();
+let team = loadTeam(), order: number[] = [], mine: Custom[] = [], theirs: Custom[] = [];
+/** Put a six on your side and the other six on theirs. */
+function useTeam(six: number[]) {
+  giveBack();
+  order = arrange(six);
+  mine = order.slice(0, SIDE).map((i) => everyone[i]!);
+  theirs = order.slice(SIDE).map((i) => everyone[i]!);
+  NAMES[0]!.splice(0, SIDE, ...mine.map((c) => c.name));
+  NAMES[1]!.splice(0, SIDE, ...theirs.map((c) => c.name));
+  view?.setRoster(order, everyone);
+  mine.slice(0, MAX_SIDE).forEach((c, slot) => view?.customise(slot, c));
+  dressed = '';
+}
+
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
-  hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
+  hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`, jersey: (n) => KITS[n]!.name,
 };
 const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, boots: BOOTS };
-const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
+const SIZES: Partial<Record<keyof Custom, number>> = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length };
 function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
@@ -448,8 +469,8 @@ function showSquad() {
   const marks = ['pace', 'shot', 'pass', 'control', 'tackle'] as const;
   $('card-rating').textContent = String(Math.round(marks.reduce((sum, k) => sum + rating[k], 0) / marks.length));
   $('card-rating').setAttribute('aria-label', `Overall ${$('card-rating').textContent}`);
-  $('card-side').textContent = `${KITS[num('kit')].name} side · overall`;
-  $('card-shirt').style.background = cloth(KITS[num('kit')]);
+  $('card-side').textContent = 'Overall';
+  $('card-shirt').style.background = cloth(KITS[c.jersey]!);
   $('stats').innerHTML = (['pace', 'shot', 'pass', 'control', 'tackle'] as const)
     .map((k) => `<span>${k}<i style="--v:${rating[k]}"></i><b>${rating[k]}</b></span>`).join('');
   $<HTMLInputElement>('edit-name').value = c.name;
@@ -459,15 +480,14 @@ function showSquad() {
     out.style.background = key !== 'skin' && SWATCH[key] ? SWATCH[key]![value] : key === 'skin' ? SKIN_TONES[value] : '';
     out.classList.toggle('swatch', !!SWATCH[key]);
   }
-  const kit = KITS[num('kit')];
-  $('kit-name').textContent = kit.name;
-  $('kit-cloth').style.background = cloth(kit);
+  $('jersey-cloth').style.background = cloth(KITS[c.jersey]!);
   [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
   [...$('roster').children].forEach((b, slot) => { b.textContent = mine[slot].name; b.setAttribute('aria-selected', String(slot === editing)); });
 }
 function change(next: Partial<Custom>) {
-  mine[editing] = clean({ ...mine[editing], ...next }, editing);
-  saveSquad(mine);
+  const who = order[editing]!;
+  mine[editing] = everyone[who] = clean({ ...mine[editing], ...next }, who);
+  saveSquad(everyone);
   view?.setShowcase(stand(editing));
   showSquad();
 }
@@ -477,13 +497,12 @@ for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
     if (key === 'number') change({ number: (mine[editing].number % 99) + 1 });
     else change({ [key]: ((mine[editing][key] as number) + 1) % SIZES[key]! });
   });
-for (let slot = 0; slot < mine.length; slot++) {
+for (let slot = 0; slot < SIDE; slot++) {
   const b = document.createElement('button');
   b.type = 'button'; b.setAttribute('role', 'tab');
   b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(stand(slot)); });
   $('roster').append(b);
 }
-$('kit-row').addEventListener('click', () => { cycle('kit'); apply(); showSquad(); });
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
 for (let slot = 0; slot < MAX_SIDE; slot++) {
   const b = document.createElement('button');
@@ -491,7 +510,42 @@ for (let slot = 0; slot < MAX_SIDE; slot++) {
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
   $('kicker-list').append(b);
 }
-mine.slice(0, MAX_SIDE).forEach((c, slot) => view?.customise(slot, c));
+useTeam(team);
+
+// ---- pick your six from all twelve ----
+let choosing: number[] = [];
+function showPick() {
+  $('pool').replaceChildren(...ROSTER.map((player, i) => {
+    const c = everyone[i]!, place = choosing.indexOf(i);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pool-card'; b.setAttribute('aria-pressed', String(place >= 0));
+    b.setAttribute('aria-label', `${c.name}, ${player.role}${place >= 0 ? `, number ${place + 1} in your team` : ''}`);
+    const shirt = Object.assign(document.createElement('i'), { className: 'shirt' });
+    shirt.style.background = cloth(KITS[c.jersey]!);
+    b.append(shirt,
+      Object.assign(document.createElement('span'), { textContent: c.name }),
+      Object.assign(document.createElement('small'), { textContent: player.role }),
+      Object.assign(document.createElement('b'), { textContent: place >= 0 ? String(place + 1) : '' }));
+    b.addEventListener('click', () => {
+      if (place >= 0) choosing.splice(place, 1);
+      else if (choosing.length < SIDE) choosing.push(i);
+      showPick();
+      ($('pool').children[i] as HTMLElement).focus();
+    });
+    return b;
+  }));
+  const left = SIDE - choosing.length;
+  $('pick-note').textContent = left ? `Pick ${left} more. Tap a chosen player to drop him.` : 'The first three start a 3 a side; the sixth sits on the bench.';
+  $<HTMLButtonElement>('pick-done').disabled = left > 0;
+}
+$('pick-open').addEventListener('click', () => { choosing = [...team]; showPick(); menu.open('pick'); });
+$('pick-clear').addEventListener('click', () => { choosing = []; showPick(); });
+$('pick-done').addEventListener('click', () => {
+  team = [...choosing]; saveTeam(team);
+  useTeam(team); lineUp(); apply();
+  editing = 0; showSquad();
+  menu.back();
+});
 
 // ---- half time and substitutions ----
 let dressed = '';
@@ -502,8 +556,8 @@ function lineupSeen() {
   const before = dressed.split(',');
   state.players.forEach((p, i) => {
     if (String(p.who) === (before[i] ?? String(p.slot))) return;
-    const look = p.team === 0 ? mine[p.who] : defaults(lookIndex(1, p.who));
-    NAMES[p.team][p.slot] = p.team === 0 ? look.name : squads[1][p.who].name;
+    const look = (p.team === 0 ? mine : theirs)[p.who]!;
+    NAMES[p.team]![p.slot] = look.name;
     view?.customise(p.slot, look, p.team, p.who);
   });
   dressed = now;
@@ -724,17 +778,17 @@ function noteGoal() {
 // sends controls and draws what arrives.
 let net: { role: 'host' | 'guest'; link: Link } | null = null, dropLink: (() => void) | null = null;
 let friend = noControls(), outbox: GameEvent[] = [], ticks = 0, gotAt = 0;
-const ownNames = NAMES.map((t) => [...t]);
 declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : '';
 
 function leaveOnline() {
   if (!dropLink) return;
   dropLink(); dropLink = null; net = null; friend = noControls(); outbox = [];
-  NAMES.forEach((t, i) => t.splice(0, t.length, ...ownNames[i]!));
+  useTeam(team); wear();
   $('rematch').hidden = false; $('online-code').textContent = '';
 }
 function hostMatch() {
+  useTeam([0, 1, 2, 3, 4, 5]); // online is played with the standard sides, so both phones show the same
   lineUp();
   surprise = Math.random(); dressSides();
   state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), away: undefined, halfTime: false });
@@ -757,6 +811,7 @@ function begin() {
 function joinMatch(raw: unknown) {
   const setup = readSetup(raw);
   if (!setup || setup.v !== version) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You two have different versions of the game. Both reload the page, then try again.'; return; }
+  useTeam([0, 1, 2, 3, 4, 5]);
   lineUp();
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
   wear();
@@ -846,9 +901,9 @@ function frame(now: number) {
   music(screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   if (running && !paused && !replay && !document.hidden)
     footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
-  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, kits);
+  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
   pending = [];
-  drawMap(map, shown, kits);
+  drawMap(map, shown, flags());
   hud();
   requestAnimationFrame(frame);
 }
