@@ -23,6 +23,7 @@ import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects'
 import { createPost } from './post';
 import { makeGoal } from './goal';
 import { KITS, type Kit } from '../kits';
+import { pacer } from './pace';
 
 export const NAMES = squads.map((team) => team.map((p) => p.name));
 
@@ -647,22 +648,18 @@ export function createView3D(canvas: HTMLCanvasElement) {
   }
   function setQuality(q: number) {
     if (q === quality) return;
-    quality = q; spent = 0; frames = 0; rest = 30;
+    quality = q; pace.restart();
     post.bloom.enabled = q !== 2;
     setStep(q === 1 ? 0 : q === 2 ? FAST : phone ? 1 : 0);
   }
 
   /** Slower than about 48 pictures a second for a while: one step cheaper. It never steps back up. */
-  let frames = 0, spent = 0, rest = 30, seen = 0;
+  const pace = pacer();
+  let seen = 0;
   function watchSpeed(dt: number) {
     const now = performance.now(), took = (now - seen) / 1000;
     seen = now;
-    if (dt <= 0 || quality !== 0 || took > 0.25) return; // paused, or the game was out of sight
-    if (rest > 0) { rest--; return; } // the first pictures after a change are slow whatever the phone
-    spent += took; frames++;
-    if (frames < 60) return;
-    if (spent / frames > 1 / 48 && step < STEPS.length - 1) { setStep(step + 1); rest = 30; }
-    frames = 0; spent = 0;
+    if (dt > 0 && quality === 0 && pace.tick(took) && step < STEPS.length - 1) { setStep(step + 1); pace.restart(); }
   }
 
   /** The cheap way to shadows: draw them once in a while, with only what stays put casting. */

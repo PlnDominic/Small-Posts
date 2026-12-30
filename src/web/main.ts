@@ -27,6 +27,7 @@ import { MAX_SIDE, SQUAD } from './three/look';
 import { squads } from '../game/squad';
 import './style.css';
 import './menu.css';
+import { tooSoon } from './three/pace';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
@@ -823,7 +824,7 @@ function learn(l: Lesson, controls: Controls) {
 
 function frame(now: number) {
   // a 120 Hz screen would draw twice as often as the game can show a difference, and run hot
-  if (now - last < 14) { requestAnimationFrame(frame); return; }
+  if (tooSoon(now - last)) { requestAnimationFrame(frame); return; }
   if (dropLink && !net && menu.on() !== 'online') leaveOnline(); // they backed out before anyone joined
   lineupSeen();
   if (running && !paused && !replay && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
