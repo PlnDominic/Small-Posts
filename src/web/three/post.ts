@@ -30,6 +30,17 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   // depth of field: replays, celebrations and the squad screen only, never while you play
   const lens = new BokehPass(scene, camera, { focus: 8, aperture: 0.004, maxblur: 0.008 });
   lens.enabled = false;
+  // The lens measures distance by drawing the scene again. Haze and dust turn to face the camera
+  // only in their own shaders, so in that drawing they stood edge-on and left a line of bright
+  // specks down the picture: they sit it out.
+  const soften = lens.render.bind(lens);
+  lens.render = (...args: Parameters<typeof soften>) => {
+    const hidden: THREE.Object3D[] = [];
+    scene.traverseVisible((o) => { if (o instanceof THREE.Sprite || o instanceof THREE.Points) hidden.push(o); });
+    hidden.forEach((o) => (o.visible = false));
+    soften(...args);
+    hidden.forEach((o) => (o.visible = true));
+  };
   composer.addPass(lens);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());

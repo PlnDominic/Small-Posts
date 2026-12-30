@@ -10,7 +10,7 @@ import { rainfall, rainAt, type Weather } from './weather';
 import { street, groundPlane } from './street';
 import { props } from './props';
 import { cascades } from './shadows';
-import { loadHeads, addHead, type Heads } from './faces';
+import { loadHeads, addHead, type Heads, type Mood } from './faces';
 import { parks, type Park } from './park';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
@@ -87,7 +87,7 @@ export function buildScene(mirrors = true) {
   const players: Person[] = [], looks: Custom[] = [];
   // close-up heads: fetched once, when a match starts or the squad is opened
   let heads: Heads | null = null, fetching = false, squadOpen = false, closeUps = true;
-  const swap: (((on: boolean) => void) | null)[] = [];
+  const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
   function needHeads() {
     if (fetching) return;
     fetching = true;
@@ -99,7 +99,19 @@ export function buildScene(mirrors = true) {
   /** Replays, celebrations and the squad screen show the better heads; play does not. */
   function faces(s: State) {
     const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen);
-    swap.forEach((f) => f?.(close));
+    swap.forEach((f, i) => f?.(close, close ? mood(s, i) : undefined));
+  }
+  /** Everyone blinks in his own time; after a goal the scorers shout and grin, the others fall long-faced. */
+  function mood(s: State, i: number): Mood {
+    const every = 2.6 + (i % 5) * 0.7, t = (clock + i * 1.3) % every;
+    const after = s.phase === 'goal' && !replaying, ours = Math.floor(i / MAX_SIDE) !== s.kickoff;
+    const beat = 0.5 + 0.5 * Math.sin(clock * 5 + i);
+    return {
+      blink: t < 0.18 ? Math.sin((t / 0.18) * Math.PI) : 0,
+      shout: after && ours ? 0.45 + 0.55 * beat : 0,
+      grin: after && ours ? 0.7 : 0,
+      dismay: after && !ours ? 0.9 : 0,
+    };
   }
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
   /** Build (or rebuild) one player from how they are meant to look. */
@@ -359,6 +371,17 @@ export function buildScene(mirrors = true) {
     tag.visible = marker.visible = false;
   }
 
+  /** After the goal (and its replay): close on the man who scored, who turns to the camera. */
+  const scorerOf = (s: State) => { const who = s.players[s.scorer]!; return players[who.team * MAX_SIDE + who.slot]!; };
+  function celebrate(s: State) {
+    const man = scorerOf(s), { x, z } = man.root.position;
+    man.root.rotation.y = Math.PI / 2 - 0.3; // towards the side the match is watched from, the wall behind him
+    const head = man.bones.head.getWorldPosition(new THREE.Vector3()).y; // it rises when he jumps
+    camera.position.set(x + 2.6, head + 0.05, z + 0.3);
+    camera.lookAt(x, head - 0.22, z);
+    tag.visible = marker.visible = false;
+  }
+
   /** Behind the menus: one of your players close up, the camera drifting round them. */
   function present(i: number) {
     const p = players[i];
@@ -378,7 +401,9 @@ export function buildScene(mirrors = true) {
   /** How far off the thing worth looking at is, when the picture should have a soft background. */
   function focusOn(s: State): number | null {
     if (typeof showcase === 'number') return camera.position.distanceTo(players[showcase].root.position);
-    return (replaying && showcase === null) || (s.phase === 'goal' && showcase === null) ? camera.position.distanceTo(ball.position) : null;
+    if (showcase !== null) return null;
+    if (replaying) return camera.position.distanceTo(ball.position);
+    return s.phase === 'goal' ? camera.position.distanceTo(scorerOf(s).root.position) : null;
   }
   /** Run after the camera is placed: shadows follow it, and anything new learns to read them. */
   function light() {
@@ -386,7 +411,7 @@ export function buildScene(mirrors = true) {
     shade.update();
   }
 
-  return { scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */

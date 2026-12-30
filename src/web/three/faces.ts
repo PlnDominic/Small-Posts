@@ -9,13 +9,13 @@ import scene from '../skin/scene.json';
 const BY_FACE = ['yaw', 'kofi', 'ebo', 'kwame', 'kojo'];
 const HEAD_BONE = 4, NECK_BONE = 3;
 
-interface Data { skin: THREE.BufferGeometry; eyes: THREE.BufferGeometry; beard: THREE.BufferGeometry | null; map: THREE.Texture; tone: string; hair: string; iris: string; centres: THREE.Vector3[] }
+interface Data { skin: THREE.BufferGeometry; eyes: THREE.BufferGeometry; beard: THREE.BufferGeometry | null; teeth: THREE.BufferGeometry; tongue: THREE.BufferGeometry; map: THREE.Texture; tone: string; hair: string; iris: string; centres: THREE.Vector3[] }
 export type Heads = Map<string, Data>;
 
 function geometries(buffer: ArrayBuffer) {
-  const sizes = new Uint32Array(buffer, 0, 6);
-  let at = 24;
-  return [0, 1, 2].map((i) => {
+  const sizes = new Uint32Array(buffer, 0, 10);
+  let at = 40;
+  return [0, 1, 2, 3, 4].map((i) => {
     const verts = sizes[i * 2], count = sizes[i * 2 + 1];
     const g = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]] as const) {
@@ -24,6 +24,9 @@ function geometries(buffer: ArrayBuffer) {
     }
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(buffer, at, count), 1));
     at += count * 4;
+    // blink, shout, grin, dismay
+    g.morphAttributes.position = Array.from({ length: 4 }, () => { const a = new THREE.BufferAttribute(new Float32Array(buffer, at, verts * 3), 3); at += verts * 12; return a; });
+    g.morphTargetsRelative = true;
     return count ? g : null;
   });
 }
@@ -33,10 +36,13 @@ async function one(id: string): Promise<Data> {
   let blob = await get(`${id}.bin.gz`);
   const start = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (start[0] === 0x1f && start[1] === 0x8b) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-  const [skin, eyes, beard] = geometries(await blob.arrayBuffer());
+  const [skin, eyes, beard, teeth, tongue] = geometries(await blob.arrayBuffer());
   if (beard) { // how thick the hair is at each point travels where a painting's place would
     const at = beard.getAttribute('uv'), colour = new Float32Array(at.count * 4).fill(1);
-    for (let i = 0; i < at.count; i++) colour[i * 4 + 3] = at.getX(i);
+    for (let i = 0; i < at.count; i++) { // several shades and thicknesses, so it reads as hair and not as a stain
+      const n = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+      colour.set([0.55 + n * 1.3, 0.55 + n * 1.2, 0.55 + n * 1.1, at.getX(i) * (0.55 + 0.45 * ((n * 7) % 1))], i * 4);
+    }
     beard.setAttribute('color', new THREE.BufferAttribute(colour, 4));
   }
   const map = new THREE.Texture(await createImageBitmap(await get(`${id}.jpg`), { imageOrientation: 'flipY' }));
@@ -49,8 +55,11 @@ async function one(id: string): Promise<Data> {
     for (let i = 0; i < p.count; i++) if (Math.sign(p.getX(i)) === side) box.expandByPoint(v.fromBufferAttribute(p, i));
     return box.getCenter(new THREE.Vector3());
   });
-  return { skin: skin!, eyes: eyes!, beard, map, tone: look.tone, hair: look.hair, iris: look.iris, centres };
+  return { skin: skin!, eyes: eyes!, beard, teeth: teeth!, tongue: tongue!, map, tone: look.tone, hair: look.hair, iris: look.iris, centres };
 }
+
+/** How much of each expression a face wears, each 0 to 1. */
+export interface Mood { blink: number; shout: number; grin: number; dismay: number }
 
 export async function loadHeads(): Promise<Heads> {
   return new Map(await Promise.all(BY_FACE.map(async (id) => [id, await one(id)] as const)));
@@ -78,7 +87,7 @@ function eyeMaterial(d: Data) {
  * Give a figure its close-up head, hidden. Returns the switch between the two: with it on, the
  * light head's triangles are left out and the textured one is shown in their place.
  */
-export function addHead(person: Person, heads: Heads, look: Custom): (on: boolean) => void {
+export function addHead(person: Person, heads: Heads, look: Custom): (on: boolean, mood?: Mood) => void {
   const d = heads.get(BY_FACE[look.face] ?? BY_FACE[0])!;
   const body = person.root.children[0] as THREE.SkinnedMesh, g = body.geometry;
   const full = g.index!, bone = g.getAttribute('skinIndex'), weight = g.getAttribute('skinWeight');
@@ -102,16 +111,28 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
   // the chosen skin tone, as a tint over the painting made for this face's own tone
   const want = new THREE.Color(SKIN_TONES[look.skin]), made = new THREE.Color(d.tone);
   const tint = new THREE.Color().setRGB(Math.min(2, want.r / made.r), Math.min(2, want.g / made.g), Math.min(2, want.b / made.b));
-  const skin = new THREE.Mesh(d.skin, new THREE.MeshStandardMaterial({ map: d.map, color: tint, roughness: 0.66 }));
+  // a little of its own light, so a face turned from the sun can still be read
+  const skin = new THREE.Mesh(d.skin, new THREE.MeshStandardMaterial({ map: d.map, color: tint, roughness: 0.66, emissive: tint.clone().multiplyScalar(0.14), emissiveMap: d.map }));
   const eyes = new THREE.Mesh(d.eyes, eyeMaterial(d));
   head.add(skin, eyes);
-  if (d.beard) head.add(new THREE.Mesh(d.beard, new THREE.MeshStandardMaterial({ color: d.hair, roughness: 0.95, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false })));
+  const teeth = new THREE.Mesh(d.teeth, new THREE.MeshStandardMaterial({ color: '#c9bfae', roughness: 0.35 }));
+  const tongue = new THREE.Mesh(d.tongue, new THREE.MeshStandardMaterial({ color: '#5c2524', roughness: 0.5 }));
+  // behind the teeth, the dark of the throat: without it an open mouth looks through the head
+  d.teeth.computeBoundingBox();
+  const jaw = d.teeth.boundingBox!, span = jaw.getSize(new THREE.Vector3()), mid = jaw.getCenter(new THREE.Vector3());
+  const throat = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: '#170807' }));
+  throat.scale.set(span.x * 1.05, span.y * 1.7, span.z * 0.8);
+  throat.position.set(mid.x, mid.y - span.y * 0.15, mid.z - span.z * 0.18);
+  head.add(teeth, tongue, throat);
+  const moving = [skin, teeth, tongue];
+  if (d.beard) { const beard = new THREE.Mesh(d.beard, new THREE.MeshStandardMaterial({ color: d.hair, roughness: 0.95, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false })); head.add(beard); moving.push(beard); }
   // the hair neither casts nor takes shadow: a surface this close to the skin only speckles it
   skin.castShadow = skin.receiveShadow = eyes.receiveShadow = true;
   head.visible = false;
   const shape = person.bones.head.scale.clone();
   person.bones.head.add(head);
-  return (on) => {
+  return (on, mood) => {
+    if (on && mood) for (const m of moving) m.morphTargetInfluences!.splice(0, 4, mood.blink, mood.shout, mood.grin, mood.dismay);
     if (on === head.visible) return;
     head.visible = on;
     g.setIndex(on ? cut : full);

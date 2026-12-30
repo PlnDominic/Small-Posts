@@ -17,7 +17,7 @@ export const lookIndex = (team: number, slot: number) => (slot < 4 ? team * 4 + 
 /** Ten different people to start with. */
 export const defaults = (i: number): Custom => ({
   name: NAMES[i], number: [10, 7, 4, 8, 9, 11, 5, 6, 3, 2][i], hair: [1, 5, 0, 4, 2, 6, 3, 0, 2, 1][i], face: [0, 4, 3, 1, 2, 0, 1, 4, 2, 3][i],
-  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], boots: i % 2 ? 0 : 1,
+  skin: [2, 1, 4, 0, 3, 2, 5, 1, 3, 4][i], boots: [3, 0, 2, 4][i % 4],
 });
 
 const limits = { hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };

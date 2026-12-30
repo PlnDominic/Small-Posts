@@ -24,14 +24,24 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     every(130).forEach((p, i) => place(new THREE.IcosahedronGeometry(0.011 + rand(i) * 0.006, 0), p.clone().setY(p.y + 0.006)));
   } else if (style === 'Dreadlocks') {
     every(110).forEach((p, i) => {
-      const long = p.z > centre.z + size.z * 0.15 ? 0.022 : 0.11 + rand(i) * 0.08; // short over the face
-      const g = new THREE.CylinderGeometry(0.0062, 0.004, long, 6, 4);
+      // short knots over the face, long locks behind
+      if (p.z > centre.z + size.z * 0.08) { place(new THREE.IcosahedronGeometry(0.0085 + rand(i) * 0.004, 1), p.clone().setY(p.y + 0.004)); return; }
+      const long = 0.11 + rand(i) * 0.08;
+      // thick at the root, fine at the tip
+      const g = new THREE.CylinderGeometry(0.0058, 0.0016, long, 6, 5);
       g.translate(0, -long / 2, 0);
       // each lock hangs in its own slight curve
-      const at = g.attributes.position, bend = (rand(i + 7) - 0.5) * 0.5, out = (rand(i + 19) - 0.5) * 0.5;
-      for (let k = 0; k < at.count; k++) { const t = -at.getY(k) / long; at.setX(k, at.getX(k) + bend * t * t * long); at.setZ(k, at.getZ(k) + out * t * t * long); }
+      const at = g.attributes.position, bend = (rand(i + 7) - 0.5) * 1.1, out = (rand(i + 19) - 0.5) * 0.9;
+      for (let k = 0; k < at.count; k++) { const t = -at.getY(k) / long; at.setX(k, at.getX(k) + (bend * t * t + 0.07 * Math.sin(t * 7 + i)) * long); at.setZ(k, at.getZ(k) + (out * t * t + 0.07 * Math.cos(t * 6 + i)) * long); }
       g.computeVertexNormals();
       g.rotateX((p.z - centre.z) * -2.4); g.rotateZ((p.x - centre.x) * 2.4);
+      // swing out from the scalp before falling, so a lock lies over the head and not through it
+      const away = new THREE.Vector2(p.x - centre.x, Math.min(0, p.z - centre.z)).normalize();
+      for (let k = 0; k < at.count; k++) {
+        const t = THREE.MathUtils.clamp(Math.hypot(at.getX(k), at.getY(k), at.getZ(k)) / long, 0, 1), swing = Math.sin(t * Math.PI * 0.5) * long * 0.3;
+        at.setXYZ(k, at.getX(k) + away.x * swing, at.getY(k), at.getZ(k) + away.y * swing);
+      }
+      g.computeVertexNormals();
       place(g, p);
     });
   } else {

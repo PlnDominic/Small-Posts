@@ -62,7 +62,7 @@ const FIT = {
 for (const p of PEOPLE) {
   for (const [shape, amount] of Object.entries(FIT[p.id].nose)) p.shape.push(['nose/nose-' + shape, amount * 0.55]);
   const { mouth: [back, wide, thin, upper, lower], head: [brow, tall], eyes: [open, size, apart] } = FIT[p.id];
-  p.shape.push(['mouth/mouth-scale-depth-decr', 0.45], ['mouth/mouth-trans-backward', back], ['mouth/mouth-scale-horiz-incr', wide + 0.4], ['mouth/mouth-upperlip-width-incr', wide], ['mouth/mouth-lowerlip-width-incr', wide + 0.2], ['mouth/mouth-cupidsbow-incr', 0.8], ['mouth/mouth-scale-vert-decr', thin],
+  p.shape.push(['mouth/mouth-scale-depth-decr', 0.45], ['mouth/mouth-trans-backward', back], ['mouth/mouth-scale-horiz-incr', wide + 0.4], ['mouth/mouth-upperlip-width-incr', wide], ['mouth/mouth-lowerlip-width-incr', wide + 0.2], ['mouth/mouth-cupidsbow-incr', 0.8], ['mouth/mouth-angles-up', 1.3], ['mouth/mouth-scale-vert-decr', thin],
     ['mouth/mouth-upperlip-volume-decr', upper], ['mouth/mouth-lowerlip-volume-decr', lower], ['forehead/forehead-scale-vert-decr', brow], ['head/head-scale-vert-decr', tall],
     ...both('eyes/?-eye-height2-incr', open), ...both('eyes/?-eye-height1-incr', open * 0.5), ...both('eyes/?-eye-height3-incr', open * 0.4),
     ...both(size < 0 ? 'eyes/?-eye-scale-decr' : 'eyes/?-eye-scale-incr', Math.abs(size)), ...both(apart < 0 ? 'eyes/?-eye-trans-in' : 'eyes/?-eye-trans-out', Math.abs(apart)));
@@ -371,6 +371,22 @@ function lipHeight(pos, [, , , upper, lower]) {
   }
 }
 
+/** Blink, shout, grin and dismay: how far each vertex of the base mesh moves, in MakeHuman's decimetres. */
+const EXPRESSIONS = [
+  [['eye-left-closure', 1], ['eye-right-closure', 1]],
+  [['mouth-open', 1], ['eyebrows-left-up', 0.4], ['eyebrows-right-up', 0.4]],
+  [['mouth-corner-puller', 0.9], ['mouth-open', 0.25], ['eye-left-slit', 0.4], ['eye-right-slit', 0.4]],
+  [['eyebrows-left-inner-up', 1], ['eyebrows-right-inner-up', 1], ['mouth-depression', 0.8]],
+].map((list) => {
+  const out = {};
+  for (const [name, amount] of list)
+    for (const [i, x, y, z] of target('expression/units/african/' + name)) {
+      const d = (out[i] ??= [0, 0, 0]);
+      d[0] += x * amount; d[1] += y * amount; d[2] += z * amount;
+    }
+  return out;
+});
+
 /**
  * A head for the game's close-ups: the coarse mesh above the collar, measured from the head joint
  * so it sits on the game's own skeleton, the eyes, and the beard as a second surface off the skin.
@@ -381,7 +397,7 @@ function gameHead(person, shaped, f0) {
   const flat = flatten(loFaces), nrm = normals(shaped, [...flat.index[0], ...flat.index[1]].map((i) => flat.vert[i]));
   const long = (v) => Math.max(masks[v][8] * cut[1], masks[v][10] * cut[3]); // a moustache is thin enough to be paint alone
   const part = (tris, keep, lift, paint) => {
-    const seen = new Map(), position = [], normal = [], uv = [], index = [];
+    const seen = new Map(), position = [], normal = [], uv = [], index = [], from = [];
     for (let i = 0; i < tris.length; i += 3) {
       const t = [tris[i], tris[i + 1], tris[i + 2]];
       if (!(paint ? t.some : t.every).call(t, (x) => keep(flat.vert[x]))) continue;
@@ -391,21 +407,43 @@ function gameHead(person, shaped, f0) {
           seen.set(x, position.length / 3);
           for (let k = 0; k < 3; k++) { position.push(p[k] - origin[k] + nrm[v][k] * out); normal.push(nrm[v][k]); }
           uv.push(...(paint ? [paint(v), 0] : flat.uv[x]));
+          from.push(v);
         }
         index.push(seen.get(x));
       }
     }
-    return { position, normal, uv, index };
+    // how each point moves for each expression, from MakeHuman's own units
+    const moves = EXPRESSIONS.map((e) => from.flatMap((v) => (e[v] ? e[v].map((x) => x / 10) : [0, 0, 0])));
+    return { position, normal, uv, index, moves };
   };
   // the neck stands a hair proud so that it covers the game figure's own
   const skin = part(flat.index[0], (v) => shaped[v][1] > low, (v) => (shaped[v][1] < low + 0.45 ? 0.0025 : 0));
   const eyes = part(flat.index[1], () => true, () => 0);
   // see-through where the hair is short, so it has no edge
   const beard = part(flat.index[0], (v) => long(v) > 0.0012 && shaped[v][1] > low, (v) => 0.0006 + long(v) * 0.7, (v) => smooth(0.0004, 0.004, long(v)));
+  // teeth and tongue, so an open mouth has something in it
+  const inside = (names) => {
+    const own = flatten(names.flatMap((g) => groups[g].map((f) => ({ v: f.map((c) => c[0]), t: f.map((c) => c[1] ?? 0), part: 0 }))));
+    const whole = normals(shaped, own.index[0].map((i) => own.vert[i]));
+    const seen = new Map(), position = [], normal = [], uv = [], index = [], from = [];
+    for (const x of own.index[0]) {
+      if (!seen.has(x)) {
+        const v = own.vert[x], p = M(shaped[v], f0);
+        seen.set(x, position.length / 3);
+        for (let k = 0; k < 3; k++) { position.push(p[k] - origin[k]); normal.push(whole[v][k]); }
+        uv.push(0, 0);
+        from.push(v);
+      }
+      index.push(seen.get(x));
+    }
+    const moves = EXPRESSIONS.map((e) => from.flatMap((v) => (e[v] ? e[v].map((x) => x / 10) : [0, 0, 0])));
+    return { position, normal, uv, index, moves };
+  };
+  const teeth = inside(['helper-upper-teeth', 'helper-lower-teeth']), tongue = inside(['helper-tongue']);
   const bytes = [], sizes = [];
-  for (const m of [skin, eyes, beard]) {
+  for (const m of [skin, eyes, beard, teeth, tongue]) {
     sizes.push([m.position.length / 3, m.index.length]);
-    for (const a of [Float32Array.from(m.position), Float32Array.from(m.normal), Float32Array.from(m.uv), Uint32Array.from(m.index)]) bytes.push(Buffer.from(a.buffer));
+    for (const a of [Float32Array.from(m.position), Float32Array.from(m.normal), Float32Array.from(m.uv), Uint32Array.from(m.index), ...m.moves.map((x) => Float32Array.from(x))]) bytes.push(Buffer.from(a.buffer));
   }
   const unshaped = morph(person.shape);
   const centre = ['L', 'R'].map((s) => { const c = M(joint(unshaped, 'eye.' + s), f0); return c.map((x, k) => x - origin[k]); });

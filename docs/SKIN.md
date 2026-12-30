@@ -47,3 +47,10 @@ projection, and baking of normal, occlusion, height and colour with lighting rem
 - `src/web/three/faces.ts` fetches them after a match starts or when the squad is opened, never at first load, and shows them in replays, celebrations and the squad screen (High, or Auto while the phone keeps up). Normal play keeps the light heads.
 - The player's chosen face picks the head, the chosen skin tone tints it, and the chosen hairstyle stays.
 - These heads use the game's ordinary lighting, not the test scene's skin shader. The single-file copy has no head files and keeps the light heads.
+
+## Expressions
+
+Each game head carries four shapes made from MakeHuman's CC0 expression units (`EXPRESSIONS` in
+`scripts/build-skin.mjs`): blink, shout, grin and dismay, with teeth, tongue and a dark throat for the
+open mouth. In replays and on the squad screen the players blink. After the goal (and its replay) the
+camera closes on the scorer, whose side shouts and grins while the other side looks down.

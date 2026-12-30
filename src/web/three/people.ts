@@ -115,7 +115,7 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
     c.copy(list[r]).multiplyScalar(r === 7 || r === 8 ? 0.85 : (0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
     if (r === 5 && look.style === 'Skin fade') c.lerp(list[0], Math.max(0, Math.min(1, (p.hairTop - y - 0.035) / 0.05))); // fades into the skin at the sides
     if (r === 5 && look.style === 'Waves') c.multiplyScalar(1 + 0.9 * Math.max(0, Math.sin((z * 1.6 + Math.abs(x)) * 260)));
-    if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15)); // sand on socks and boots
+    if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15) * (r === 4 ? 0.35 : 1)); // sand on socks, a little on boots
     out.set([c.r, c.g, c.b], i * 3);
     if (r === 1) c.copy(second).multiplyScalar((0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
     trim.set([c.r, c.g, c.b, cut], i * 4);
