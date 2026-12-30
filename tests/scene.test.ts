@@ -129,6 +129,13 @@ it('keeps your player clear of the foot of the screen and brings the goal into v
 it('switches park and time of day, and shows only the players in the match', () => {
   const world = buildScene(false);
   world.setAspect(0.55);
+  world.setPark('astro', true);
+  const pitch = world.scene.getObjectByName('ground') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  const dim = pitch.material.userData.lineDim;
+  expect(dim.value).toBeGreaterThan(0);
+  expect(dim.value).toBeLessThan(1);
+  world.setPark('astro', false);
+  expect(dim.value).toBe(0);
   for (const teamSize of [1, 5]) {
     const s = createState('normal', Math.random, { ...createState().rules, teamSize });
     for (const park of ['astro', 'clay', 'sand'] as const) { world.setPark(park, park === 'astro'); world.update(s, 0.016, true); }
@@ -228,4 +235,30 @@ it('uses a reduced match face and the same animated portrait on each return to t
     show(true, mood);
     expect(portrait.geometry).toBe(detail);
   });
+});
+
+it('keeps the neckline and waistband closed as the shirt moves', () => {
+  const p = person({ shirt: '#fff', shorts: '#222', skin: '#75442a', number: 10, shoes: BOOTS[7] });
+  const body = p.root.children[0] as THREE.SkinnedMesh;
+  const pos = body.geometry.attributes.position;
+  const regions: Uint8Array = p.root.userData.region;
+  const key = (i: number) => [pos.getX(i), pos.getY(i), pos.getZ(i)].join();
+  const shirt = new Map<string, number>();
+  regions.forEach((r, i) => { if (r === 1) shirt.set(key(i), i); });
+  const seams: [number, number][] = [];
+  regions.forEach((r, i) => {
+    const other = shirt.get(key(i));
+    if (other !== undefined && (r === 2 || (r === 0 && Math.abs(pos.getX(i)) < .12))) seams.push([i, other]);
+  });
+  for (const region of [0, 2]) expect(seams.filter(([i]) => regions[i] === region).length).toBeGreaterThan(20);
+  const idle = body.morphTargetInfluences!.slice();
+  for (const motion of [{ speed: 7, stride: 1.5 }, { kick: .6 }]) {
+    pose(p, motion);
+    p.root.updateMatrixWorld(true);
+    expect(body.morphTargetInfluences).not.toEqual(idle);
+    for (const [a, b] of seams) {
+      const vertex = (i: number) => body.getVertexPosition(i, new THREE.Vector3());
+      expect(vertex(a).distanceTo(vertex(b))).toBeLessThan(.00001);
+    }
+  }
 });

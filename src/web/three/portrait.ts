@@ -75,12 +75,14 @@ export function sculpt(look: Custom, lightweight = false) {
     pos.push(x*.001,y*.001,z*.001);
     rgb.push(tint.r,tint.g,tint.b);
     uv.push(u,v);
-    const lip = smooth(z, 69, 87)*gauss(x/34)*gauss((y+41)/15);
-    const corners = smooth(z,68,85)*gauss((abs(x)-mouth)/14)*gauss((y+41)/20);
+    const lip = smooth(z, 69, 87)*gauss(x/34)*gauss((y-mouthY)/15);
+    const cheek = smooth(z,45,80)*gauss((abs(x)-38)/21)*gauss((y+14)/20);
+    const browLift = smooth(z,55,83)*gauss((abs(x)-eye)/20)*gauss((y-eyeY-brow)/8);
+    const corners = smooth(z,68,85)*gauss((abs(x)-mouth)/14)*gauss((y-mouthY)/20);
     moves[0].push(0,blink*.001,0);
-    moves[1].push(0, -.012*lip*smooth(-y,39,44),0);
-    moves[2].push(.002*corners*Math.sign(x), .0045*corners, .001*corners);
-    moves[3].push(0,-.004*corners,0);
+    moves[1].push(0, -.012*lip*smooth(mouthY-y,-2,3)+.002*browLift,0);
+    moves[2].push(.002*corners*Math.sign(x), .0045*corners+.002*cheek, .001*corners+.0015*cheek);
+    moves[3].push(0,-.004*corners-.0025*browLift,0);
   }
   function grid(cols: number, rows: number, fn: (u: number,v: number)=>void, reverse=false) {
     if (lightweight && cols <= 36) {
@@ -115,7 +117,9 @@ export function sculpt(look: Custom, lightweight = false) {
     const dx=abs(x)-eye, dy=y-eyeY;
     const orbit=front?gauss(dx/21)*gauss(dy/13):0;
     const side=front?gauss((abs(x)-10)/5)*gauss((y-5)/21):0;
-    const shade = 1-.27*orbit-.12*side-.2*gauss((y+23)/4)*gauss(x/19)-.24*gauss((y+55)/4)*gauss(x/18);
+    const lowerLid = front ? gauss(dx/15)*gauss((dy+7-.009*dx*dx)/1.9) : 0;
+    const philtrum = front ? gauss(x/3)*gauss((y-mouthY-10)/5) : 0;
+    const shade = 1-.11*lowerLid-.09*philtrum-.27*orbit-.12*side-.2*gauss((y+23)/4)*gauss(x/19)-.24*gauss((y+55)/4)*gauss(x/18);
     const tone=skin.clone().multiplyScalar(shade*(1+.035*(noise(pos.length)-.5)));
     if (front) {
       tone.lerp(colour('#cb7050'),.055*gauss((abs(x)-43)/18)*gauss((y+2)/14));
@@ -130,7 +134,7 @@ export function sculpt(look: Custom, lightweight = false) {
   });
   // A short neck insert bridges the moving jaw to the skinned collar below.
   grid(28, 4,(u,v)=>{
-    const a=2*PI*u, radius=45+6*sin(v*PI);
+    const a=2*PI*u, radius=36+9*smooth(v,0,.55)+6*sin(v*PI);
     point(radius*sin(a), -107+77*v, -28+radius*cos(a), skin.clone().multiplyScalar(.84-.32*v));
   });
   for (const side of [-1,1]) {
@@ -156,7 +160,7 @@ export function sculpt(look: Custom, lightweight = false) {
     grid(24,8,(u,v)=>{
       const t=u*2-1,{x,w,low,high}=lid(t), y=low+(high-low)*v;
       const z=depth(x,y)+1.05+w*(1.45+1.3*sin(PI*v));
-      const pale=colour('#fff6f0').multiplyScalar((.5+.36*sin(PI*v))*(.62+.38*w));
+      const pale=colour('#f6eae3').multiplyScalar((.47+.35*sin(PI*v))*(.58+.42*w)*(1-.28*v*v));
       point(x,y,z,pale,low-y, .5+(x-side*eye)/37,.5+(y-eyeY-.5)/37);
     },side<0);
     for (const upper of [false,true]) {
@@ -249,7 +253,7 @@ export function eyeMap() {
     c.beginPath();c.moveTo(128+24*sin(a),128+24*cos(a));c.lineTo(128+r*sin(a),128+r*cos(a));c.stroke();
   }
   c.fillStyle='white';
-  for(const [x,y,r] of [[115,111,7],[128,107,3],[148,143,2]]){
+  for(const [x,y,r] of [[115,111,5],[125,108,2],[148,143,1.5]]){
     c.beginPath(); c.arc(x,y,r,0,2*PI); c.fill();
   }
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;

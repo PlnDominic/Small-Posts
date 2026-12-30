@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CLIPS, type Clip } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
-import { tailor } from './tailoring';
+import { collarHeight, tailor } from './tailoring';
 import { footballBoot } from './boots';
 import { hairStyle, print } from './hair';
 import { badge, lettering } from './badges';
@@ -43,7 +43,7 @@ function parts(shape: Shape, lod: number): Parts {
       ao: Array.from(bytes(l.o), (x) => x / 255),
       index: Array.from(new Uint16Array(bytes(l.i).buffer)),
     };
-    even(m);
+    even(m, shape === 'player');
     const near = lod === 0 && data.lods.length > 1;
     if (near && fine) {
       const neck = data.joints[BONE_NAMES.indexOf('head')][1] - 0.05, at = m.position;
@@ -80,7 +80,7 @@ function parts(shape: Shape, lod: number): Parts {
  * Straighten the edges where one region meets another (collar, sleeves, hems, waist, sock tops,
  * hairline), which the thinning left jagged, and soften the creases in the surface's shading.
  */
-function even(m: Raw) {
+function even(m: Raw, player: boolean) {
   const id = new Map<string, number>(), of: number[] = [], copies: number[][] = [];
   for (let v = 0; v < m.region.length; v++) {
     const key = m.position.slice(v * 3, v * 3 + 3).map((x) => x.toFixed(4)).join();
@@ -103,6 +103,32 @@ function even(m: Raw) {
   let at = copies.map((c) => [0, 1, 2].map((k) => m.position[c[0]! * 3 + k]!));
   for (let pass = 0; pass < 4; pass++)
     at = at.map((p, i) => (hem[i]!.size === 2 && !eye(i) ? p.map((x, k) => x * 0.5 + [...hem[i]!].reduce((s, j) => s + at[j]![k]!, 0) / 4) : p));
+  // Project both sides of each cut onto a continuous curve. Keep the
+  // nearest row on either side from crossing the seam when it moves.
+  if (player) copies.forEach((vertices, i) => {
+    const [x, y, z] = at[i];
+    const waist = Math.abs(y - 1.01) < .034 && Math.abs(x) < .21;
+    const collar = y > 1.51 && y < 1.59 && Math.abs(x) < .115;
+    if (!waist && !collar) return;
+    const edge = waist ? 1.009 + .003 * (x / .18) ** 2
+      : collarHeight(z);
+    const shirt = vertices.some(v => m.region[v] === 1);
+    const other = vertices.some(v => m.region[v] === (waist ? 2 : 0));
+    if (!shirt && !other) return;
+    const above = shirt === waist;
+    at[i][1] = shirt && other ? edge : above ? Math.max(y, edge + .002) : Math.min(y, edge - .002);
+    // Bind both sides to the same torso bones, including the ribbed band.
+    // Different shoulder and thigh weights otherwise pull the edge into points.
+    const offset = at[i][1] - edge;
+    if (Math.abs(offset) > (waist ? .015 : .022)) return;
+    const lower = waist ? BONE_NAMES.indexOf('pelvis') : BONE_NAMES.indexOf('chest');
+    const upper = waist ? BONE_NAMES.indexOf('spine') : BONE_NAMES.indexOf('neck');
+    const mix = .45 + offset * 13;
+    for (const v of vertices) {
+      m.bone.splice(4 * v, 4, lower, upper, 0, 0);
+      m.weight.splice(4 * v, 4, 1 - mix, mix, 0, 0);
+    }
+  });
   const normal = copies.map((c) => [0, 1, 2].map((k) => c.reduce((s, v) => s + m.normal[v * 3 + k]!, 0) / c.length));
   copies.forEach((c, i) => {
     const n = [0, 1, 2].map((k) => normal[i]![k]! * 0.5 + [...next[i]!].reduce((s, j) => s + normal[j]![k]!, 0) / (next[i]!.size || 1) * 0.5);
@@ -260,6 +286,28 @@ export interface Person {
   chestAt: THREE.Vector3; // where the chest bone rests
 }
 
+// Shared rest-space folds, animated before skinning. The waistband,
+// lettering and neckline remain pinned to the underlying body.
+const ripples = new WeakMap<Parts, THREE.BufferAttribute[]>();
+function shirtFolds(p: Parts) {
+  const cached = ripples.get(p);
+  if (cached) return cached;
+  const waves = [0, Math.PI / 2].map(phase => {
+    const delta = new THREE.BufferAttribute(new Float32Array(3 * p.region.length), 3);
+    p.region.forEach((r, i) => {
+      const y = p.position.getY(i);
+      if (r !== 1 || y <= 1.025 || y >= 1.255) return;
+      const x = p.position.getX(i);
+      const envelope = Math.sin(Math.PI * (y - 1.025) / .23) ** 2;
+      const lift = .005 * envelope * Math.sin(47*y + 12*x + phase);
+      delta.setXYZ(i, lift * p.normal.getX(i), 0, lift * p.normal.getZ(i));
+    });
+    return delta;
+  });
+  ripples.set(p, waves);
+  return waves;
+}
+
 export function person(look: Look): Person {
   const shape = SHAPES.find((s) => s.name === (look.shape ?? 'player'))!;
   const p = parts(shape.name as Shape, look.far && shape.lods.length > 1 ? 1 : 0);
@@ -296,6 +344,10 @@ export function person(look: Look): Person {
     rest[lower].setFromUnitVectors(fore, hang);
   }
 
+  if (shape.name === 'player' && look.number && !look.far) {
+    geometry.morphTargetsRelative = true;
+    geometry.morphAttributes.position = shirtFolds(p);
+  }
   const mesh = new THREE.SkinnedMesh(geometry, skinMaterial);
   mesh.add(list[0]);
   mesh.bind(new THREE.Skeleton(list));
@@ -528,6 +580,14 @@ function blended(p: Person, k: number, set: () => void) {
 }
 
 export function pose(p: Person, o: Pose) {
+  const cloth = (p.root.children[0] as THREE.SkinnedMesh).morphTargetInfluences;
+  if (cloth) {
+    const stride = o.stride ?? 0, kick = o.kick ?? 0;
+    const phase = o.move ? o.move.u * 2 * Math.PI : stride + kick * Math.PI + (o.t ?? 0) * 1.9;
+    const amount = o.move ? .7 : .14 + .86 * Math.min(1, (o.speed ?? (o.run ?? 0) * 6) / 6 + Math.sin(kick * Math.PI));
+    cloth[0] = amount * Math.cos(phase);
+    cloth[1] = amount * Math.sin(phase);
+  }
   if (o.move) {
     apply(p, read(now, o.move.clip, o.move.u, false), true);
     p.bones.pelvis.position.y = now[HIGH];

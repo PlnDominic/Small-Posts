@@ -1,6 +1,6 @@
 """The app icon and the link picture, drawn from scratch: a small white pipe goal and a ball on red
 earth at evening. Run from the repo: python scripts/build-icons.py <street-render.png> <player-with-alpha.png>"""
-import math, sys
+import math, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 
 S = 2048  # drawn large, then scaled down for clean edges
@@ -93,7 +93,5 @@ def share(render, player):
     d.text((56, 582), 'by Ecstasy Technologies', font=face('Regular', 28), fill=(232, 220, 204))
     return im
 
-big = icon()
-for name, size in (('icon-512.png', 512), ('icon-192.png', 192), ('apple-touch-icon.png', 180), ('favicon.png', 48)):
-    big.resize((size, size), Image.LANCZOS).save('public/' + name, optimize=True)
+subprocess.run(['node', 'scripts/goal-icon.mjs'], check=True)
 share(sys.argv[1], sys.argv[2]).save('public/share.jpg', quality=86)

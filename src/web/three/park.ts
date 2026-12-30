@@ -54,6 +54,7 @@ export function parks(scene: THREE.Scene) {
   function apply(park: Park, night: boolean) {
     let m = floors.get(park);
     if (!m) floors.set(park, (m = ground(52, 72, HX + 1.2, pitchLines(), 768, park)));
+    if (park === 'astro') m.userData.lineDim.value = night ? .54 : 0;
     floor.material = m;
     cage.visible = park === 'astro';
     lamps.visible = park === 'astro' || night;

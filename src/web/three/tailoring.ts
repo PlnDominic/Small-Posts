@@ -146,6 +146,7 @@ function jersey(look: Look, base: THREE.MeshStandardMaterial) {
 }
 
 // Every player using the same rest mesh shares the same shirt coordinates.
+export const collarHeight = (z: number) => 1.563 - (z > .03 ? 3.4 : 1.15) * (z - .03) ** 2;
 const shirtMaps = new WeakMap<Uint8Array, THREE.BufferAttribute>();
 function shirtMap(p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, region: Uint8Array) {
   const saved = shirtMaps.get(region);
@@ -168,7 +169,10 @@ function shirtMap(p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, r
     if (y > 1.2) for (const v of edge) d = Math.min(d, point.distanceTo(v));
     const sleeve = Math.abs(x) > .205;
     const u = sleeve ? Math.sign(x) * (232 - 800 * d) : x * 600;
-    const v = !sleeve && y > 1.46 ? Math.min((1.6 - y) * 600, 3 + d * 660) : (1.6 - y) * 600;
+    const neckDrop = collarHeight(z) - y;
+    const v = !sleeve && y > 1.46 && Math.abs(x) < .115
+      ? Math.min((1.6 - y) * 600, 3 + Math.max(0, neckDrop) * 850 + Math.max(0, Math.abs(x) - .095) * 670)
+      : (1.6 - y) * 600;
     uv.setXY(i, .5 + u / 512, 1 - v / 512);
   });
   shirtMaps.set(region, uv);
@@ -198,7 +202,10 @@ function longSleeves(g: THREE.BufferGeometry, region: Uint8Array, skin: string) 
     kitTrim.setXYZW(i, sleeve.r * shade, sleeve.g * shade, sleeve.b * shade, 8);
     if (t > .275) return;
     surface.setXY(i, .86, 0);
-    const lift = (.007 + .0025 * wrinkle) * THREE.MathUtils.smoothstep(t, -.17, -.09);
+    // The split at the upper arm ends 26 mm before the elbow plane.
+    // Ease out from that join and back to zero at the wrist.
+    const lift = (.007 + .0025 * wrinkle) * THREE.MathUtils.smoothstep(t, -.02, .05)
+      * (1 - THREE.MathUtils.smoothstep(t, .25, .275));
     n.fromBufferAttribute(normal, i).multiplyScalar(lift);
     position.setXYZ(i, position.getX(i) + n.x, position.getY(i) + n.y, position.getZ(i) + n.z);
   });
@@ -228,7 +235,7 @@ export function tailor(mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshS
       if (r !== 1 && r !== 2 && !leg) continue;
     }
     const shade = color.getX(i) / red[r];
-    const fold = r === 1 && y < 1.3 ? .005 * Math.sin(y * 69 + x * 9 + Math.sin(x * 14)) * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 1) / .30, 0, 1)) : 0;
+    const fold = r === 1 && y < 1.3 ? .005 * Math.sin(y * 69 + x * 9 + Math.sin(x * 14)) * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 1.025) / .275, 0, 1)) : 0;
     const light = THREE.MathUtils.clamp(shade + fold * 12, .38, 1);
     color.setXYZ(i, light, light, light);
     if (fold) p.setZ(i, z + Math.sign(z - .03) * fold);

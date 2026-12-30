@@ -115,12 +115,18 @@ export function ground(W: number, D: number, redFrom: number, lines: Line[], res
   const material = new THREE.MeshStandardMaterial({ map, normalMap: bumps, roughness: turf ? 0.82 : 0.96, normalScale: new THREE.Vector2(turf ? 0.4 : 1, turf ? 0.4 : 1) });
   // one painting cannot hold sand grains for a whole pitch: a small tile of them is laid over it
   const grains = texture(256, 256, (u, v, px, py) => { const k = 205 + (noise(u, v, 64, 51) - 0.5) * 70 + (hash(px, py, 52) - 0.5) * 60 + (hash(px >> 2, py >> 2, 53) > 0.95 ? -55 : 0); return [k, k, k]; }, false);
+  // The red channel separates the white paint from even the brightest
+  // grass blades. Fade only the paint, sharing one texture across both times.
+  const lineDim = new THREE.Uniform(0);
+  if (turf) material.userData.lineDim = lineDim;
   material.userData.detail = { map: grains, repeat: [W / 2.2, D / 2.2] };
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.lineDim = lineDim;
     shader.uniforms.grains = { value: grains };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D grains;')
-      .replace('#include <map_fragment>', `#include <map_fragment>\n      diffuseColor.rgb *= texture2D(grains, vMapUv * vec2(${(W / 2.2).toFixed(2)}, ${(D / 2.2).toFixed(2)})).r * 1.25;`);
+      .replace('#include <common>', '#include <common>\nuniform sampler2D grains; uniform float lineDim;')
+      .replace('#include <map_fragment>', `#include <map_fragment>\n      diffuseColor.rgb *= 1.0 - lineDim * smoothstep(.11, .46, diffuseColor.r);
+      diffuseColor.rgb *= texture2D(grains, vMapUv * vec2(${(W / 2.2).toFixed(2)}, ${(D / 2.2).toFixed(2)})).r * 1.25;`);
   };
   return material;
 }
