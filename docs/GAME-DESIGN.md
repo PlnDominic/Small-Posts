@@ -279,3 +279,9 @@ No new buttons. Slide up off Shoot for a chip; slide up off Pass for a skill mov
 the ball over them, any other way cuts past). With the ball in the air nearby, Shoot reads Head or Volley
 and Pass reads Nod on; a press up to half a second early still counts. Keys: U chip, I skill. Computer
 players use all of them.
+
+## Penalty shootout
+
+Game modes, two tiles. With a keeper: from the spot, you shoot and then you keep (hold the stick up or
+down and press Dive). Open goal: no keeper, from far out, where the strike has to be weighted near half
+power. Five kicks each, then one each until it is settled.

@@ -7,7 +7,7 @@ import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/onli
 import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
-import { rules, type Difficulty, type Rules } from '../game/rules';
+import { rules, difficulty, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
@@ -20,6 +20,7 @@ import { createInput } from './input';
 import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
 import { music, footsteps, groundOf } from './music';
+import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
 import { KITS, cloth, clash, theirKit, type Kit } from './kits';
@@ -117,7 +118,7 @@ const STEP = 1 / 60;
 
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
-  lesson = null; practice = null;
+  lesson = null; practice = null; shootout = null; $('game').classList.remove('pens'); view?.setPenalty(null);
   opened = false; talkUntil = 0; hush();
   if (cupMatch) { cupMatch = false; dressSides(); }
   $('rematch').textContent = 'Rematch';
@@ -157,6 +158,35 @@ function coach() {
   $('coach-text').textContent = l.rest > 0 ? (l.at >= STEPS.length ? 'The real match starts now.' : 'Next one coming.') : STEPS[at]![touchScreen ? 'touch' : 'keys'];
 }
 
+// ---- the penalty shootout ----
+let shootout: Shootout | null = null;
+function startShootout(keeper: boolean) {
+  unlockAudio();
+  surprise = Math.random();
+  dressSides();
+  lineUp();
+  shootout = newShootout(keeper); over = 0;
+  const size = keeper ? 2 : 1;
+  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), teamSize: size, away: size, halfTime: false, keeper, noKeeper: !keeper, goalHalf: 5.6 });
+  shootoutStep(shootout, state, noControls(), 0);
+  previous = current = capture(state);
+  view?.newMatch(streetSeed);
+  running = true; goals = [];
+  $('game').classList.add('pens'); view?.setPenalty(1);
+  menu.go(null);
+  input.read(false);
+}
+const marks = (kicks: number[]) => kicks.map((k) => (k ? '●' : '○')).join(' ') || '–';
+function endShootout(so: Shootout) {
+  running = false;
+  $('result').textContent = so.winner === 0 ? 'You win' : 'You lose';
+  $('final').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
+  $('custom').textContent = `On penalties, ${so.keeper ? 'with a keeper' : 'open goal from far out'}.`;
+  $('scorers').replaceChildren(...so.taken.map((k, i) => Object.assign(document.createElement('li'), { textContent: `${teamName(i)}  ${marks(k)}` })));
+  $('rematch').textContent = 'Again';
+  menu.go('full');
+}
+
 // ---- practice: free play and challenges ----
 let practice: Practice | null = null, over = 0;
 const BEST = 'small-poles-practice';
@@ -189,6 +219,7 @@ function endPractice(p: Practice) {
   $('rematch').textContent = 'Again';
   menu.go('full');
 }
+for (const [id, keeper] of [['pens-keeper', true], ['pens-open', false]] as const) $(id).addEventListener('click', () => startShootout(keeper));
 function showDrills() {
   $('drills').replaceChildren(...DRILLS.map((d) => {
     const b = document.createElement('button');
@@ -278,7 +309,7 @@ function start(again = false, teach = !learnt(), forCup = false) {
 function pause() {
   if (!running || paused) return;
   paused = !net; // a match with a friend goes on behind the menu
-  $('restart').hidden = $('subs-open').hidden = !!net;
+  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout;
   hush();
   $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
@@ -287,11 +318,12 @@ const resume = () => { paused = false; menu.go(null); input.read(false); };
 for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
 $('rematch').addEventListener('click', () => {
   if (net) { if (net.role === 'host') hostMatch(); return; }
-  if (practice) startPractice(practice.id);
+  if (shootout) startShootout(shootout.keeper);
+  else if (practice) startPractice(practice.id);
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
   else start(true);
 });
-$('restart').addEventListener('click', () => (practice ? startPractice(practice.id) : cupMatch ? startCup() : start(true, !!lesson)));
+$('restart').addEventListener('click', () => (shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
@@ -508,10 +540,15 @@ function hud() {
   $('score-them').textContent = String(state.score[1]);
   const t = Math.ceil(state.time);
   $('clock').textContent = state.suddenDeath ? 'NEXT GOAL' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  if (shootout) {
+    const n = shootout.taken[shootout.turn].length + (shootout.stage === 'after' ? 0 : 1);
+    $('clock').textContent = n > 5 ? 'SUDDEN DEATH' : `KICK ${Math.max(1, n)} OF 5`;
+    $('target').textContent = 'PENS';
+  }
   $('target').textContent = state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
-  const haveBall = !!pinned || state.ball.owner === state.players[state.active];
-  const up = haveBall ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
-  $('shoot').textContent = haveBall ? 'Shoot' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle';
+  const haveBall = !!pinned || (shootout ? shootout.turn === 0 : state.ball.owner === state.players[state.active]);
+  const up = haveBall || shootout ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
+  $('shoot').textContent = haveBall ? 'Shoot' : shootout ? 'Dive' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle';
   $('pass').textContent = haveBall ? 'Pass' : up ? 'Nod on' : 'Switch';
   $('through').textContent = 'Through';
   $('through').classList.toggle('off', !haveBall);
@@ -531,7 +568,7 @@ function hud() {
   $('banner').textContent = view && running && !replay && !lesson ? state.message : '';
   if (practice) $('banner').textContent = '';
   $('who').textContent = NAMES[0][state.players[state.active].slot];
-  const set = yourSetPiece();
+  const set = shootout ? null : yourSetPiece();
   $('kicker').hidden = !set || !!lesson || !!practice;
   coach();
   if (!set && picking) { picking = false; $('kicker-list').hidden = true; }
@@ -562,6 +599,7 @@ function tick() {
     if (replay.at >= replay.frames.length - 1) replay = null;
     return;
   }
+  if (shootout) return shoot(shootout);
   const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active])
     : state.phase === 'ready' && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
   // stick directions are screen directions: turn them by the way the camera faces
@@ -594,6 +632,20 @@ function tick() {
     history = [];
   }
   if ((state.phase as string) === 'over' && !replay) end();
+}
+
+/** One step of the shootout, in place of the match. */
+function shoot(so: Shootout) {
+  // Shoot charges your kick; while they are taking theirs it is the keeper's dive
+  const controls = input.read(so.turn === 0 && so.stage === 'aim');
+  if (view) controls.move = toPitch(controls.move, view.heading());
+  shootoutStep(so, state, controls, STEP, Object.keys(difficulty).indexOf(value('level') as string));
+  state.events.forEach((e) => play(e, so.turn === 0));
+  state.events.forEach(shout);
+  pending.push(...state.events);
+  view?.setPenalty((1 - so.turn) as 0 | 1);
+  previous = current; current = capture(state);
+  if (so.done && (over += STEP) > 1.6) endShootout(so);
 }
 
 function noteGoal() {

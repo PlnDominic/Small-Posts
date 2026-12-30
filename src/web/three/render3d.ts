@@ -218,6 +218,7 @@ export function buildScene(mirrors = true) {
   // side-on from the touchline, attacking left to right, as close as the reference video
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 130);
   const look = new THREE.Vector3(0, 0, 0);
+  let penalty: 0 | 1 | null = null; // whose goal a shootout kick is at
   let replaying = false;
   const setReplay = (on: boolean) => { replaying = on; };
   let buzz: Buzz | null = null, cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
@@ -395,15 +396,17 @@ export function buildScene(mirrors = true) {
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * (dt === 0 ? 1 : k); // a paused match still shows a camera change
     // close to either goal, pull back and slide across until the goal is in the picture
-    const goalZ = wz(goalY(at.z < 0 ? 1 : 0)), gap = Math.abs(at.z - goalZ);
+    const goalZ = wz(goalY(penalty ?? (at.z < 0 ? 1 : 0))), gap = Math.abs(at.z - goalZ);
     framing += ((1 - THREE.MathUtils.smoothstep(gap, 9, 17)) - framing) * (snap ? 1 : 1 - Math.exp(-dt * 3));
-    const need = Math.max(1, Math.min(1.5, (gap / 2 + 1.6) / (half * near)));
+    if (penalty !== null) framing = 1; // a penalty is nothing without its goal
+    const need = Math.max(1, Math.min(penalty !== null ? 2.6 : 1.5, (gap / 2 + (penalty !== null ? 4.2 : 1.6)) / (half * near)));
     const pull = near * (1 + (need - 1) * framing), room = half * pull * 0.62;
     let z = clamp((you.z + at.z) / 2 - 1, you.z - room, you.z + room); // a little ahead
     z += (clamp((goalZ + at.z) / 2, you.z - room, you.z + room) - z) * framing;
+    if (penalty !== null) z = (goalZ + at.z) / 2; // kicker and goal both, whoever you are
     look.z += (z - look.z) * k;
     // never so far across that your own player drops under the thumbs at the foot of the screen
-    look.x += (Math.max((you.x + at.x) / 2, you.x - 0.4) - look.x) * k;
+    look.x += ((penalty !== null ? at.x : Math.max((you.x + at.x) / 2, you.x - 0.4)) - look.x) * k;
     const back = distance * pull;
     camera.position.set(look.x + back, lift * pull, look.z);
     camera.lookAt(look.x - reach, 0.9, look.z);
@@ -502,7 +505,8 @@ export function buildScene(mirrors = true) {
     shade.update();
   }
 
-  return { scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  const setPenalty = (end: 0 | 1 | null) => { penalty = end; };
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -568,6 +572,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setReplay: world.setReplay,
     customise: world.customise,
     newMatch: world.newMatch,
+    setPenalty: world.setPenalty,
     setSquad: world.setSquad,
     setWeather: world.setWeather,
     setPark: world.setPark,
