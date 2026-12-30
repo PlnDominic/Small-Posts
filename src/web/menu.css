@@ -251,6 +251,6 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .row.skill > span { width: 120px; }
 .row.skill > i { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gold) calc(var(--v) * 1%), rgba(var(--tint),.18) 0); }
 .row.skill .step:disabled { opacity: .3; }
-#career-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#career-table { width: 100%; max-width: 640px; border-collapse: collapse; font-size: 13px; }
 #career-table th, #career-table td { padding: 3px 6px; text-align: left; }
 #career-table tr.you { color: var(--gold); font-weight: 800; }
