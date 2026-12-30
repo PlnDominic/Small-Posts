@@ -214,7 +214,7 @@ skipped, and replayed from Settings, Controls.
 
 If the game breaks on the live site it posts the error, the version, screen size, browser and match
 setup to `api/crash.js` (no name, no squad, no address kept), which stores it in the project's
-private Vercel Blob store `small-poles` under `crash/`, for about 90 days. Read them in the Vercel
+private Vercel Blob store `small-poles` under `crash/`, until a daily clean-up (`api/tidy.js`) removes them at 90 days. Read them in the Vercel
 dashboard under Storage. Players can switch this off (Settings, Controls), and `privacy.html` says
 all of this. Copies of the game not on `*.vercel.app` send nothing. This replaces the earlier
 position that the game collects nothing.

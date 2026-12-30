@@ -1,9 +1,8 @@
 // Takes a crash report from the game and keeps it in the project's private Vercel Blob store.
 // The store's token stays on the server (BLOB_READ_WRITE_TOKEN); nothing here is secret.
-import { put, list, del } from '@vercel/blob';
+import { put } from '@vercel/blob';
 
 const MOST = 4000; // bytes in one report
-const KEEP_DAYS = 90;
 const seen = new Map(); // per instance, forgotten when it sleeps: enough to stop one page flooding the store
 let day = '', today = 0;
 
@@ -32,14 +31,6 @@ export async function POST(request) {
     version: text(body.version, 40), screen: text(body.screen, 20), browser: text(body.browser, 250), setup: text(body.setup, 200),
   };
   await put(`crash/${report.at.replace(/[:.]/g, '-')}.json`, JSON.stringify(report, null, 1), { access: 'private', contentType: 'application/json', addRandomSuffix: true });
-  if (Math.random() < 0.05) await tidy();
   return new Response(null, { status: 204 });
 }
 
-/** Reports older than the privacy page promises are removed. */
-async function tidy() {
-  const old = Date.now() - KEEP_DAYS * 86_400_000;
-  const { blobs } = await list({ prefix: 'crash/', limit: 200 });
-  const gone = blobs.filter((b) => new Date(b.uploadedAt).getTime() < old).map((b) => b.url);
-  if (gone.length) await del(gone);
-}

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 const put = vi.fn(async () => ({}));
-vi.mock('@vercel/blob', () => ({ put, list: vi.fn(async () => ({ blobs: [] })), del: vi.fn() }));
+const del = vi.fn();
+const list = vi.fn(async () => ({ blobs: [{ url: 'old', uploadedAt: '2000-01-01' }, { url: 'new', uploadedAt: new Date().toISOString() }], hasMore: false }));
+vi.mock('@vercel/blob', () => ({ put, list, del }));
 // @ts-expect-error: plain JavaScript function, run by Vercel
 const { POST } = await import('../api/crash.js');
 
@@ -28,5 +30,14 @@ describe('crash reports', () => {
     const codes = [];
     for (let i = 0; i < 8; i++) codes.push((await call({ what: 'again' }, { ip: '4' })).status);
     expect(codes.filter((c) => c === 429).length).toBe(3);
+  });
+});
+
+describe('the daily clean-up', () => {
+  it('removes only reports past 90 days', async () => {
+    // @ts-expect-error: plain JavaScript function, run by Vercel
+    const { GET } = await import('../api/tidy.js');
+    expect((await GET()).status).toBe(204);
+    expect(del).toHaveBeenCalledWith(['old']);
   });
 });
