@@ -8,13 +8,13 @@ import { rules as defaultRules, difficulty, type Rules, type Difficulty } from '
 const r = (n: number) => Math.round(n * 100) / 100;
 const PHASES = ['ready', 'play', 'goal', 'gutter', 'goalkick', 'foul', 'half', 'over'] as const;
 const EVENTS: readonly string[] = ['kick', 'pass', 'tackle', 'post', 'net', 'goal', 'gutter', 'whistle', 'dark', 'over', 'foul', 'save', 'miss', 'head', 'volley', 'chip', 'skill'];
-const PER = 17;
+const PER = 18;
 
 export interface Snapshot { p: number[]; b: number[]; m: number[]; msg: string; e: string[]; w: number[] | null }
 
 export function pack(s: State, events: GameEvent[]): Snapshot {
   return {
-    p: s.players.flatMap((p) => [p.pos.x, p.pos.y, p.vel.x, p.vel.y, p.face.x, p.face.y, p.step, p.lunge, p.cooldown, p.stun, p.down, p.stumble, +p.slide, p.rise, p.energy, p.act, p.actT].map(r)),
+    p: s.players.flatMap((p) => [p.pos.x, p.pos.y, p.vel.x, p.vel.y, p.face.x, p.face.y, p.step, p.lunge, p.cooldown, p.stun, p.down, p.stumble, +p.slide, p.rise, p.energy, p.act, p.actT, p.shield].map(r)),
     b: [s.ball.pos.x, s.ball.pos.y, s.ball.vel.x, s.ball.vel.y, s.ball.z, s.ball.vz, s.ball.spin].map(r).concat(s.ball.owner ? s.players.indexOf(s.ball.owner) : -1, s.ball.lastTouch),
     m: [s.friend?.active ?? 0, s.score[0], s.score[1], r(s.time), PHASES.indexOf(s.phase), r(s.timer), s.kickoff, +s.suddenDeath, s.lastPlayer, s.scorer, +s.penalty],
     msg: s.message, e: events,
@@ -32,8 +32,8 @@ export function unpack(raw: unknown, s: State): boolean {
   const other = (i: number) => (Number.isInteger(i) && i >= 0 && i < n ? (i + half) % n : 0);
   const y = (v: number) => FIELD.h - v;
   for (let i = 0; i < n; i++) {
-    const [px, py, vx, vy, fx, fy, step, lunge, cooldown, stun, down, stumble, slide, rise, energy, act, actT] = d.p.slice(i * PER, (i + 1) * PER) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
-    Object.assign(s.players[other(i)]!, { pos: { x: px, y: y(py) }, vel: { x: vx, y: -vy }, face: { x: fx, y: -fy }, step, lunge, cooldown, stun, down, stumble, slide: !!slide, rise, energy, act, actT });
+    const [px, py, vx, vy, fx, fy, step, lunge, cooldown, stun, down, stumble, slide, rise, energy, act, actT, shield] = d.p.slice(i * PER, (i + 1) * PER) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+    Object.assign(s.players[other(i)]!, { pos: { x: px, y: y(py) }, vel: { x: vx, y: -vy }, face: { x: fx, y: -fy }, step, lunge, cooldown, stun, down, stumble, slide: !!slide, rise, energy, act, actT, shield });
   }
   const [bx, by, bvx, bvy, z, vz, spin, owner, last] = d.b as [number, number, number, number, number, number, number, number, number];
   Object.assign(s.ball, { pos: { x: bx, y: y(by) }, vel: { x: bvx, y: -bvy }, z, vz, spin: -spin, owner: owner < 0 ? null : s.players[other(owner)], lastTouch: last ? 0 : 1 });
@@ -56,7 +56,8 @@ export function cleanControls(raw: unknown): Controls {
   out.move = { x: x / long, y: y / long };
   out.shoot = typeof c.shoot === 'number' ? power(c.shoot) : null;
   out.pass = c.pass === true; out.through = c.through === true; out.tackle = c.tackle === true; out.swap = c.swap === true;
-  out.press = c.press === true;
+  out.press = c.press === true; out.shield = c.shield === true; out.help = c.help === true; out.run = c.run === true;
+  if (c.style === 'finesse' || c.style === 'low' || c.style === 'power') out.style = c.style;
   out.sprint = c.sprint === true; out.chip = c.chip === true; out.skill = c.skill === true; out.loft = c.loft === true; out.power = power(c.power);
   return out;
 }
@@ -68,10 +69,11 @@ export function hold(held: Controls, next: Controls): Controls {
     shoot: next.shoot ?? held.shoot, pass: next.pass || held.pass, through: next.through || held.through,
     tackle: next.tackle || held.tackle, swap: next.swap || held.swap,
     chip: next.shoot !== null ? next.chip : held.chip, skill: next.skill || held.skill,
+    run: next.run || held.run, style: next.shoot !== null ? next.style : held.style,
     loft: next.loft || (held.pass || held.through ? held.loft : false), power: next.pass || next.through ? next.power : held.power,
   };
 }
-export const used = (c: Controls): Controls => ({ ...c, shoot: null, pass: false, through: false, tackle: false, swap: false, chip: false, skill: false });
+export const used = (c: Controls): Controls => ({ ...c, shoot: null, pass: false, through: false, tackle: false, swap: false, chip: false, skill: false, run: false, style: undefined });
 
 export interface Setup {
   v: string; rules: Rules; level: Difficulty; kits: [number, number]; names: [string[], string[]];

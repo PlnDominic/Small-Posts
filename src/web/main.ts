@@ -32,8 +32,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
 const view = createView3D(canvas);
 if (!view) $('game').classList.add('flat');
-const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'), () => (duo ? KEYS.left : KEYS.one));
-const second = createInput($('pad2'), $('knob2'), $('shoot2'), $('pass2'), $('through2'), () => KEYS.right);
+const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'), $('extra'), () => (duo ? KEYS.left : KEYS.one));
+const second = createInput($('pad2'), $('knob2'), $('shoot2'), $('pass2'), $('through2'), $('extra2'), () => KEYS.right);
 
 // #frame=844x390 pins the game to that size, to look over a phone layout on a computer
 const frameSize = location.hash.match(/^#frame=(\d{3,4})x(\d{3,4})/);
@@ -93,7 +93,7 @@ function wear() {
 function apply() {
   theme();
   // changed from the pause screen: it counts at once (an online guest only draws the host's match)
-  if (net?.role !== 'guest') state.rules = { ...state.rules, assist: num('assist') === 1 };
+  if (net?.role !== 'guest') state.rules = { ...state.rules, assist: num('assist') === 1, formation: num('formation'), defence: num('defence'), attack: num('attack') };
   dressSides();
   view?.setBall(num('ball'));
   view?.setZoom(num('camera'));
@@ -117,7 +117,7 @@ const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
     ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'), poles: num('poles'),
-    keeper, noKeeper: !keeper, assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
+    keeper, noKeeper: !keeper, formation: num('formation'), defence: num('defence'), attack: num('attack'), assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
 
@@ -676,6 +676,8 @@ function hud() {
   say('pass', haveBall ? 'Pass' : up ? 'Nod on' : 'Switch');
   say('through', haveBall ? 'Through' : 'Press');
   $('through').classList.toggle('defend', !haveBall);
+  say('extra', haveBall ? 'Shield' : 'Help');
+  $('extra').classList.toggle('defend', !haveBall);
   const hold = running && !paused && !replay ? (pinned ?? input.charging()) : null;
   for (const id of ['shoot', 'pass', 'through'] as const) {
     $(id).classList.toggle('charging', hold?.kind === id);
@@ -695,6 +697,8 @@ function hud() {
     say('pass2', has ? 'Pass' : high ? 'Nod on' : 'Switch');
     say('through2', has ? 'Through' : 'Press');
     $('through2').classList.toggle('defend', !has);
+    say('extra2', has ? 'Shield' : 'Help');
+    $('extra2').classList.toggle('defend', !has);
     const his2 = running && !paused && !replay ? second.charging() : null;
     for (const id of ['shoot', 'pass', 'through'] as const) {
       $(id + '2').classList.toggle('charging', his2?.kind === id);
@@ -859,7 +863,7 @@ function steer() {
   const c = input.read(state.ball.owner === state.players[state.active]);
   if (view) c.move = toPitch(c.move, view.heading());
   c.move = { x: c.move.x, y: -c.move.y }; // the guest sees the pitch turned round
-  if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || c.skill || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
+  if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || c.skill || c.run || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
 }
 const handlers = (role: 'host' | 'guest'): Handlers => ({
   code: (code) => { $('online-code').textContent = code; $('online-status').textContent = 'Send your friend this code. Waiting for them to join...'; },

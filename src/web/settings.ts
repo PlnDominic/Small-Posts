@@ -34,6 +34,10 @@ export const OPTIONS = {
   goalkick: o('Past the goal line', 'When the attackers put it wide.', [[1, 'Goal kick'], [0, 'Play on']]),
   gutter: o('Touchline', 'Gutter on the side, or a kerb you can play off.', [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']]),
   half: o('Half-time', 'A break to rest and change players.', onOff),
+  // tactics, for your side
+  formation: o('Formation', 'Where your side lines up.', [[0, 'Balanced'], [1, 'All forward'], [2, 'Stay back'], [3, 'Wide']]),
+  defence: o('Defending', 'How your side wins it back.', [[0, 'Balanced'], [1, 'High press'], [2, 'Sit back']]),
+  attack: o('Attacking', 'How your side goes forward.', [[0, 'Balanced'], [1, 'Short passing'], [2, 'Long balls'], [3, 'Down the wings']]),
   // display
   theme: o('Theme', 'Dark or light menus. Auto follows your phone.', [[0, 'Auto'], [1, 'Dark'], [2, 'Light']], 'choices'),
   angle: o('Camera angle', 'Where you watch from. The stick always follows the screen.', [[0, 'Side on'], [1, 'Broadcast'], [2, 'Follow'], [3, 'Behind goal']]),
@@ -57,6 +61,7 @@ export type Key = keyof typeof OPTIONS;
 export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
+  tactics: ['formation', 'defence', 'attack'],
   display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'music'],
   controls: ['assist', 'buttons', 'side', 'reports'],

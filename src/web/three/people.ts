@@ -472,6 +472,11 @@ export interface Pose {
   volley?: number; // 0..1 through a volley, right leg
   cut?: number; // 0..1 through a step-over and cut
   flick?: number; // 0..1 through lifting the ball over a man
+  feint?: number; // 0..1 through dropping a shoulder one way and going the other
+  drag?: number; // 0..1 through dragging the ball back under the sole
+  nutmeg?: number; // 0..1 through sliding it between a defender's legs
+  barge?: number; // 0..1 through a shoulder challenge
+  shield?: boolean; // body between the ball and the defender
 }
 
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -711,6 +716,38 @@ export function pose(p: Person, o: Pose) {
     nudge(p, 'thighR', 0.35 * k); nudge(p, 'shinR', 1.6 * k); nudge(p, 'shinL', 0.5 * k);
     nudge(p, 'armL', -0.3 * k, out * 0.8 * k); nudge(p, 'armR', -0.3 * k, -out * 0.8 * k);
     nudge(p, 'spine', 0.2 * k);
+  }
+  const arms = Math.sign(p.bones.armL.position.x) || 1;
+  if (o.feint !== undefined) { // the shoulder dips one way, then the whole body swings back the other
+    const u = Math.min(1, o.feint), k = Math.sin(u * Math.PI), way = u < 0.45 ? 1 : -1;
+    nudge(p, 'spine', 0.12 * k, arms * way * 0.5 * k); nudge(p, 'head', 0, arms * way * 0.12 * k);
+    nudge(p, 'armL', -0.2 * k, arms * 0.6 * k); nudge(p, 'armR', 0.1 * k, -arms * 0.6 * k);
+    nudge(p, 'shinL', 0.35 * k); nudge(p, 'shinR', 0.35 * k);
+    hipY -= 0.09 * k;
+  }
+  if (o.drag !== undefined) { // sole on top of the ball, drawn back
+    const u = Math.min(1, o.drag), k = Math.sin(u * Math.PI);
+    nudge(p, 'thighR', (-0.8 + 1.1 * u) * k); nudge(p, 'shinR', (0.3 + 0.9 * u) * k); nudge(p, 'footR', -0.3 * k);
+    nudge(p, 'spine', 0.12 * k); nudge(p, 'head', 0.2 * k);
+    nudge(p, 'armL', 0, arms * 0.55 * k); nudge(p, 'armR', 0, -arms * 0.55 * k);
+  }
+  if (o.nutmeg !== undefined) { // a short jab with the inside of the boot
+    const k = Math.sin(Math.min(1, o.nutmeg) * Math.PI);
+    nudge(p, 'thighR', -0.75 * k, -arms * 0.12 * k); nudge(p, 'shinR', 0.15 * k); nudge(p, 'footR', 0.2 * k);
+    nudge(p, 'spine', 0.16 * k); nudge(p, 'armL', -0.3 * k, arms * 0.5 * k); nudge(p, 'armR', 0.3 * k, -arms * 0.3 * k);
+  }
+  if (o.barge !== undefined) { // shoulder in, arm tucked, legs braced
+    const k = Math.sin(Math.min(1, o.barge) * Math.PI);
+    nudge(p, 'spine', 0.22 * k, -arms * 0.42 * k); nudge(p, 'head', 0.1 * k, arms * 0.15 * k);
+    nudge(p, 'armL', 0, -arms * 0.2 * k); nudge(p, 'armR', 0, -arms * 0.55 * k);
+    nudge(p, 'thighL', 0, arms * 0.22 * k); nudge(p, 'shinL', 0.4 * k); nudge(p, 'shinR', 0.4 * k);
+    hipY -= 0.08 * k;
+  }
+  if (o.shield) { // low, wide and arms out to feel for them
+    nudge(p, 'armL', 0.25, arms * 0.75); nudge(p, 'armR', 0.25, -arms * 0.75);
+    nudge(p, 'thighL', -0.2, arms * 0.16); nudge(p, 'thighR', -0.2, -arms * 0.16);
+    nudge(p, 'shinL', 0.4); nudge(p, 'shinR', 0.4); nudge(p, 'spine', -0.12); nudge(p, 'head', 0.1);
+    hipY -= 0.1;
   }
   if (o.despair) {
     const out = Math.sign(p.bones.armL.position.x) || 1;

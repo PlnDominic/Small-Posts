@@ -72,8 +72,9 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
       detailed = on;
     }
     if (mood) {
-      const weights = head.morphTargetInfluences!;
-      weights[0] = mood.blink; weights[1] = mood.shout; weights[2] = mood.grin; weights[3] = mood.dismay;
+      // the light heads used in play carry no face shapes: only the close-up ones can move
+      const weights = head.morphTargetInfluences;
+      if (weights) { weights[0] = mood.blink; weights[1] = mood.shout; weights[2] = mood.grin; weights[3] = mood.dismay; }
       head.material = finishes[Math.round((mood.sweat ?? 0) * 10)];
     }
   };

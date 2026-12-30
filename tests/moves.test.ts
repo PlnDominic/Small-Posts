@@ -53,7 +53,7 @@ describe('new moves', () => {
     const s = open(); const p = me(s);
     p.pos = { x: 38, y: 80 }; p.face = { x: 0, y: -1 }; give(s, p);
     expect(skill(s, p, { x: 1, y: 0 })).toBe(true);
-    expect(p.act).toBe(3); expect(s.ball.owner).toBe(p);
+    expect(p.act).toBe(6); expect(s.ball.owner).toBe(p);
     expect(skill(s, p, { x: -1, y: 0 })).toBe(false);
     const t = open(); const q = me(t);
     q.pos = { x: 38, y: 80 }; q.face = { x: 0, y: -1 }; give(t, q);
@@ -67,7 +67,7 @@ describe('new moves', () => {
     const guest = createState('normal', seeded());
     expect(unpack(JSON.parse(JSON.stringify(pack(s, s.events))), guest)).toBe(true);
     const i = (s.players.indexOf(p) + s.players.length / 2) % s.players.length;
-    expect(guest.players[i]!.act).toBe(3);
+    expect(guest.players[i]!.act).toBe(6);
     expect(guest.events).toContain('skill');
     const c = cleanControls({ shoot: 0.5, chip: true, skill: true });
     expect(c.chip && c.skill).toBe(true);

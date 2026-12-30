@@ -429,14 +429,17 @@ export function buildScene(mirrors = true) {
       poking[i] = ease(poking[i], lunging && !p.slide ? 1 : 0);
       trapping[i] = Math.min(1, trapping[i] + dt * 3);
       pose(m, {
-        trap: trapping[i] < 1 && kicking[i] >= 1 ? trapping[i] : undefined, high: aloft[i],
+        // a cushioned or hard first touch, or a ball taken out of the air
+        trap: p.act === 9 || p.act === 10 ? done : trapping[i] < 1 && kicking[i] >= 1 ? trapping[i] : undefined, high: aloft[i] && p.act !== 9 && p.act !== 10,
         stride: phase[i], speed: gait[i], t: clock + i,
         ready: s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
         back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
         arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
         kick: kicking[i] < 1 ? kicking[i] : undefined, slide: sliding[i], poke: poking[i], fall: falling,
         stumble: p.stumble > 0 ? p.stumble / 0.5 : 0,
-        head: header, volley, cut: p.act === 3 ? done : undefined, flick: p.act === 4 ? done : undefined,
+        head: header, volley, cut: p.act === 3 || p.act === 5 ? done : undefined, flick: p.act === 4 ? done : undefined,
+        feint: p.act === 6 ? done : undefined, nutmeg: p.act === 7 ? done : undefined, drag: p.act === 8 ? done : undefined,
+        barge: p.act === 11 ? done : undefined, shield: !!p.shield,
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });

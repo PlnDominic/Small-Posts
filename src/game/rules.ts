@@ -15,6 +15,10 @@ export const rules = {
   gutter: true, // ball in the gutter: other side kicks it back in
   assist: false, // passes, control and shots helped along for people (the game turns it on unless you choose Manual)
   halfTime: true, // a break when half the time is gone, to rest and change players
+  // your side's tactics
+  formation: 0, // 0 balanced, 1 all forward, 2 stay back, 3 wide
+  defence: 0, // 0 balanced, 1 high press, 2 sit back
+  attack: 0, // 0 balanced, 1 short passing, 2 long balls, 3 down the wings
 };
 export type Rules = typeof rules;
 

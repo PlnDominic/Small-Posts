@@ -55,6 +55,7 @@
         <button id="through2" type="button">Through</button>
         <button id="shoot2" type="button">Shoot</button>
         <button id="pass2" type="button">Pass</button>
+        <button id="extra2" type="button" class="extra">Shield</button>
       </div>
     </div>
     <div id="controls">
@@ -65,6 +66,7 @@
         <button id="through" type="button">Through</button>
         <button id="shoot" type="button">Shoot</button>
         <button id="pass" type="button">Pass</button>
+        <button id="extra" type="button" class="extra">Shield</button>
       </div>
     </div>
   </div>
@@ -88,10 +90,11 @@
     </div>
 
     <div class="screen" data-screen="setup" hidden>
-      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Match setup</h2><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="match" aria-selected="true">Match</button><button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button></div></header>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Match setup</h2><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="match" aria-selected="true">Match</button><button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button><button type="button" role="tab" data-tab="tactics" aria-selected="false">Tactics</button></div></header>
       <div class="body">
         <div class="rows" data-panel="match" data-rows="match"></div>
         <div class="rows" data-panel="rules" data-rows="rules" hidden></div>
+        <div class="rows" data-panel="tactics" data-rows="tactics" hidden></div>
       </div>
       <footer><p data-help></p><button type="button" id="kickoff" class="go">Kick off</button></footer>
     </div>
@@ -110,7 +113,7 @@
         <div data-panel="controls" hidden>
           <div class="rows" data-rows="controls"></div>
           <button type="button" id="lesson" class="quiet wide">Play the first match lesson</button>
-          <p class="how">Stick to run, push it fully to sprint. With Assisted play, point roughly and tap: the pass finds your man and a shot goes for the goal. In Manual, hold Shoot for power and aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it. The bar above the buttons shows the power. Slide up off Shoot to chip the ball, slide up off Pass for a skill move: push the stick forward at a man to lift it over him, any other way to cut past. When the ball is in the air near you, Shoot becomes Head or Volley. Hold Press to chase the opponent and steal an exposed ball. Release to steer again. Tackling from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U to chip, J to pass, L for Through or Press, I for a skill move, P to pause.</p>
+          <p class="how">Stick to run, push it fully to sprint. With Assisted play, point roughly and tap: the pass finds your player and a shot goes for the goal. In Manual, hold Shoot for power and aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it.<br><b>Shooting:</b> slide up off Shoot to chip, sideways for a curling finesse shot, down for a low driven one, or hold until the bar is full for a power shot. When the ball is in the air near you, Shoot becomes Head or Volley.<br><b>Dribbling:</b> slide up off Pass. With the stick: forward at a player close by is a nutmeg, further off lifts it over them; half forward is a stepover; to the side is a body feint; back is a drag-back. No stick is a stepover on the spot.<br><b>Shield</b> (with the ball): hold it to put your body between the ball and the defender. Tap it to send your teammates running.<br><b>Without the ball:</b> hold Press to chase, hold Help to bring a second player to press. Side by side, Tackle is a shoulder challenge. Tackling from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U chip, O finesse, M low, J pass, L Through or Press, I skill, H Shield or Help, P pause.</p>
         </div>
       </div>
       <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button></footer>
@@ -194,12 +197,19 @@
       <footer><p id="subs-help"></p><button type="button" id="second" class="go">Second half</button></footer>
     </div>
 
+    <div class="screen" data-screen="tactics" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Tactics</h2></header>
+      <div class="body"><div class="rows" data-rows="tactics"></div></div>
+      <footer><p data-help></p><button type="button" class="go" data-back>Done</button></footer>
+    </div>
+
     <div class="screen" data-screen="pause" hidden>
       <h2 class="big">Paused</h2>
       <p id="pause-score"></p>
       <nav class="tiles">
         <button type="button" id="resume" class="tile main">Continue</button>
         <button type="button" id="subs-open" class="tile">Substitutions</button>
+        <button type="button" id="tactics-open" class="tile" data-open="tactics">Tactics</button>
         <button type="button" id="restart" class="tile">Start again</button>
         <button type="button" class="tile" data-open="settings">Settings</button>
         <button type="button" class="tile" data-home>Quit match</button>
