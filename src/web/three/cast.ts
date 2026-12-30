@@ -283,7 +283,7 @@ export function figure(cast: Cast, person: Person, who: string, look: Dressing):
       if (g.morphAttributes.position) { mesh.updateMorphTargets(); moving.push(mesh); }
       meshes.push(mesh); group.add(mesh);
       if (look.bib && meta.kind === 'shirt') {
-        const over = bib(g, body, { color: look.bib, name: look.name, number: look.number, backY: meta.print!.back });
+        const over = bib(g, mesh, { color: look.bib, name: look.name, number: look.number, backY: meta.print!.back });
         bibs.push(over); group.add(over);
       }
     }
