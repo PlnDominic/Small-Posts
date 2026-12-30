@@ -15,7 +15,7 @@ export const OPTIONS = {
   // match
   level: o('Opponents', 'How good the other side is.', [['small', difficulty.small.label], ['normal', difficulty.normal.label], ['senior', difficulty.senior.label], ['expert', difficulty.expert.label]]),
   // a new name, so a phone that saved the old choice starts on the timed match
-  win: o('Winner', 'Most goals when the time is up, or end early at a goal target.', [[TIMED, 'Most goals on time'], [3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
+  win: o('Winner', 'Most goals when the time is up, or end early at a goal target.', [[TIMED, 'Most goals'], [3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
   length: o('Match time', 'When time is up, more goals wins. Level? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30'], [360, '6 min']]),
   players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
   park: o('Place', 'Three parks and five towns.', PARKS),
