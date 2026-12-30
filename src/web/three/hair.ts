@@ -24,13 +24,8 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     every(130).forEach((p, i) => place(new THREE.IcosahedronGeometry(0.011 + rand(i) * 0.006, 0), p.clone().setY(p.y + 0.006)));
   } else if (style === 'Dreadlocks') {
     every(110).forEach((p, i) => {
-      // short locks over the face, brushed back; long ones behind
-      if (p.z > centre.z + size.z * 0.08) {
-        const short = new THREE.CapsuleGeometry(0.0038, 0.022 + rand(i) * 0.014, 2, 5);
-        short.translate(0, -0.02, 0); short.rotateX(1.3 + rand(i + 5) * 0.25); short.rotateY((rand(i + 3) - 0.5) * 0.8);
-        place(short, p.clone().setY(p.y + 0.005));
-        return;
-      }
+      // none over the face: there the close crop shows, and the locks fall behind it
+      if (p.z > centre.z + size.z * 0.08) return;
       const long = 0.11 + rand(i) * 0.08;
       // thick at the root, fine at the tip
       const g = new THREE.CylinderGeometry(0.0058, 0.0016, long, 6, 5);

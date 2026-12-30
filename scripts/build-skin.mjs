@@ -374,7 +374,7 @@ function lipHeight(pos, [, , , upper, lower]) {
 /** Blink, shout, grin and dismay: how far each vertex of the base mesh moves, in MakeHuman's decimetres. */
 const EXPRESSIONS = [
   [['eye-left-closure', 1], ['eye-right-closure', 1]],
-  [['mouth-open', 1], ['mouth-elevation', 0.5], ['eyebrows-left-up', 0.4], ['eyebrows-right-up', 0.4]],
+  [['mouth-open', 0.35], ['eyebrows-left-up', 0.4], ['eyebrows-right-up', 0.4]],
   [['mouth-corner-puller', 1], ['mouth-elevation', 0.35], ['mouth-open', 0.35], ['eye-left-slit', 0.9], ['eye-right-slit', 0.9],
     ['cheek/l-cheek-trans-up', 0.7], ['cheek/r-cheek-trans-up', 0.7], ['cheek/l-cheek-volume-incr', 0.5], ['cheek/r-cheek-volume-incr', 0.5]],
   [['eyebrows-left-inner-up', 1], ['eyebrows-right-inner-up', 1], ['mouth-depression', 0.8]],

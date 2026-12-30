@@ -151,9 +151,13 @@ export function dust(scene: THREE.Scene) {
     if (wait <= 0 && s.phase === 'play') {
       wait = 0.07;
       for (const p of s.players) {
-        if (Math.hypot(p.vel.x, p.vel.y) < 12) continue;
-        pos.set([wx(p.pos.x) + (Math.random() - 0.5) * 0.3, 0.12, wz(p.pos.y)], next * 3);
-        life[next] = 0.5; next = (next + 1) % N;
+        const sliding = p.lunge > 0 && p.slide;
+        if (!sliding && Math.hypot(p.vel.x, p.vel.y) < 12) continue;
+        for (let k = 0; k < (sliding ? 7 : 1); k++) { // a slide leaves a trail behind the seat
+          const back = sliding ? Math.random() * 0.8 : 0;
+          pos.set([wx(p.pos.x) - p.face.x * back + (Math.random() - 0.5) * 0.3, 0.12, wz(p.pos.y) - p.face.y * back + (Math.random() - 0.5) * 0.3], next * 3);
+          life[next] = 0.5; next = (next + 1) % N;
+        }
       }
     }
     for (let i = 0; i < N; i++) {

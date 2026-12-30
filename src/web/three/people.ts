@@ -92,7 +92,13 @@ skinMaterial.onBeforeCompile = (shader) => {
         : cut == 4 ? step(1.43, vBody.y)
         : cut == 5 ? max(step(0.285, abs(vBody.x)), step(1.49, vBody.y) * step(abs(vBody.x), 0.1))
         : cut == 6 ? smoothstep(1.4, 1.1, vBody.y) : 0.0;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb, second);`)
+      diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb, second);
+      if (cut == 9) { // a boot: dark sole, pale laces over the instep, a flash along the side
+        float laces = step(abs(vTrim.x), 0.55) * step(0.42, vTrim.y) * step(vTrim.y, 0.74) * step(0.055, vTrim.z) * step(fract(vTrim.y * 12.0), 0.5);
+        float flash = step(0.62, abs(vTrim.x)) * step(0.028, vTrim.z - vTrim.y * 0.035) * step(vTrim.z - vTrim.y * 0.035, 0.044);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.78, 0.72), max(laces, flash));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.025, 0.022, 0.02), step(vTrim.z, 0.024));
+      }`)
     .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.93 + 0.14 * grain(vBody * mix(210.0, 90.0, vSurface.y));')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       // cloth has a weave: tilt the normal by the slope of the grain
@@ -118,6 +124,8 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
   const out = new Float32Array(p.region.length * 3), c = new THREE.Color();
   const trim = new Float32Array(p.region.length * 4), second = new THREE.Color(look.trim ?? look.shirt);
   const cut = Math.max(0, PATTERNS.indexOf(look.pattern ?? 'plain'));
+  const boot = [new THREE.Box3(), new THREE.Box3()], at = new THREE.Vector3();
+  p.region.forEach((r, i) => r === 4 && boot[p.position.getX(i) > 0 ? 1 : 0]!.expandByPoint(at.fromBufferAttribute(p.position, i)));
   for (let i = 0; i < p.region.length; i++) {
     const r = p.region[i], x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
     const noise = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 63.1) * 43758.5) % 1;
@@ -129,7 +137,10 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
     if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15) * (r === 4 ? 0.35 : 1)); // sand on socks, a little on boots
     out.set([c.r, c.g, c.b], i * 3);
     if (r === 1) c.copy(second).multiplyScalar((0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
-    trim.set([c.r, c.g, c.b, cut], i * 4);
+    if (r === 4) { // across (-1..1), heel to toe (0..1), height above the sole
+      const b = boot[x > 0 ? 1 : 0]!;
+      trim.set([((x - b.min.x) / (b.max.x - b.min.x)) * 2 - 1, (z - b.min.z) / (b.max.z - b.min.z), y - b.min.y, 9], i * 4);
+    } else trim.set([c.r, c.g, c.b, cut], i * 4);
   }
   return { color: new THREE.BufferAttribute(out, 3), trim: new THREE.BufferAttribute(trim, 4) };
 }
@@ -347,6 +358,14 @@ export function pose(p: Person, o: Pose) {
   if (o.move) {
     apply(p, read(now, o.move.clip, o.move.u, false), true);
     p.bones.pelvis.position.y = now[HIGH];
+    if (o.move.clip === 'leap') { // the take's arms hang: throw them up as the hips rise
+      const k = smooth(p.hips - 0.2, p.hips + 0.12, now[HIGH]), out = Math.sign(p.bones.armL.position.x) || 1;
+      for (const [arm, fore, way] of [['armL', 'foreL', out], ['armR', 'foreR', -out]] as const) {
+        const up = q.setFromAxisAngle(Z, way * 2.4).multiply(p.rest[arm]).clone();
+        p.bones[arm].quaternion.slerp(up, k);
+        p.bones[fore].quaternion.slerp(p.rest[fore], k);
+      }
+    }
     return;
   }
   const speed = o.speed ?? (o.run ?? 0) * 6, t = o.t ?? 0;
@@ -386,7 +405,7 @@ export function pose(p: Person, o: Pose) {
       // lead leg out along the ground, the other folded flat beside it
       const out = Math.sign(p.bones.thighL.position.x) || 1;
       turn(p, 'thighR', -0.8); turn(p, 'shinR', 0.1); turn(p, 'thighL', -0.55, out * 1.15); turn(p, 'shinL', 2.1);
-      turn(p, 'armL', 0.5, 0.9); turn(p, 'armR', 0.5, -0.9); turn(p, 'chest', 0.35);
+      turn(p, 'armL', 0.3, 1.25); turn(p, 'armR', 0.3, -1.25); turn(p, 'chest', 0.35);
     });
     hipY -= 0.42 * o.slide;
   }
@@ -416,10 +435,11 @@ export function pose(p: Person, o: Pose) {
     // down fast, lie a moment, push up again; the whole body tips from the root
     const down = o.fall < 0.25 ? o.fall / 0.25 : o.fall < 0.55 ? 1 : 1 - (o.fall - 0.55) / 0.45;
     const out = Math.sign(p.bones.armL.position.x) || 1;
-    turn(p, 'armL', -2.2 * down, out * 0.5 * down); turn(p, 'armR', -2.0 * down, -out * 0.5 * down);
-    bend(p, 'foreL', 'armL', -0.5 - down * 0.4); bend(p, 'foreR', 'armR', -0.5 - down * 0.4);
+    turn(p, 'armL', -2.9 * down, out * 0.45 * down); turn(p, 'armR', -2.8 * down, -out * 0.45 * down);
+    bend(p, 'foreL', 'armL', -0.25); bend(p, 'foreR', 'armR', -0.25);
     turn(p, 'thighL', -0.2 * down); turn(p, 'thighR', -0.9 * down * (o.fall > 0.55 ? 1 : 0.3));
     turn(p, 'shinL', 0.4 * down); turn(p, 'shinR', 1.5 * down * (o.fall > 0.55 ? 1 : 0.4));
+    if (o.fall < 0.55) { turn(p, 'footL', 1.1 * down); turn(p, 'footR', 1.1 * down); } // toes pointed, not dug in
     // tips over about the feet, so the whole length of him lands on the ground and none of it under
     hipY = p.hips;
     p.root.rotation.x = down * 1.48;

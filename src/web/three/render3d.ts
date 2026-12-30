@@ -274,6 +274,9 @@ export function buildScene(mirrors = true) {
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
       m.root.rotation.x += -0.75 * sliding[i];
+      // on the ground means on it: seat, knees and feet come down to the dirt
+      if (sliding[i] > 0.02) aground(m, Math.min(1, sliding[i] * 1.3));
+      else if (falling !== undefined) aground(m, falling < 0.25 ? falling / 0.25 : falling < 0.55 ? 1 : 1 - (falling - 0.55) / 0.45);
     });
 
     // first touch: a ball that was travelling has just come under someone's control
@@ -386,10 +389,18 @@ export function buildScene(mirrors = true) {
   const scorerOf = (s: State) => { const who = s.players[s.scorer]!; return players[who.team * MAX_SIDE + who.slot]!; };
   /** Lying, sliding or turning over, keep hands, feet, knees and head on top of the ground, not in it. */
   const point = new THREE.Vector3();
-  function aground(man: Person) {
+  const THICK = { pelvis: 0.12, shinL: 0.06, shinR: 0.06, footL: 0.045, footR: 0.045 } as const; // bone to skin
+  function aground(man: Person, k: number) {
     man.root.updateMatrixWorld(true);
     let low = Infinity;
-    for (const b of ['handL', 'handR', 'footL', 'footR', 'shinL', 'shinR', 'head'] as const) low = Math.min(low, man.bones[b].getWorldPosition(point).y);
+    for (const [b, r] of Object.entries(THICK)) low = Math.min(low, man.bones[b as keyof typeof THICK].getWorldPosition(point).y - r);
+    man.root.position.y -= low * k;
+  }
+  /** Turning over, only make sure nothing goes through the ground. */
+  function keepAbove(man: Person) {
+    man.root.updateMatrixWorld(true);
+    let low = Infinity;
+    for (const b of ['handL', 'handR', 'footL', 'footR', 'head'] as const) low = Math.min(low, man.bones[b].getWorldPosition(point).y);
     man.root.position.y += Math.max(0, 0.09 - low);
   }
   const PARTY = [null, 'cartwheel', 'backflip', 'leap'] as const; // null: arms up, bouncing
@@ -403,7 +414,7 @@ export function buildScene(mirrors = true) {
       const c = Math.cos(man.root.rotation.y), n = Math.sin(man.root.rotation.y);
       pose(man, u < 1 ? { move: { clip: move, u } } : { cheer: true, t: clock });
       man.root.position.x += dx! * c + dz! * n; man.root.position.z += dz! * c - dx! * n;
-      aground(man);
+      keepAbove(man);
     }
     const at = man.root.position; // go with him: a cartwheel travels a long way
     camera.position.set(at.x + 4.3, 1.55, at.z + 0.4);

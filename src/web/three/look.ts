@@ -3,7 +3,7 @@ export const HAIR = ['Low cut', 'Skin fade', 'Waves', 'Afro', 'Short twists', 'D
 export type Hair = (typeof HAIR)[number];
 export const FACES = ['Oval', 'Round', 'Long', 'Broad', 'Narrow'] as const;
 export const SKIN_TONES = ['#8b5a38', '#7c4a2d', '#6b3f27', '#63391f', '#56321f', '#432616'];
-export const BOOTS = ['#e8e4da', '#1d1d24', '#e2571e', '#d6f23a', '#c02a2a'];
+export const BOOTS = ['#cfcabd', '#1d1d24', '#a8461f', '#7f9230', '#8c2222'];
 
 export interface Custom {
   name: string; number: number; hair: number; face: number; skin: number;
