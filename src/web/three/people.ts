@@ -338,7 +338,7 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
   if (look.number) print(person, lettering(look.name ?? '', look.number, look.shirt), 0.25, 0.25, 0, back.y + 0.015, back.z - 0.012, true);
   if (look.team) {
     // over the heart: find how far forward the cloth is just there
-    const x = (person.bones.armL.position.x < 0 ? -1 : 1) * 0.066, y = person.chestAt.y + 0.11;
+    const x = (person.bones.armL.position.x < 0 ? -1 : 1) * 0.072, y = shape.joints[BONE_NAMES.indexOf('armL')]![1]! - 0.045;
     let front = -1;
     for (let i = 0; i < p.region.length; i++)
       if (p.region[i] === 1 && Math.abs(p.position.getX(i) - x) < 0.035 && Math.abs(p.position.getY(i) - y) < 0.035) front = Math.max(front, p.position.getZ(i));
