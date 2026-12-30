@@ -1,4 +1,5 @@
 // The 3D view. It only reads the game state; the rules live in src/game.
+import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State } from '../../game/sim';
 import { squads } from '../../game/squad';
@@ -213,7 +214,7 @@ export function buildScene(mirrors = true) {
   const look = new THREE.Vector3(0, 0, 0);
   let replaying = false;
   const setReplay = (on: boolean) => { replaying = on; };
-  let cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
+  let buzz: Buzz | null = null, cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
 
   let framing = 0;
   let reshape: () => void = () => {};
@@ -299,7 +300,7 @@ export function buildScene(mirrors = true) {
 
     // a shot off the woodwork: the man who hit it holds his head
     if (s.events.includes('kick')) { const who = s.players[s.lastPlayer]; shooter = who.team * MAX_SIDE + who.slot; }
-    if (s.events.includes('post') && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
+    if ((s.events.includes('post') || s.events.includes('miss')) && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
 
     const b = s.ball.pos;
     ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
@@ -320,13 +321,15 @@ export function buildScene(mirrors = true) {
     tag.position.set(wx(me.pos.x), 2.4, wz(me.pos.y));
 
 
-    if (s.events.includes('goal')) cheerUntil = clock + 2.2;
+    const felt = moodOf(s);
+    if (felt) { buzz = felt; cheerUntil = clock + (felt.kind === 'goal' ? 2.6 : 1.4); }
     const excited = clock < cheerUntil;
     crowd.forEach((p, i) => {
       // at rest only every third onlooker fidgets, to spare slow phones
       if (!excited && (i % 3 !== 1) && !snap && clock > cheerUntil + 0.2) return;
       const sitting = !!p.root.userData.sitting;
-      pose(p, { t: clock * 0.9 + i * 1.7, sit: sitting, cheer: excited && !sitting });
+      const does = excited && buzz ? reaction(buzz, supports(i)) : null;
+      pose(p, { t: clock * 0.9 + i * 1.7, sit: sitting, cheer: does === 'cheer' && !sitting, despair: does === 'despair' });
     });
     seller.root.position.set(-(FIELD.w / 2) * S - 2.6, 0, Math.sin(clock * 0.09) * 14);
     seller.root.rotation.y = Math.cos(clock * 0.09) > 0 ? 0 : Math.PI;

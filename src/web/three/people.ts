@@ -267,6 +267,12 @@ function bend(p: Person, name: 'foreL' | 'foreR', parent: 'armL' | 'armR', angle
   p.bones[name].quaternion.setFromAxisAngle(local, angle).multiply(p.rest[name]);
 }
 
+/** Fold a forearm in across the body, the other way an elbow is posed. */
+function fold(p: Person, name: 'foreL' | 'foreR', parent: 'armL' | 'armR', angle: number) {
+  local.copy(Z).applyQuaternion(q.copy(p.rest[parent]).invert());
+  p.bones[name].quaternion.setFromAxisAngle(local, angle).multiply(p.rest[name]);
+}
+
 const Y = new THREE.Vector3(0, 1, 0);
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b);
 
@@ -451,8 +457,9 @@ export function pose(p: Person, o: Pose) {
   }
   if (o.despair) {
     const out = Math.sign(p.bones.armL.position.x) || 1;
-    turn(p, 'armL', -0.3, out * 2.3); turn(p, 'armR', -0.3, -out * 2.3);
-    bend(p, 'foreL', 'armL', -2.1); bend(p, 'foreR', 'armR', -2.1);
+    // upper arms up and out, forearms folded in until the hands are on the head
+    turn(p, 'armL', 0, out * 2.3); turn(p, 'armR', 0, -out * 2.3);
+    fold(p, 'foreL', 'armL', out * 1.9); fold(p, 'foreR', 'armR', -out * 1.9);
     turn(p, 'head', 0.25);
   }
   if (o.cheer) {
@@ -464,8 +471,8 @@ export function pose(p: Person, o: Pose) {
   if (o.sit) {
     turn(p, 'thighL', -1.5, 0.09); turn(p, 'thighR', -1.5, -0.09);
     turn(p, 'shinL', 1.5); turn(p, 'shinR', 1.5);
-    turn(p, 'footL'); turn(p, 'footR'); turn(p, 'armL'); turn(p, 'armR');
-    bend(p, 'foreL', 'armL', -0.9); bend(p, 'foreR', 'armR', -0.9);
+    turn(p, 'footL'); turn(p, 'footR');
+    if (!o.despair) { turn(p, 'armL'); turn(p, 'armR'); bend(p, 'foreL', 'armL', -0.9); bend(p, 'foreR', 'armR', -0.9); }
     hipY = 0.56;
   }
   if (o.carry) {

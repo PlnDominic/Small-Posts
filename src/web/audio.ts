@@ -68,8 +68,19 @@ function tone(freq: number, to: number, dur: number, type: OscillatorType, vol: 
   o.connect(g).connect(master!); o.start(t); o.stop(t + dur);
 }
 
+/** A crowd "ooh" or groan: noise through a vowel that slides down. */
+function sigh(dur: number, from: number, to: number, vol: number) {
+  if (!ctx || !crowdOn) return;
+  const t = ctx.currentTime, buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / d.length) ** 0.6;
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = buf; f.type = 'bandpass'; f.Q.value = 3.5; g.gain.value = vol;
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  src.connect(f).connect(g).connect(master!); src.start();
+}
+
 function crowd(dur: number, vol: number) {
-  if (!ctx) return;
+  if (!ctx || !crowdOn) return;
   const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / d.length) * (0.7 + 0.3 * Math.sin(i / 1400));
   const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -87,20 +98,24 @@ function swish() {
   src.connect(f).connect(g).connect(master!); src.start();
 }
 
-export function play(e: GameEvent) {
+/** `mine` says whether your side was the one attacking. */
+export function play(e: GameEvent, mine = true) {
   if (muted) return;
   switch (e) {
     case 'kick': if (!hit(Math.random() < 0.5 ? 'kick' : 'kick2', 1)) tone(180, 60, 0.12, 'sine', 0.5); break;
     case 'pass': if (!hit('pass', 0.8)) tone(240, 110, 0.08, 'sine', 0.3); break;
     case 'tackle': if (!hit('tackle', 0.7)) tone(120, 50, 0.14, 'triangle', 0.4); break;
-    case 'post': if (!hit('stone', 0.8, 0.75)) tone(620, 540, 0.22, 'triangle', 0.3); tone(410, 396, 0.3, 'sine', 0.12); break; // a ring off the pipe
+    case 'post': if (!hit('stone', 0.8, 0.75)) tone(620, 540, 0.22, 'triangle', 0.3); tone(410, 396, 0.3, 'sine', 0.12); sigh(1.1, 780, 380, 0.9); break; // a ring off the pipe
     case 'net': swish(); break;
-    case 'goal': crowd(1.6, 0.8); [523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 'square', 0.08, i * 0.12)); break;
+    case 'miss': sigh(1.1, 720, 360, 0.8); break;
+    case 'goal':
+      if (!mine) { sigh(1.5, 420, 190, 1); crowd(0.8, 0.25); break; } // a groan, and the few who came with them
+      crowd(2.4, 0.9); [523, 659, 784].forEach((f, i) => tone(f, f, 0.18, 'square', 0.08, i * 0.12)); break;
     case 'gutter': tone(300, 70, 0.4, 'sawtooth', 0.12); break;
     case 'whistle': tone(1900, 2100, 0.16, 'sine', 0.12); break;
     case 'dark': tone(440, 220, 0.8, 'triangle', 0.2); break;
     case 'over': crowd(2.2, 0.6); break;
     case 'foul': [0, 0.2].forEach((d) => tone(1700, 1900, 0.14, 'sine', 0.14, d)); break;
-    case 'save': crowd(0.9, 0.5); if (!hit('tackle', 0.6, 1.3)) tone(150, 60, 0.12, 'triangle', 0.4); break;
+    case 'save': if (mine) sigh(0.9, 700, 420, 0.8); else crowd(0.9, 0.5); if (!hit('tackle', 0.6, 1.3)) tone(150, 60, 0.12, 'triangle', 0.4); break;
   }
 }

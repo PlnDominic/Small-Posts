@@ -49,7 +49,7 @@ export interface Controls { move: Vec; shoot: number | null; pass: boolean; thro
 export const noControls = (): Controls => ({ move: v(), shoot: null, pass: false, tackle: false, swap: false });
 
 export type GameEvent =
-  | 'kick' | 'pass' | 'tackle' | 'post' | 'net' | 'goal' | 'gutter' | 'whistle' | 'dark' | 'over' | 'foul' | 'save';
+  | 'kick' | 'pass' | 'tackle' | 'post' | 'net' | 'goal' | 'gutter' | 'whistle' | 'dark' | 'over' | 'foul' | 'save' | 'miss';
 export type Phase = 'ready' | 'play' | 'goal' | 'gutter' | 'goalkick' | 'foul' | 'half' | 'over';
 
 export interface State {
@@ -514,6 +514,12 @@ function moveBall(s: State, dt: number) {
       // a dribbled ball goes in with the pace it had
       b.owner = null; scoreGoal(s, (1 - t) as Team); s.events.push('net'); return;
     }
+
+  // a hard shot that crosses the line just outside the goal: the touchline will say so
+  for (const t of [0, 1] as Team[]) {
+    const line = goalY(t), out = t === 1 ? before.y >= line && b.pos.y < line : before.y <= line && b.pos.y > line;
+    if (out && !b.owner && b.lastTouch !== t && len(b.vel) > 20 && Math.abs(b.pos.x - FIELD.w / 2) < s.rules.goalHalf + 12) s.events.push('miss');
+  }
 
   // over the line but not through the mouth: if the side attacking that end put it there, goal kick
   if (s.rules.goalKick) for (const t of [0, 1] as Team[]) {

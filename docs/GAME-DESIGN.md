@@ -238,3 +238,10 @@ Home, Game modes (`src/game/tournament.ts`): you and seven invented sides, quart
 and final. Sides get harder round by round around the level you chose; matches without you are
 decided by the side's strength. The draw is kept on the device. Leaving a match early leaves it
 unplayed.
+
+## The touchline
+
+`src/game/crowd.ts` says what just happened and to whom. Two in three onlookers are with you. A goal
+has one side cheering and the other holding its head; a post, a save or a shot just wide has the
+attackers' supporters holding theirs. Your goals roar, theirs draw a groan, near misses an "ooh".
+The crowd sounds are still made by the computer and follow the crowd switch.

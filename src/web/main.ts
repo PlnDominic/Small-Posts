@@ -1,5 +1,6 @@
 import { createState, step, noControls, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
+import { moodOf } from '../game/crowd';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, type Difficulty, type Rules } from '../game/rules';
@@ -438,6 +439,7 @@ $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list
 const CALLS: Partial<Record<GameEvent, string[]>> = {
   kick: ['He shoots!', 'Hit am!', 'Chale, look shot!'],
   tackle: ['Clean tackle!', 'He take am!', 'Ei, strong man!'],
+  miss: ['Ei! Just wide!', 'So close!', 'E miss am small!'],
   post: ['Off the post!', 'So close!', 'E hit the iron!'],
   save: ['What a save!', 'Keeper!', 'He catch am!'],
   foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
@@ -531,7 +533,8 @@ function tick() {
     if (practice.done && (over += STEP) > 1.2) return endPractice(practice);
   }
   if (!running) return;
-  state.events.forEach(play);
+  const felt = moodOf(state);
+  state.events.forEach((e) => play(e, !felt || felt.by === 0));
   if (!lesson && !practice) state.events.forEach(shout);
   pending.push(...state.events);
   previous = current; current = capture(state);
