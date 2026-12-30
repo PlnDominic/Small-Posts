@@ -45,16 +45,32 @@ export function clutter(scene: THREE.Scene) {
  */
 export function water(scene: THREE.Scene, mirrors: boolean) {
   const reflectors: Reflector[] = [];
-  const gloss = new THREE.MeshStandardMaterial({ color: '#5b5143', roughness: 0.06, metalness: 0.85, envMapIntensity: 1.6 });
+  // water is not a metal: seen from above it shows the dark ground, seen at a slant it turns to mirror (Fresnel)
+  const gloss = new THREE.MeshPhysicalMaterial({ color: '#3a3226', roughness: 0.035, metalness: 0, ior: 1.333, envMapIntensity: 2 });
+  const base = (Reflector as unknown as { ReflectorShader: { uniforms: object; vertexShader: string; fragmentShader: string } }).ReflectorShader;
+  const shader = {
+    ...base,
+    vertexShader: base.vertexShader.replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec3 vWorld;').replace('vUv = textureMatrix * vec4( position, 1.0 );', 'vUv = textureMatrix * vec4( position, 1.0 ); vWorld = ( modelMatrix * vec4( position, 1.0 ) ).xyz;'),
+    fragmentShader: base.fragmentShader.replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec3 vWorld;').replace('gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );',
+      'float slant = 1.0 - clamp( normalize( cameraPosition - vWorld ).y, 0.0, 1.0 ); gl_FragColor = vec4( blendOverlay( base.rgb, color ), 0.06 + 0.94 * pow( slant, 3.0 ) );'),
+  };
   const add = (geo: THREE.BufferGeometry, x: number, z: number, y: number) => {
     const still = new THREE.Mesh(geo, gloss);
     still.rotation.x = -Math.PI / 2; still.position.set(x, y - 0.004, z); scene.add(still);
     if (!mirrors) return;
-    const r = new Reflector(geo, { color: 0x6c6355, textureWidth: 384, textureHeight: 384, clipBias: 0.003 });
+    const r = new Reflector(geo, { color: 0x6c6355, textureWidth: 384, textureHeight: 384, clipBias: 0.003, shader });
+    (r.material as THREE.ShaderMaterial).transparent = true;
     r.rotation.x = -Math.PI / 2; r.position.set(x, y, z); scene.add(r);
     reflectors.push(r);
   };
   add(new THREE.PlaneGeometry(0.4, HZ * 2 + 2), -HX - 0.65, 0, 0.05);
+  // puddles off the pitch on the camera's side and behind the goals, each its own ragged shape
+  const rand = seeded(57);
+  const puddle = (x: number, z: number, wide: number, long: number) => {
+    const edge = Array.from({ length: 13 }, (_, i) => { const a = (i / 13) * Math.PI * 2, k = 0.65 + rand() * 0.5; return new THREE.Vector2(Math.cos(a) * wide * k, Math.sin(a) * long * k); });
+    add(new THREE.ShapeGeometry(new THREE.Shape().splineThru([...edge, edge[0]])), x, z, 0.012);
+  };
+  puddle(HX + 1.45, -12, 0.55, 1.5); puddle(HX + 1.55, 2, 0.6, 1.1); puddle(HX + 1.35, 13, 0.5, 1.3); puddle(1.4, -HZ - 0.62, 0.9, 0.3);
   return reflectors;
 }
 
@@ -72,7 +88,11 @@ export function contactShadows(scene: THREE.Scene, n: number) {
   const make = () => { const m = new THREE.Mesh(geo, material); m.position.y = 0.02; scene.add(m); return m; };
   for (const [x, z, w, d] of [[-HX - 3.3, 0, 0.55, HZ + 1.5], [0, -HZ - 1.1, HX + 3, 0.55], [0, HZ + 1.1, HX + 3, 0.55]]) { const m = make(); m.position.set(x, 0.022, z); m.scale.set(w, 1, d); }
   const spots = Array.from({ length: n }, make);
-  return (at: { x: number; z: number; r: number }[]) => at.forEach((p, i) => { const m = spots[i]; if (m) { m.position.set(p.x, 0.02, p.z); m.scale.set(p.r, 1, p.r); } });
+  return (at: { x: number; z: number; r: number }[]) => spots.forEach((m, i) => {
+    const p = at[i];
+    m.visible = !!p; // a spot nobody is using must not sit as a smudge on the centre circle
+    if (p) { m.position.set(p.x, 0.02, p.z); m.scale.set(p.r, 1, p.r); }
+  });
 }
 
 /** Volumetric fog, approximated: soft banks of dust haze lying low over the street. */

@@ -174,3 +174,22 @@ where the foot meets it, a press made while busy is kept for 0.2 s, and a miss c
 While Shoot, Pass or Through is held the button glows, a ring outside it fills and a bar above the
 buttons shows the power as a percentage, the same reading the kick uses (full at 0.6 s). A pass under
 25% is the usual short ball; from there it is struck up to 45% harder; from 80% it is lofted (Lob).
+
+## Graphics features and what each setting runs
+
+| Feature | Where | Fast | Auto, phone | Auto, computer | High |
+| --- | --- | --- | --- | --- | --- |
+| Procedural street (seeded; a rematch keeps it) | `three/street.ts` | yes | yes | yes | yes |
+| Curtain wall glass (Astro turf park) | `street.ts` `tower` | yes | yes | yes | yes |
+| Cascaded shadows (2 maps of 2048, three.js CSM) | `three/shadows.ts` | no | no | yes | yes |
+| Fresnel water; live mirror only on computers | `three/effects.ts` | gloss | gloss | mirror | mirror on computers |
+| Rigid bodies: crates, tyres, cans (own solver) | `three/physics.ts`, `props.ts` | yes | yes | yes | yes |
+| Voronoi fracture, cut at load: pots and glass | `three/shatter.ts` | yes | yes | yes | yes |
+| Depth of field: replays, celebrations, squad | `three/post.ts` | no | while the phone keeps up | while it keeps up | yes |
+
+Loose things stand behind the goal lines and along the camera's side. They only read the ball, so the
+match itself is the same with or without them. A shove needs 2.5 m/s, a break 9 m/s.
+
+Measured with the game's own renderer on a software GPU (844x390), before to after, draw calls per frame:
+High 525 to 694, High replay 499 to 1338, Fast 341 to 396, phone Auto 349 to 404, phone Auto replay
+336 to 770. JavaScript: 568 kB to 586 kB gzipped. No new packages. Not yet measured on a real phone.

@@ -100,11 +100,15 @@ function lineUp() {
   previous = current = capture(state);
 }
 
-function start() {
+/** `again` is a rematch or a restart: the same street, with everything stood up again. */
+let streetSeed = 11;
+function start(again = false) {
   unlockAudio();
   surprise = Math.random();
   dressSides();
   lineUp();
+  if (!again) streetSeed = 1 + Math.floor(Math.random() * 100000);
+  view?.newMatch(streetSeed);
   running = true; goals = [];
   [...$('kicker-list').children].forEach((b, slot) => ((b as HTMLElement).hidden = slot >= state.rules.teamSize));
   menu.go(null);
@@ -117,7 +121,8 @@ function pause() {
   menu.go('pause');
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
-for (const id of ['play', 'kickoff', 'rematch', 'restart']) $(id).addEventListener('click', start);
+for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
+for (const id of ['rematch', 'restart']) $(id).addEventListener('click', () => start(true));
 $('resume').addEventListener('click', resume);
 $('pause').addEventListener('click', pause);
 $('camera').addEventListener('click', () => { cycle('camera'); apply(); });

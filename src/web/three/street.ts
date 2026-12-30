@@ -10,6 +10,8 @@ import { tree, palm } from './plants';
 
 const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+/** Put a list in an order of its own for this street. */
+const shuffled = <T,>(list: T[], rand: () => number) => list.map((v) => [rand(), v] as const).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 
 export function pitchLines(): Line[] {
   const lines: Line[] = [{ x: 0, z: 0, w: 0.11, d: 0, ring: 3.4 }, { x: 0, z: 0, w: HX * 2, d: 0.11 }];
@@ -19,7 +21,7 @@ export function pitchLines(): Line[] {
   return lines;
 }
 
-function groundPlane(scene: THREE.Scene) {
+export function groundPlane(scene: THREE.Scene) {
   const W = 52, D = 72;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ground(W, D, HX + 1.2, pitchLines()));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'ground';
@@ -125,7 +127,8 @@ function motorbike(x: number, z: number, color: string) {
     const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.075, 8, 18), rubber); tyre.position.set(dx, 0.36, 0); tyre.castShadow = true; g.add(tyre);
     for (let i = 0; i < 4; i++) { const spoke = box(0.015, 0.56, 0.015, '#9a9a9a', dx, 0.36, 0, false); spoke.rotation.z = (i * Math.PI) / 4; g.add(spoke); }
   }
-  const part = (w: number, h: number, d: number, c: string, px: number, py: number, rot = 0) => { const m = box(w, h, d, c, px, py, 0); m.rotation.z = rot; g.add(m); };
+  const gloss = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const part = (w: number, h: number, d: number, c: string, px: number, py: number, rot = 0) => { const m = box(w, h, d, c, px, py, 0); if (c === color) m.material = gloss; m.rotation.z = rot; g.add(m); };
   part(0.55, 0.24, 0.26, color, 0.12, 0.74, 0.12); part(0.62, 0.11, 0.24, '#141414', -0.38, 0.8, -0.05);
   part(0.5, 0.26, 0.2, '#55565a', 0, 0.46); part(0.08, 0.72, 0.1, '#8b8d92', 0.6, 0.66, 0.42); part(0.75, 0.07, 0.1, '#8b8d92', -0.45, 0.44, 0.2);
   part(0.62, 0.09, 0.09, '#b9bbc0', -0.36, 0.3, 0.04); part(0.34, 0.06, 0.3, color, -0.72, 0.74, -0.25);
@@ -140,7 +143,7 @@ export interface Street { crowd: Person[]; seller: Person; lit: THREE.MeshStanda
 function bake(scene: THREE.Scene) {
   scene.updateMatrixWorld(true);
   const groups = new Map<string, { material: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
-  const done = scene.children.filter((o) => !(o instanceof THREE.Light) && o.name !== 'ground'); // lights stay
+  const done = scene.children.filter((o) => !(o instanceof THREE.Light)); // lights stay
   for (const root of done)
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -158,9 +161,36 @@ function bake(scene: THREE.Scene) {
   }
 }
 
-export function street(scene: THREE.Scene): Street {
-  const rand = seeded(11);
-  groundPlane(scene);
+/** A glass office block: a grid of panes, none quite flat to its neighbour, over lit floor slabs. */
+function tower(x: number, z: number, wide: number, high: number, turn: number, tint: string, rand: () => number) {
+  const g = new THREE.Group(), pane = 1.25, floor = 1.5;
+  const glass = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.035, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2.2 });
+  g.add(box(wide - 0.1, high, 2.6, '#28323a', 0, high / 2, -1.4));
+  for (let y = floor; y < high; y += floor) g.add(box(wide, 0.16, 0.1, '#aeb6ba', 0, y, -0.02, false));
+  const cols = Math.round(wide / pane), rows = Math.round(high / floor), w = wide / cols, h = high / rows;
+  const quad = new THREE.PlaneGeometry(w - 0.05, h - 0.18);
+  for (let i = 0; i < cols; i++)
+    for (let k = 0; k < rows; k++) {
+      const m = new THREE.Mesh(quad, glass);
+      // real panes sit a little out of true, which is what breaks up the sky in them
+      m.position.set(-wide / 2 + w * (i + 0.5), h * (k + 0.5), 0.02); m.rotation.set((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.05, 0);
+      m.receiveShadow = true; g.add(m);
+    }
+  for (let i = 0; i <= cols; i++) g.add(box(0.05, high, 0.09, '#d5dadd', -wide / 2 + w * i, high / 2, 0.05, false));
+  g.add(box(wide + 0.2, 0.3, 2.8, '#cfd3d5', 0, high + 0.15, -1.35));
+  g.position.set(x, 0, z); g.rotation.y = turn;
+  return g;
+}
+
+/**
+ * Everything round the pitch. The same seed always builds the same street; `city` puts glass office
+ * blocks behind the wall in place of the nearest houses.
+ */
+export function street(scene: THREE.Scene, seed = 11, city = false): Street {
+  const rand = seeded(seed);
+  for (let i = 0; i < 4; i++) rand();
+  const jig = (by: number) => (rand() - 0.5) * 2 * by;
+  const kindAt = Math.floor(rand() * 6);
   const lit: THREE.MeshStandardMaterial[] = [];
 
   // the two concrete blocks of each goal, taller than real so they read on a phone
@@ -177,7 +207,7 @@ export function street(scene: THREE.Scene): Street {
   scene.add(box(0.5, 0.04, HZ * 2 + 3, '#3a3326', -HX - 0.65, 0.02, 0, false));
   for (const x of [-HX - 0.38, -HX - 0.92]) scene.add(box(0.1, 0.1, HZ * 2 + 3, '#a49a88', x, 0.05, 0));
   // patches of another colour of paint along the wall, one every few paces
-  ['#4f8b84', '#c9764a', '#e8dfc4', '#7d9a5c', '#d8a93a'].forEach((c, i) => scene.add(block(0.05, 1.9, 4.2, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3)));
+  shuffled(['#4f8b84', '#c9764a', '#e8dfc4', '#7d9a5c', '#d8a93a', '#7a6fa8', '#c2545f'], rand).slice(0, 5).forEach((c, i) => scene.add(block(0.05, 1.9, 3.4 + rand() * 1.6, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3 + jig(1))));
 
   const signs: [string, string, string, string][] = [
     ['MAAME’S KITCHEN', 'Waakye · Beans · Gari', '#efe0b0', '#8f2a1d'],
@@ -185,29 +215,41 @@ export function street(scene: THREE.Scene): Street {
     ['POST NO BILL', 'By order', '#ddcfa4', '#262626'],
     ['SWEET MOTHER', 'Chop Bar · Fufu Daily', '#2e6b52', '#f3ead0'],
   ];
-  signs.forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set(FAR + 0.27, 1.25, 13.5 - i * 9.2); s.rotation.y = Math.PI / 2; scene.add(s); });
+  const slide = jig(1.4);
+  shuffled(signs, rand).forEach(([a, b, bg, fg], i) => { const s = sign(a, b, bg, fg, lit); s.position.set(FAR + 0.27, 1.25, 13.5 - i * 9.2 + slide); s.rotation.y = Math.PI / 2; scene.add(s); });
   const bar = sign('NO URINATE HERE', 'Fine!', '#ddcfa4', '#8c1d18', lit); bar.position.set(5, 1.2, -HZ - 1.17); scene.add(bar);
 
-  const paints = ['#d79a5c', '#b9d2ca', '#e6d29c', '#c9745e', '#aebd94', '#d8cdb4'];
-  for (let i = 0; i < 8; i++) scene.add(house(FAR - 3.6 - (i % 2) * 1.4, -HZ + 1 + i * 6.4, 5.8, paints[i % 6], Math.PI / 2, i));
-  for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2), -HZ + 4 + i * 9, 6.5, paints[(i + 3) % 6], Math.PI / 2, i + 1));
-  for (let i = 0; i < 4; i++) {
-    scene.add(house((i - 1.6) * 7, -HZ - 6 - (i % 2), 6, paints[i], 0, i));
-    scene.add(house((i - 1.6) * 7, HZ + 6 + (i % 2), 6, paints[(i + 2) % 6], Math.PI, i + 2));
+  const paints = shuffled(['#d79a5c', '#b9d2ca', '#e6d29c', '#c9745e', '#aebd94', '#d8cdb4', '#8fb3c9', '#e2a9a0'], rand);
+  const paintAt = (i: number) => paints[i % paints.length];
+  for (let i = 0; i < 8; i++) {
+    const z = -HZ + 1 + i * 6.4 + jig(0.5);
+    if (city && Math.abs(z) < 15) continue; // the office blocks stand here
+    scene.add(house(FAR - 3.6 - (i % 2) * 1.4 - rand() * 0.5, z, 4.8 + rand() * 1.4, paintAt(i), Math.PI / 2, i + kindAt));
   }
-  for (let i = 0; i < 7; i++) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 + rand() * 3, 4.6 + rand() * 1.8, 100 + i));
-  for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 + rand() * 4, 6 + rand() * 2.5, 200 + i));
-  for (const [x, z] of [[-9, -HZ - 3], [7, -HZ - 9], [-8, HZ + 3.5], [8, HZ + 9]]) scene.add(tree(x, z, 5 + rand() * 1.5, 300 + Math.round(x + z)));
-  scene.add(laundry(FAR - 0.9, 7.5, Math.PI / 2, 3.5), laundry(FAR - 0.9, -10, Math.PI / 2, 3.4), kiosk(FAR - 1.2, -2.5, Math.PI / 2));
+  for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2) - jig(0.8), -HZ + 4 + i * 9 + jig(1), 5.5 + rand() * 1.6, paintAt(i + 3), Math.PI / 2, i + 1 + kindAt));
+  for (let i = 0; i < 4; i++) {
+    if (!city || i % 3 === 0) scene.add(house((i - 1.6) * 7 + jig(0.6), -HZ - 6 - (i % 2) - rand(), 5 + rand() * 1.4, paintAt(i), 0, i + kindAt));
+    scene.add(house((i - 1.6) * 7 + jig(0.6), HZ + 6 + (i % 2) + rand(), 5 + rand() * 1.4, paintAt(i + 2), Math.PI, i + 2 + kindAt));
+  }
+  if (city) {
+    scene.add(tower(FAR - 2.2, -6.5, 11, 13.5, Math.PI / 2, '#7fa9c2', rand), tower(FAR - 3.4, 7.5, 12.5, 9, Math.PI / 2, '#93b7ae', rand), tower(1, -HZ - 5.5, 10, 12, 0, '#8ba2c4', rand));
+  }
+  const planted = seed * 7;
+  for (let i = 0; i < 7; i++) if (!city || Math.abs(-HZ + i * 8.3) > 15) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 + rand() * 4, 4.2 + rand() * 2.4, planted + 100 + i));
+  for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 + jig(3), 5.6 + rand() * 3, planted + 200 + i));
+  for (const [x, z] of [[-9, -HZ - 3], [7, -HZ - 9], [-8, HZ + 3.5], [8, HZ + 9]]) scene.add(tree(x + jig(1), z + jig(0.6), 4.6 + rand() * 1.8, planted + 300 + Math.round(x + z)));
+  scene.add(laundry(FAR - 0.9, 7.5 + jig(3), Math.PI / 2, 3.5), laundry(FAR - 0.9, -10 + jig(3), Math.PI / 2, 3.4), kiosk(FAR - 1.2, -2.5 + jig(2.5), Math.PI / 2));
   power(scene, FAR - 0.7, -HZ, HZ);
-  scene.add(motorbike(FAR + 0.55, -HZ + 3, '#9c2724'), motorbike(FAR + 0.55, 2.5, '#1f4c8c'), motorbike(FAR + 0.55, HZ - 4, '#23262b'));
+  const bikes = shuffled(['#9c2724', '#1f4c8c', '#23262b', '#1d6b4f', '#c58a12'], rand);
+  scene.add(motorbike(FAR + 0.55, -HZ + 3 + jig(1.5), bikes[0]), motorbike(FAR + 0.55, 2.5 + jig(3), bikes[1]), motorbike(FAR + 0.55, HZ - 4 + jig(1.5), bikes[2]));
   for (const m of scene.children.slice(-3)) m.rotation.y = Math.PI / 2; // parked along the wall
   // buckets, gallons, tyres and benches against the wall
+  const mix = Math.floor(rand() * 4);
   for (let i = 0; i < 14; i++) {
-    const z = -HZ + 2 + i * 3.2 + rand() * 1.5, x = FAR + 0.5 + rand() * 0.15;
-    if (i % 4 === 0) scene.add(cyl(0.2, 0.16, 0.36, '#1f5fa8', x, 0.18, z, 12));
-    else if (i % 4 === 1) scene.add(box(0.28, 0.45, 0.2, '#e6b800', x, 0.23, z), box(0.08, 0.08, 0.1, '#b08c00', x, 0.49, z));
-    else if (i % 4 === 2) { const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.12, 8, 18), mat('#1a1a1a')); tyre.position.set(x - 0.1, 0.45, z); tyre.rotation.y = Math.PI / 2; tyre.castShadow = true; scene.add(tyre); }
+    const z = -HZ + 2 + i * 3.2 + rand() * 1.5, x = FAR + 0.5 + rand() * 0.15, what = (i + mix + (rand() < 0.25 ? 1 : 0)) % 4;
+    if (what === 0) scene.add(cyl(0.2, 0.16, 0.36, '#1f5fa8', x, 0.18, z, 12));
+    else if (what === 1) scene.add(box(0.28, 0.45, 0.2, '#e6b800', x, 0.23, z), box(0.08, 0.08, 0.1, '#b08c00', x, 0.49, z));
+    else if (what === 2) { const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.12, 8, 18), mat('#1a1a1a')); tyre.position.set(x - 0.1, 0.45, z); tyre.rotation.y = Math.PI / 2; tyre.castShadow = true; scene.add(tyre); }
     else scene.add(box(0.36, 0.08, 1.7, '#7a5a36', x + 0.1, 0.46, z), box(0.3, 0.44, 0.08, '#5e442a', x + 0.1, 0.22, z - 0.7), box(0.3, 0.44, 0.08, '#5e442a', x + 0.1, 0.22, z + 0.7));
   }
 
@@ -248,8 +290,9 @@ export function street(scene: THREE.Scene): Street {
     for (let i = 0; i < n; i++) stand(-HX - 1.55 - rand() * 0.8, z + i * 0.66, Math.PI / 2);
   }
   for (let i = 0; i < 3; i++) {
-    stand(-7 + i * 5 + rand(), -HZ - 0.75, 0);
-    stand(-7 + i * 5 + rand(), HZ + 0.75, Math.PI);
+    // back by the end walls, leaving the strip behind the goal line for the loose things
+    stand(-7 + i * 5 + rand(), -HZ - 1.05, 0);
+    stand(-7 + i * 5 + rand(), HZ + 1.05, Math.PI);
   }
 
   const seller = person({ shirt: '#f2b705', shorts: '#2e5fa8', skin: SKINS[1], shoes: '#5a3a22', shape: 'woman' });

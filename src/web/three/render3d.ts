@@ -7,7 +7,9 @@ import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
 import { person, pose, stride, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
-import { street } from './street';
+import { street, groundPlane } from './street';
+import { props } from './props';
+import { cascades } from './shadows';
 import { parks, type Park } from './park';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
@@ -41,7 +43,21 @@ export function buildScene(mirrors = true) {
   const sky = new THREE.HemisphereLight('#c5d8f5', '#a5845c', FILL);
   scene.add(sun, sky);
 
-  const { crowd, seller, lit } = street(scene);
+  groundPlane(scene);
+  // the street is rebuilt when a new match, or a city park, asks for a different one
+  let hood = new THREE.Group(), seed = 11, city = false;
+  let { crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, city);
+  scene.add(hood);
+  function rebuild(nextSeed: number, nextCity: boolean) {
+    if (nextSeed === seed && nextCity === city) return;
+    seed = nextSeed; city = nextCity;
+    hood.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    scene.remove(hood); hood = new THREE.Group();
+    ({ crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, city));
+    scene.add(hood);
+    changed = true;
+  }
+  const loose = props(scene);
   const litter = clutter(scene);
   const reflectors = water(scene, mirrors);
   const beams = sunbeams(scene);
@@ -56,7 +72,9 @@ export function buildScene(mirrors = true) {
   let night = false;
   const setPark = (park: Park, dark: boolean) => {
     night = dark;
+    rebuild(seed, park === 'astro');
     setGround(park, dark);
+    changed = true;
     litter.visible = park !== 'astro'; // a swept pitch: no stones or grass on the turf
     // after dark the light comes from high floodlights, cool and even
     sun.color.set(dark ? '#f4f7ff' : '#ffdcab'); // white floodlight
@@ -64,6 +82,7 @@ export function buildScene(mirrors = true) {
     sky.color.set(dark ? '#c3d0f0' : '#c5d8f5'); sky.groundColor.set(dark ? '#8a8f78' : '#a5845c');
   };
 
+  let changed = true; // something new needs its shaders prepared
   const players: Person[] = [], looks: Custom[] = [];
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
   /** Build (or rebuild) one player from how they are meant to look. */
@@ -79,8 +98,12 @@ export function buildScene(mirrors = true) {
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
+    changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
+
+  /** A new match gets a street of its own; a rematch keeps the one it had. */
+  const newMatch = (next: number) => { rebuild(next, city); loose.reset(); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -153,6 +176,7 @@ export function buildScene(mirrors = true) {
   let cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
 
   let framing = 0;
+  let reshape: () => void = () => {};
   let lift = 4.6, reach = 2.5; // camera height, and how far past your player it looks
   function setAspect(aspect: number) {
     const tall = aspect < 1;
@@ -161,6 +185,7 @@ export function buildScene(mirrors = true) {
     lift = tall ? 4.5 : 4.1; reach = tall ? 2.6 : 2;
     half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
+    reshape();
     setShowcase(showcase);
   }
 
@@ -224,6 +249,7 @@ export function buildScene(mirrors = true) {
     ball.position.set(wx(b.x), R + s.ball.z * S, wz(b.y));
     const owner = s.ball.owner; // at the right foot when dribbled, so it shows past the legs
     if (owner) { ball.position.x -= owner.face.y * 0.12; ball.position.z += owner.face.x * 0.12; }
+    loose.update(ball.position, dt);
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
     if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
 
@@ -329,7 +355,20 @@ export function buildScene(mirrors = true) {
     ground([{ x, z, r: 0.7 }, { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
   }
 
-  return { scene, camera, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  const shade = cascades(scene, camera, sun);
+  reshape = shade.reshape;
+  /** How far off the thing worth looking at is, when the picture should have a soft background. */
+  function focusOn(s: State): number | null {
+    if (typeof showcase === 'number') return camera.position.distanceTo(players[showcase].root.position);
+    return (replaying && showcase === null) || (s.phase === 'goal' && showcase === null) ? camera.position.distanceTo(ball.position) : null;
+  }
+  /** Run after the camera is placed: shadows follow it, and anything new learns to read them. */
+  function light() {
+    if (changed) { shade.adopt(); changed = false; }
+    shade.update();
+  }
+
+  return { scene, camera, shade, focusOn, light, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -351,6 +390,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
   world.scene.environment = pmrem.fromEquirectangular(sky).texture;
   world.scene.background = sky;
   const post = createPost(renderer, world.scene, world.camera);
+  world.shade.set(!phone);
   let w = 0, h = 0, first = true, frames = 0, spent = 0, level = 2;
 
   function resize() {
@@ -370,6 +410,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     post.bloom.enabled = q !== 2;
     world.reflectors.forEach((r) => (r.visible = q !== 2));
     level = q === 0 ? 2 : 0; frames = 0; spent = 0;
+    world.shade.set(q === 1 || (q === 0 && !phone));
     if (w) resize();
   }
 
@@ -380,7 +421,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     if (frames < 90) return;
     if (spent / frames > 1 / 48) {
       level--;
-      if (level === 1) { world.reflectors.forEach((r) => (r.visible = false)); ratio = Math.min(ratio, 1.25); resize(); }
+      if (level === 1) { world.reflectors.forEach((r) => (r.visible = false)); world.shade.set(false); ratio = Math.min(ratio, 1.25); resize(); }
       else { post.bloom.enabled = false; ratio = Math.min(ratio, 1.25); resize(); } // never to 1: edges turn to steps
     }
     frames = 0; spent = 0;
@@ -392,6 +433,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     heading: world.heading,
     setReplay: world.setReplay,
     customise: world.customise,
+    newMatch: world.newMatch,
     setWeather: world.setWeather,
     setPark: world.setPark,
     goalOff: world.goalOff,
@@ -399,6 +441,8 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setKits: world.setKits,
     setNames: world.setNames,
     setQuality,
+    /** For the picture and speed checks in the tests. */
+    parts: { world, renderer, post },
     draw(s: State, dt: number) {
       if (canvas.clientWidth !== w || canvas.clientHeight !== h) {
         w = canvas.clientWidth; h = canvas.clientHeight;
@@ -407,6 +451,9 @@ export function createView3D(canvas: HTMLCanvasElement) {
       }
       world.update(s, dt, first); first = false;
       watchSpeed(dt);
+      world.light();
+      // soft focus: not on Fast, and on Auto only while the phone is keeping up
+      post.focus(quality === 1 || (quality === 0 && level === 2) ? world.focusOn(s) : null);
       post.render();
     },
   };

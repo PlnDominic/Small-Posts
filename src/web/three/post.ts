@@ -1,10 +1,11 @@
-// Bloom on lit things, then tone mapping, then the colour grade.
+// Soft focus when asked for, bloom on lit things, then tone mapping, then the colour grade.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 
 const grade = {
   uniforms: { tDiffuse: { value: null } },
@@ -21,17 +22,28 @@ const grade = {
     }`,
 };
 
-export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, target);
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.4, 0.92);
   composer.addPass(new RenderPass(scene, camera));
+  // depth of field: replays, celebrations and the squad screen only, never while you play
+  const lens = new BokehPass(scene, camera, { focus: 8, aperture: 0.004, maxblur: 0.008 });
+  lens.enabled = false;
+  composer.addPass(lens);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass(grade));
   return {
     bloom,
     size(w: number, h: number, ratio: number) { composer.setPixelRatio(ratio); composer.setSize(w, h); },
+    /** Keep what is this many metres away sharp and soften the rest, or pass null to switch off. */
+    focus(distance: number | null) {
+      lens.enabled = distance !== null;
+      if (distance === null) return;
+      const u = lens.uniforms as Record<string, THREE.IUniform>;
+      u.focus.value = distance; u.aspect.value = camera.aspect;
+    },
     render: () => composer.render(),
   };
 }
