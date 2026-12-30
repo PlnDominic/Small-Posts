@@ -29,7 +29,7 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
   const use = (dc: RTCDataChannel) => {
     let last = Date.now();
     dc.onopen = () => {
-      clearTimeout(timer);
+      joined = true; clearTimeout(timer);
       // each side says it is still there, also at full time when the match sends nothing
       beat = window.setInterval(() => { if (dc.readyState === 'open') dc.send('{"t":"hb"}'); }, 1500);
       heard = window.setInterval(() => { if (Date.now() - last > 15_000) fail('Your friend has gone quiet. The match is over.'); }, 1000);
@@ -44,7 +44,9 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
     };
     dc.onclose = () => fail('Your friend left the match.');
   };
-  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') fail(APART); };
+  // a first failure is not the end: the other phone may only be away in Messages. The timers below decide.
+  let joined = false;
+  pc.onconnectionstatechange = () => { if (joined && pc.connectionState === 'failed') fail(APART); };
 
   const host = async () => {
     use(pc.createDataChannel('match'));
@@ -57,9 +59,9 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
     const look = async () => {
       if (over) return;
       if (++looks > 40) return fail('Nobody joined. Make a new code when your friend is ready.');
-      const res = await fetch(`/api/room?code=${made.data.code}&want=answer`);
+      const res = await fetch(`/api/room?code=${made.data.code}&want=answer`).catch(() => null);
       if (over) return;
-      if (res.ok) {
+      if (res?.ok) {
         await pc.setRemoteDescription({ type: 'answer', sdp: (await res.json()).sdp });
         timer = window.setTimeout(() => fail(APART), 20_000);
       } else timer = window.setTimeout(() => look().catch(() => fail('The internet dropped. Try again.')), 3000);
@@ -74,7 +76,7 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
     await pc.setLocalDescription(await pc.createAnswer());
     const sent = await post({ code, answer: await gathered(pc) });
     if (sent.status !== 204) return fail(sent.status === 409 ? 'Someone else has already joined that match.' : 'Could not join. Ask your friend for a new code.');
-    timer = window.setTimeout(() => fail(APART), 20_000);
+    timer = window.setTimeout(() => fail(APART), 90_000);
   };
   (as === 'host' ? host() : guest()).catch(() => fail('The internet dropped. Try again.'));
   return close;

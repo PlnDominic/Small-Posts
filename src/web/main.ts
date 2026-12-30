@@ -927,6 +927,8 @@ function noteGoal() {
 let net: { role: 'host' | 'guest'; link: Link } | null = null, dropLink: (() => void) | null = null;
 let friend = noControls(), outbox: GameEvent[] = [], ticks = 0, gotAt = 0;
 declare const __VERSION__: string;
+declare const __MATCH__: string; // what two phones must share to play, see vite.config.ts
+const match = typeof __MATCH__ === 'string' ? __MATCH__ : '';
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : '';
 // so anyone can see which build their phone is showing
 $('version').textContent = version ? `Updated ${version.replace('T', ' ')} GMT` : '';
@@ -935,7 +937,7 @@ function leaveOnline() {
   if (!dropLink) return;
   dropLink(); dropLink = null; net = null; friend = noControls(); outbox = [];
   useTeam(team); wear();
-  $('rematch').hidden = false; $('online-code').textContent = '';
+  $('rematch').hidden = false; $('online-code').textContent = ''; $('online-invite').hidden = true;
 }
 function hostMatch() {
   useTeam([0, 1, 2, 3, 4, 5]); // online is played with the standard sides, so both phones show the same
@@ -947,7 +949,7 @@ function hostMatch() {
   friend = noControls(); outbox = [];
   streetSeed = 1 + Math.floor(Math.random() * 100000);
   net!.link.send({ t: 'setup', setup: {
-    v: version, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: NAMES,
+    v: match, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: NAMES,
     park: value('park'), weather: value('weather'), night: num('time') === 1, seed: streetSeed,
   } });
   begin();
@@ -960,7 +962,7 @@ function begin() {
 }
 function joinMatch(raw: unknown) {
   const setup = readSetup(raw);
-  if (!setup || setup.v !== version) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You two have different versions of the game. Both reload the page, then try again.'; return; }
+  if (!setup || setup.v !== match) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You two have different versions of the game. Both reload the page, then try again.'; return; }
   useTeam([0, 1, 2, 3, 4, 5]);
   lineUp();
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
@@ -995,7 +997,7 @@ function steer() {
   if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || c.skill || c.run || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
 }
 const handlers = (role: 'host' | 'guest'): Handlers => ({
-  code: (code) => { $('online-code').textContent = code; $('online-status').textContent = 'Send your friend this code. Waiting for them to join...'; },
+  code: (code) => { $('online-code').textContent = code; $('online-invite').hidden = false; $('online-status').textContent = 'Send your friend the invite, then stay here. Waiting for them to join...'; },
   open: (link) => { net = { role, link }; if (role === 'host') hostMatch(); },
   message: arrived,
   lost: (why) => {
@@ -1006,6 +1008,15 @@ const handlers = (role: 'host' | 'guest'): Handlers => ({
 });
 $('online-open').hidden = !canLink();
 $('online-open').addEventListener('click', () => { leaveOnline(); $('online-status').textContent = ''; menu.open('online'); });
+$('online-invite').addEventListener('click', async () => {
+  const url = `${location.origin}/?join=${$('online-code').textContent}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Small Poles', text: 'Play me at Small Poles', url });
+    else { await navigator.clipboard.writeText(url); $('online-status').textContent = 'Link copied. Paste it to your friend, then stay here.'; }
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') $('online-status').textContent = 'Could not share. Tell your friend the code instead.';
+  }
+});
 $('online-host').addEventListener('click', () => {
   leaveOnline(); unlockAudio();
   $('online-status').textContent = 'Making a code...';
@@ -1072,6 +1083,14 @@ view?.watchLoading((done) => {
 apply();
 lineUp();
 menu.go('home');
+// opened from an invite link: fill the code in, and leave joining to them
+const invited = new URLSearchParams(location.search).get('join')?.toUpperCase() ?? '';
+if (canLink() && /^[A-Z0-9]{6}$/.test(invited)) {
+  window.history.replaceState(null, '', location.pathname);
+  menu.open('modes'); menu.open('online');
+  $<HTMLInputElement>('online-entry').value = invited;
+  $('online-status').textContent = 'Your friend invited you. Press Join to play.';
+}
 // browsers allow sound only after a touch, so any one wakes it
 for (const type of ['pointerup', 'keydown']) addEventListener(type, () => unlockAudio(), { capture: true });
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
