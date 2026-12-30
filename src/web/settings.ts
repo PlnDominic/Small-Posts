@@ -45,6 +45,7 @@ export const OPTIONS = {
   crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
   // controls
   buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),
+  reports: o('Crash reports', 'If the game breaks, send what broke. No name, nothing about you.', onOff),
   side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']], 'choices'),
 } satisfies Record<string, Option>;
 export type Key = keyof typeof OPTIONS;
@@ -54,7 +55,7 @@ export const SECTIONS = {
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'crowd', 'shouts'],
-  controls: ['buttons', 'side'],
+  controls: ['buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 
 // what each ready-made set of rules chooses (as positions in the lists above)

@@ -40,7 +40,7 @@ Small boys, Area boys, Big men.
 4. The ball owner: the boy who owns the ball picks sides and can end the game.
 
 ## Security and store checks
-No accounts, no data collected, no server, no keys. Security headers are in `vercel.json`. The login and app-store checklists apply when sign-in or a store release is added.
+No accounts and no keys in the code. Crash reports are the one thing sent to a server (see Crash reports and privacy below). Security headers are in `vercel.json`. The login and app-store checklists apply when sign-in or a store release is added.
 
 ## Screens, learnt from a reference video (29 December 2026)
 
@@ -209,3 +209,12 @@ A player's first "Play now" starts with seven things to do, one at a time, in a 
 sprint, pass, lob, shoot, change player, tackle (`src/game/lesson.ts`, which only watches the match
 and sets the ball up). The other side stands until it is their turn to hold the ball. It can be
 skipped, and replayed from Settings, Controls.
+
+## Crash reports and privacy
+
+If the game breaks on the live site it posts the error, the version, screen size, browser and match
+setup to `api/crash.js` (no name, no squad, no address kept), which stores it in the project's
+private Vercel Blob store `small-poles` under `crash/`, for about 90 days. Read them in the Vercel
+dashboard under Storage. Players can switch this off (Settings, Controls), and `privacy.html` says
+all of this. Copies of the game not on `*.vercel.app` send nothing. This replaces the earlier
+position that the game collects nothing.

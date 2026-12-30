@@ -10,6 +10,7 @@ import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput } from './input';
+import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
@@ -34,6 +35,9 @@ if (frameSize) Object.assign($('game').style, { width: `${frameSize[1]}px`, heig
 
 // ---- settings ----
 load();
+watch(() => num('reports') === 1, () => `${value('park')} · ${label('graphics')} · ${label('players')}`);
+if (!view) report('No 3D on this device: showing the flat pitch');
+canvas.addEventListener('webglcontextlost', () => report('The 3D picture was lost (webglcontextlost)'));
 const lightPhone = matchMedia('(prefers-color-scheme: light)');
 /** Menus in dark or light; Auto goes with the phone. The match itself always looks the same. */
 function theme() {
