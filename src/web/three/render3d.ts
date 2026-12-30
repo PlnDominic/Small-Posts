@@ -1,3 +1,4 @@
+import { exertion } from './exertion';
 import { sandBed } from './sand';
 import { fittedKit } from './tailoring';
 // The 3D view. It only reads the game state; the rules live in src/game.
@@ -145,6 +146,9 @@ export function buildScene(mirrors = true) {
     swap.forEach((f, i) => f?.(close, mood(s, i)));
   }
   /** Everyone blinks in his own time; after a goal the scorers shout and grin, the others fall long-faced. */
+  const moisture = new Float32Array(PLAYERS);
+  const kitEffects: ReturnType<typeof exertion>[] = [];
+  const sweatAt = (i: number) => wearing[i] * SQUAD + playing[i];
   const strain = new Float32Array(PLAYERS), impact = new Float32Array(PLAYERS);
   function mood(s: State, i: number): Mood {
     const every = 2.6 + (i % 5) * 0.7, t = (clock + i * 1.3) % every;
@@ -154,6 +158,7 @@ export function buildScene(mirrors = true) {
     const after = playingNow && s.phase === 'goal' && !replaying, ours = Math.floor(i / MAX_SIDE) !== s.kickoff;
     const beat = 0.5 + 0.5 * Math.sin(clock * 5 + i);
     return {
+      sweat: playingNow ? moisture[sweatAt(i)] : 0,
       blink: t < 0.18 ? Math.sin((t / 0.18) * Math.PI) : .38 * pain,
       shout: after && ours ? 0.45 + 0.55 * beat : .35 * pain + tired * (.16 + .22 * beat),
       grin: squadOpen ? (looks[i].face === 3 ? .24 : 0) : after && ours ? 0.7 : 0,
@@ -209,6 +214,7 @@ export function buildScene(mirrors = true) {
       skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name, team: crest,
     };
     figures[i]?.dispose(); figures[i] = null;
+    kitEffects[i] = exertion(p);
     swap[i] = addHead(p, heads, c);
     if (cast) stand(i);
     else if (squadOpen && usesCast(c, i)) needHeads();
@@ -217,7 +223,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -397,6 +403,12 @@ export function buildScene(mirrors = true) {
       // going to ground marks the kit, once each time (a replay shows it, but does not add to it)
       const down = p.down > 0, sliding0 = p.slide && p.lunge > 0;
       strain[i] = clamp(1 - p.energy, 0, 1);
+      const id = sweatAt(i);
+      if (active) {
+        const effort = .12 + Math.min(1, gait[i] / 6) + .55 * strain[i];
+        moisture[id] = Math.min(1, moisture[id] + effort * dt / 65);
+      }
+      kitEffects[i].soak(showcase === null ? moisture[id] : 0);
       impact[i] = down || p.stumble > 0 || p.stun > 0 ? 1 : lunging ? .55 : Math.max(0, impact[i] - dt * 3);
       if (!replaying && ((down && !touched[i]) || (sliding0 && !slid[i]))) {
         const key = `${p.team}:${playing[i]}`;

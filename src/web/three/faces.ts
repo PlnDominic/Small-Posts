@@ -4,12 +4,13 @@ import type { Person } from './people';
 import { sculpt, eyeMap } from './portrait';
 
 const HEAD_BONE = 4, NECK_BONE = 3;
-export interface Mood { blink: number; shout: number; grin: number; dismay: number }
+export interface Mood { blink: number; shout: number; grin: number; dismay: number; sweat?: number }
 export type Heads = Map<string, THREE.BufferGeometry>;
 
 // The texture is shared by the field and close-up versions of every face.
 export function loadHeads(): Heads {
   if (!portraitMaterial.map && typeof document !== 'undefined') portraitMaterial.map = eyeMap();
+  for (const finish of finishes) finish.map = portraitMaterial.map;
   return new Map();
 }
 
@@ -73,8 +74,15 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
     if (mood) {
       const weights = head.morphTargetInfluences!;
       weights[0] = mood.blink; weights[1] = mood.shout; weights[2] = mood.grin; weights[3] = mood.dismay;
+      head.material = finishes[Math.round((mood.sweat ?? 0) * 10)];
     }
   };
 }
 
 const portraitMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
+
+const finishes = Array.from({ length: 11 }, (_, i) => {
+  const mat = portraitMaterial.clone();
+  mat.roughness -= .032 * i;
+  return mat;
+});
