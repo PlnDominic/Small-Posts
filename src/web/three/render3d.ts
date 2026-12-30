@@ -10,6 +10,7 @@ import { rainfall, rainAt, type Weather } from './weather';
 import { street, groundPlane } from './street';
 import { props } from './props';
 import { cascades } from './shadows';
+import { CLIPS } from './motion-data';
 import { loadHeads, addHead, type Heads, type Mood } from './faces';
 import { parks, type Park } from './park';
 import { hdrSky } from './sky';
@@ -133,7 +134,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, city); loose.reset(); needHeads(); };
+  const newMatch = (next: number) => { rebuild(next, city); loose.reset(); needHeads(); goalsSeen = 0; };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -151,6 +152,8 @@ export function buildScene(mirrors = true) {
     return g;
   });
   const kicking = players.map(() => 1); // 1 = not kicking
+  const trapping = players.map(() => 1), aloft = players.map(() => false); // 1 = not taking a ball
+  let held = -1, flying = 0, height = 0, since = 0, goalsSeen = 0;
   const sliding = players.map(() => 0), poking = players.map(() => 0); // how far into each tackle, eased
   const gait = players.map(() => 0), surge = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
 
@@ -258,7 +261,9 @@ export function buildScene(mirrors = true) {
       const ease = (now: number, to: number) => (snap ? to : now + (to - now) * Math.min(1, dt * (to > now ? 18 : 8)));
       sliding[i] = ease(sliding[i], lunging && p.slide ? 1 : 0);
       poking[i] = ease(poking[i], lunging && !p.slide ? 1 : 0);
+      trapping[i] = Math.min(1, trapping[i] + dt * 3);
       pose(m, {
+        trap: trapping[i] < 1 && kicking[i] >= 1 ? trapping[i] : undefined, high: aloft[i],
         stride: phase[i], speed: gait[i], t: clock + i,
         ready: s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
         back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
@@ -270,6 +275,12 @@ export function buildScene(mirrors = true) {
       });
       m.root.rotation.x += -0.75 * sliding[i];
     });
+
+    // first touch: a ball that was travelling has just come under someone's control
+    const holder = s.ball.owner ? s.ball.owner.team * MAX_SIDE + s.ball.owner.slot : -1;
+    if (holder >= 0 && holder !== held && flying > 3.5) { trapping[holder] = 0; aloft[holder] = height > 2.5; }
+    held = holder; flying = Math.hypot(s.ball.vel.x, s.ball.vel.y); height = s.ball.z;
+    if (s.events.includes('goal')) goalsSeen++;
 
     // a shot off the woodwork: the man who hit it holds his head
     if (s.events.includes('kick')) { const who = s.players[s.lastPlayer]; shooter = who.team * MAX_SIDE + who.slot; }
@@ -373,12 +384,30 @@ export function buildScene(mirrors = true) {
 
   /** After the goal (and its replay): close on the man who scored, who turns to the camera. */
   const scorerOf = (s: State) => { const who = s.players[s.scorer]!; return players[who.team * MAX_SIDE + who.slot]!; };
+  /** Lying, sliding or turning over, keep hands, feet, knees and head on top of the ground, not in it. */
+  const point = new THREE.Vector3();
+  function aground(man: Person) {
+    man.root.updateMatrixWorld(true);
+    let low = Infinity;
+    for (const b of ['handL', 'handR', 'footL', 'footR', 'shinL', 'shinR', 'head'] as const) low = Math.min(low, man.bones[b].getWorldPosition(point).y);
+    man.root.position.y += Math.max(0, 0.09 - low);
+  }
+  const PARTY = [null, 'cartwheel', 'backflip', 'leap'] as const; // null: arms up, bouncing
   function celebrate(s: State) {
-    const man = scorerOf(s), { x, z } = man.root.position;
+    const man = scorerOf(s);
     man.root.rotation.y = Math.PI / 2 - 0.3; // towards the side the match is watched from, the wall behind him
-    const head = man.bones.head.getWorldPosition(new THREE.Vector3()).y; // it rises when he jumps
-    camera.position.set(x + 3.9, head + 0.05, z + 0.4);
-    camera.lookAt(x, head - 0.32, z);
+    const move = PARTY[(goalsSeen + s.scorer) % PARTY.length];
+    if (move) {
+      const clip = CLIPS[move], u = Math.min(1, (clock - since) / clip.seconds), at = u * (clip.path!.length - 1), i = Math.floor(at), j = Math.min(clip.path!.length - 1, i + 1);
+      const [dx, dz] = [0, 1].map((k) => clip.path![i]![k]! + (clip.path![j]![k]! - clip.path![i]![k]!) * (at - i));
+      const c = Math.cos(man.root.rotation.y), n = Math.sin(man.root.rotation.y);
+      pose(man, u < 1 ? { move: { clip: move, u } } : { cheer: true, t: clock });
+      man.root.position.x += dx! * c + dz! * n; man.root.position.z += dz! * c - dx! * n;
+      aground(man);
+    }
+    const at = man.root.position; // go with him: a cartwheel travels a long way
+    camera.position.set(at.x + 4.3, 1.55, at.z + 0.4);
+    camera.lookAt(at.x, 1.15, at.z);
     tag.visible = marker.visible = false;
   }
 
@@ -411,7 +440,7 @@ export function buildScene(mirrors = true) {
     shade.update();
   }
 
-  return { scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */

@@ -2,7 +2,7 @@
 // (see scripts/build-people.mjs). Kits and skin are painted per person, and the
 // movement is animated in code.
 import * as THREE from 'three';
-import { CLIPS } from './motion-data';
+import { CLIPS, type Clip } from './motion-data';
 import { BONE_NAMES, BONE_PARENT, SHAPES } from './people-data';
 import { subdivide, type Mesh as Raw } from './subdivide';
 import { hairStyle, shirtNumber } from './hair';
@@ -237,6 +237,9 @@ export interface Pose {
   ready?: number; // 0..1 on their toes: knees bent, arms loose, watching the ball
   surge?: number; // -1 braking .. 1 driving off
   dribble?: boolean; // ball at feet: lower, arms out for balance
+  move?: { clip: Clip; u: number }; // a recorded one-off move, shown in place of all the above
+  trap?: number; // 0..1 through taking a ball under control
+  high?: boolean; // that ball came in the air: take it on the chest
 }
 
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -287,7 +290,8 @@ function aim(p: Person, name: Bone, child: Bone | null, f: Float32Array, i: numb
   p.bones[name].quaternion.setFromUnitVectors(from, to);
   out?.copy(parent).multiply(p.bones[name].quaternion);
 }
-function apply(p: Person, f: Float32Array) {
+/** `over`: the body turns right over, so the back is measured from the hips and not from upright. */
+function apply(p: Person, f: Float32Array, over = false) {
   side.set(f[39], f[40], f[41]).normalize(); up.set(f[42], f[43], f[44]).normalize();
   face.crossVectors(side, up).normalize(); side.crossVectors(up, face);
   p.bones.pelvis.quaternion.setFromRotationMatrix(basis.makeBasis(side, up, face));
@@ -300,12 +304,14 @@ function apply(p: Person, f: Float32Array) {
   // the back: how far it leans from upright, plus the turn of the shoulders
   for (const [name, i, parent] of [['spine', 10, 'pelvis'], ['chest', 11, 'spine']] as const) {
     to.set(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]).normalize();
-    world[name].setFromUnitVectors(Y, to).multiply(q.setFromAxisAngle(Y, Math.atan2(side.x, side.z) - Math.PI / 2 + (name === 'chest' ? f[TWIST] : f[TWIST] / 2)));
+    const turned = name === 'chest' ? f[TWIST] : f[TWIST] / 2;
+    if (over) world[name].copy(world.pelvis).multiply(q.setFromUnitVectors(Y, to.applyQuaternion(inverse.copy(world.pelvis).invert()))).multiply(q.setFromAxisAngle(Y, turned));
+    else world[name].setFromUnitVectors(Y, to).multiply(q.setFromAxisAngle(Y, Math.atan2(side.x, side.z) - Math.PI / 2 + turned));
     p.bones[name].quaternion.copy(world[parent]).invert().multiply(world[name]);
   }
   p.bones.neck.quaternion.identity();
   to.set(f[36], f[37], f[38]).normalize();
-  q.setFromUnitVectors(Y, to).slerp(world.chest, 0.6);
+  q.setFromUnitVectors(Y, to).slerp(world.chest, over ? 1 : 0.6);
   p.bones.head.quaternion.copy(world.chest).invert().multiply(q);
   for (const [s, at] of [['L', 6], ['R', 8]] as const) {
     aim(p, `arm${s}`, `fore${s}`, f, at, world.chest, world.upper);
@@ -338,6 +344,11 @@ function blended(p: Person, k: number, set: () => void) {
 }
 
 export function pose(p: Person, o: Pose) {
+  if (o.move) {
+    apply(p, read(now, o.move.clip, o.move.u, false), true);
+    p.bones.pelvis.position.y = now[HIGH];
+    return;
+  }
   const speed = o.speed ?? (o.run ?? 0) * 6, t = o.t ?? 0;
   const move = smooth(0.05, 1.2, speed), [jog, run] = gaits(speed);
   const u = ((o.stride ?? 0) / (Math.PI * 2)) * ((o.back ?? 0) > 0.5 ? -1 : 1), // backwards: the cycle reverses
@@ -372,7 +383,9 @@ export function pose(p: Person, o: Pose) {
 
   if (o.slide) {
     blended(p, o.slide, () => {
-      turn(p, 'thighR', -0.75); turn(p, 'shinR', 0.1); turn(p, 'thighL', 0.15); turn(p, 'shinL', 1.5);
+      // lead leg out along the ground, the other folded flat beside it
+      const out = Math.sign(p.bones.thighL.position.x) || 1;
+      turn(p, 'thighR', -0.8); turn(p, 'shinR', 0.1); turn(p, 'thighL', -0.55, out * 1.15); turn(p, 'shinL', 2.1);
       turn(p, 'armL', 0.5, 0.9); turn(p, 'armR', 0.5, -0.9); turn(p, 'chest', 0.35);
     });
     hipY -= 0.42 * o.slide;
@@ -383,6 +396,16 @@ export function pose(p: Person, o: Pose) {
       turn(p, 'armL', -0.2, 0.55); turn(p, 'armR', 0.4, -0.55); turn(p, 'chest', 0.12);
     });
     hipY -= 0.1 * o.poke;
+  }
+  if (o.trap !== undefined) {
+    // out to meet the ball, then drawn back with it
+    const k = Math.sin(Math.min(1, o.trap) * Math.PI), out = Math.sign(p.bones.armL.position.x) || 1;
+    turn(p, 'armL', 0.1, out * (0.35 + 0.6 * k)); turn(p, 'armR', 0.1, -out * (0.35 + 0.6 * k));
+    if (o.high) { nudge(p, 'spine', -0.4 * k); nudge(p, 'head', 0.3 * k); }
+    else {
+      nudge(p, 'thighR', -0.55 * k, -out * 0.2 * k); nudge(p, 'shinR', 0.5 * k); nudge(p, 'footR', -0.25 * k);
+      nudge(p, 'spine', 0.18 * k); nudge(p, 'head', 0.3 * k);
+    }
   }
   if (o.stumble) {
     const out = Math.sign(p.bones.armL.position.x) || 1, k = Math.sin(Math.min(1, o.stumble) * Math.PI);
@@ -397,9 +420,10 @@ export function pose(p: Person, o: Pose) {
     bend(p, 'foreL', 'armL', -0.5 - down * 0.4); bend(p, 'foreR', 'armR', -0.5 - down * 0.4);
     turn(p, 'thighL', -0.2 * down); turn(p, 'thighR', -0.9 * down * (o.fall > 0.55 ? 1 : 0.3));
     turn(p, 'shinL', 0.4 * down); turn(p, 'shinR', 1.5 * down * (o.fall > 0.55 ? 1 : 0.4));
-    hipY = THREE.MathUtils.lerp(p.hips, 0.2, down);
-    p.root.rotation.x = down * 1.35;
-    p.root.position.y = down * 0.04;
+    // tips over about the feet, so the whole length of him lands on the ground and none of it under
+    hipY = p.hips;
+    p.root.rotation.x = down * 1.48;
+    p.root.position.y = down * 0.11;
   }
   if (o.despair) {
     const out = Math.sign(p.bones.armL.position.x) || 1;

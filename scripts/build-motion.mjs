@@ -117,6 +117,16 @@ function action(file, from, to, count) {
   return { frames: Array.from({ length: count }, (_, i) => sample(frameAt(frames, (from + ((to - from) * i) / (count - 1)) * rate), fwd, floor)), stride: 0, seconds: to - from };
 }
 
+/** An action that travels or turns over: the same, plus where the hips have got to on the ground (x left, z forward). */
+function travelled(file, from, to, count) {
+  const out = action(file, from, to, count);
+  const { rate, frames } = read(file);
+  const fwd = forward(frames[Math.round(from * rate)]), left = cross(UP, fwd), k = OUR_LEG / legLength(frames[0]);
+  const at = (t) => frameAt(frames, t * rate).Hips, start = at(from);
+  out.path = Array.from({ length: count }, (_, i) => { const d = sub(at(from + ((to - from) * i) / (count - 1)), start); return [dot(d, left) * k, dot(d, fwd) * k]; });
+  return out;
+}
+
 /** When the right foot moves fastest: the moment it meets the ball. */
 function contact(file) {
   const { rate, frames } = read(file);
@@ -137,6 +147,10 @@ const clips = {
   run: ['09_01', '09_02', '09_03', '09_05', '09_06', '09_07', '09_08'].reduce((found, id) => { if (found) return found; try { return gait(`009/${id.slice(-5)}.bvh`); } catch { return null; } }, null),
   // contact falls at 0.6 of the clip, where the renderer lets the ball go
   kick: action('010/10_01.bvh', boot - 0.42, boot + 0.28, 24),
+  // after a goal
+  cartwheel: travelled('049/49_07.bvh', 0.35, 2.9, 40),
+  backflip: travelled('088/88_01.bvh', 0.05, 1.6, 32),
+  leap: travelled('049/49_02.bvh', 1.1, 3.6, 36),
 };
 
 const n = (v) => Math.round(v * 1000) / 1000;
@@ -145,7 +159,9 @@ writeFileSync(new URL('../src/web/three/motion-data.ts', import.meta.url), `// M
 // (mocap.cs.cmu.edu), BVH conversion by cgspeed. Free for research and commercial use.
 // The database was created with funding from NSF EIA-0196217.
 // Each frame: 13 limb directions, pelvis side and up, shoulder twist, hip height.
-export const CLIPS: Record<'idle' | 'walk' | 'jog' | 'run' | 'kick', { stride: number; seconds: number; frames: number[][] }> = ${JSON.stringify(Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { stride: n(c.stride), seconds: n(c.seconds), frames: c.frames.map(pack) }])))};
+// The one-off moves also carry their path over the ground: [x, z] in metres for each frame.
+export type Clip = 'idle' | 'walk' | 'jog' | 'run' | 'kick' | 'cartwheel' | 'backflip' | 'leap';
+export const CLIPS: Record<Clip, { stride: number; seconds: number; frames: number[][]; path?: number[][] }> = ${JSON.stringify(Object.fromEntries(Object.entries(clips).map(([k, c]) => [k, { stride: n(c.stride), seconds: n(c.seconds), frames: c.frames.map(pack), ...(c.path ? { path: c.path.map((p) => p.map(n)) } : {}) }])))};
 `);
 for (const [k, c] of Object.entries(clips)) console.log(k, 'stride', n(c.stride), 'sec', n(c.seconds), 'hip', n(Math.min(...c.frames.map((f) => f.h))), n(Math.max(...c.frames.map((f) => f.h))));
 console.log('contact at', n(boot));

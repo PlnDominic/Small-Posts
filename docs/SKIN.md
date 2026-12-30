@@ -53,4 +53,5 @@ projection, and baking of normal, occlusion, height and colour with lighting rem
 Each game head carries four shapes made from MakeHuman's CC0 expression units (`EXPRESSIONS` in
 `scripts/build-skin.mjs`): blink, shout, grin and dismay, with teeth, tongue and a dark throat for the
 open mouth. In replays and on the squad screen the players blink. After the goal (and its replay) the
-camera closes on the scorer, whose side shouts and grins while the other side looks down.
+camera goes to the scorer, who does one of four celebrations (arms up, cartwheel, backflip, jumps;
+the last three recorded, CMU takes 49_07, 88_01 and 49_02), whose side shouts and grins while the other side looks down.
