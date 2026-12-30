@@ -20,6 +20,9 @@ export const KITS: readonly Kit[] = [
   k('Ivory', '#fbfaf7', '#191c24', 'trim', '#f7f6f2', '#faf9f6'),
   k('Cobalt', '#14549f', '#f8fafc', 'yoke', '#235da6', '#16478d'),
   k('Pearl', '#f3f3f5', '#272830', 'plain', '#ebecef', '#f4f5f7'),
+  k('Lagoon', '#fafbfc', '#00addb', 'trim', '#00a4d6', '#fafbfc'),
+  k('Surge', '#0a61ec', '#090f27', 'fade', '#191a1f', '#fafbfc'),
+  k('Jade', '#161719', '#00c48e', 'fade', '#161719', '#fafbfc'),
 ];
 
 /** CIELAB, so "looks alike" follows the eye rather than the numbers. */
@@ -52,6 +55,7 @@ export function theirKit(mine: Kit, pick: number, surprise: number): Kit {
 /** The shirt as a CSS background, for swatches. */
 export function cloth(kit: Kit) {
   const a = kit.main, b = kit.second;
+  if (kit.name === 'Jade') return `linear-gradient(${a} 23%, ${b} 66%, #f4f5f6 98%)`;
   return {
     plain: a,
     halves: `linear-gradient(90deg, ${a} 50%, ${b} 50%)`,

@@ -52,6 +52,10 @@ function cloth(look: Look, base: THREE.MeshStandardMaterial) {
   if (!plain) for (const y of [797, 810]) {
     c.fillStyle = trim; c.fillRect(0, y, 512, 6);
   }
+  return finish(canvas, base, key);
+}
+
+function finish(canvas: HTMLCanvasElement, base: THREE.MeshStandardMaterial, key: string) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const mat = base.clone();
@@ -60,21 +64,117 @@ function cloth(look: Look, base: THREE.MeshStandardMaterial) {
   return mat;
 }
 
+// A single shirt map per team, shared across the squad. The rest of the body
+// samples white and retains the player's original vertex colours.
+function jersey(look: Look, base: THREE.MeshStandardMaterial) {
+  const key = look.team!;
+  const saved = cache.get(key);
+  if (saved) return saved;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+  const surge = key === 'Surge', lagoon = key === 'Lagoon';
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, 512, 512);
+  const dye = c.createLinearGradient(0, 0, 0, 370);
+  dye.addColorStop(0, look.shirt);
+  if (surge) {
+    dye.addColorStop(.35, look.shirt);
+    dye.addColorStop(.53, '#093eb1');
+    dye.addColorStop(.78, look.trim!);
+  } else if (!lagoon) {
+    dye.addColorStop(.24, look.shirt);
+    dye.addColorStop(.42, '#074932');
+    dye.addColorStop(.64, look.trim!);
+    dye.addColorStop(.77, '#54dac1');
+    dye.addColorStop(.98, '#f4f5f6');
+  }
+  c.fillStyle = dye;
+  c.fillRect(0, 0, 512, 420);
+  if (surge) {
+    for (let y = 164; y < 400; y += 4) {
+      c.beginPath();
+      c.moveTo(140, y - 24); c.lineTo(256, y); c.lineTo(372, y - 24);
+      c.strokeStyle = 'rgba(119,174,255,.15)'; c.stroke();
+    }
+    for (const side of [-1, 1]) {
+      c.save(); c.translate(256, 0); c.scale(side, 1);
+      c.beginPath(); c.moveTo(115, 123); c.quadraticCurveTo(81, 240, 89, 390);
+      c.lineTo(220, 390); c.lineTo(220, 123); c.closePath();
+      c.fillStyle = '#2388ff'; c.fill();
+      c.restore();
+    }
+  }
+  // Separate collar and cuff strips. Distances are measured along the
+  // undeformed shirt so the binding follows the arm through every pose.
+  const binding = lagoon ? look.trim! : surge ? '#093baf' : '#111214';
+  c.fillStyle = binding; c.fillRect(0, 0, 512, 15);
+  for (const x of [0, 382]) {
+    c.fillStyle = look.shirt; c.fillRect(x, 0, 130, 420);
+    c.fillStyle = surge ? '#101319' : binding;
+    c.fillRect(x === 0 ? 0 : 472, 0, 40, 420);
+    c.fillStyle = '#ffffff29'; c.fillRect(x === 0 ? 41 : 470, 0, 1, 420);
+  }
+  for (const y of [15, 349, 354]) {
+    c.fillStyle = '#00000024'; c.fillRect(0, y, 512, 1);
+    c.fillStyle = '#ffffff36'; c.fillRect(0, y + 1, 512, 1);
+  }
+  return finish(canvas, base, key);
+}
+
+// Every player using the same rest mesh shares the same shirt coordinates.
+const shirtMaps = new WeakMap<Uint8Array, THREE.BufferAttribute>();
+function shirtMap(p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, region: Uint8Array) {
+  const saved = shirtMaps.get(region);
+  if (saved) return saved;
+  const uv = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+  // The mesh duplicates vertices where skin meets the shirt.
+  const edge: THREE.Vector3[] = [];
+  const key = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].join(',');
+  const skin = new Set<string>();
+  region.forEach((r, i) => { if (!r && p.getY(i) > 1.2) skin.add(key(i)); });
+  region.forEach((r, i) => {
+    if (r === 1 && skin.has(key(i))) edge.push(new THREE.Vector3().fromBufferAttribute(p, i));
+  });
+  const point = new THREE.Vector3();
+  region.forEach((r, i) => {
+    if (r !== 1) { uv.setXY(i, .5, .08); return; }
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    point.set(x, y, z);
+    let d = .1;
+    if (y > 1.2) for (const v of edge) d = Math.min(d, point.distanceTo(v));
+    const sleeve = Math.abs(x) > .205;
+    const u = sleeve ? Math.sign(x) * (232 - 800 * d) : x * 600;
+    const v = !sleeve && y > 1.46 ? Math.min((1.6 - y) * 600, 3 + d * 660) : (1.6 - y) * 600;
+    uv.setXY(i, .5 + u / 512, 1 - v / 512);
+  });
+  shirtMaps.set(region, uv);
+  return uv;
+}
+
 export function tailor(mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>, region: Uint8Array, look: Look) {
-  if (!['Ivory', 'Cobalt', 'Pearl'].includes(look.team ?? '') || typeof document === 'undefined') return;
-  const material = cloth(look, mesh.material);
+  if (typeof document === 'undefined') return;
+  const custom = ['Lagoon', 'Surge', 'Jade'].includes(look.team ?? '');
+  if (!custom && !['Ivory', 'Cobalt', 'Pearl'].includes(look.team ?? '')) return;
+  const material = custom ? jersey(look, mesh.material) : cloth(look, mesh.material);
   if (!material) return;
   mesh.material = material;
   const g = mesh.geometry, { position: p, color, kitTrim } = g.attributes;
-  const uv = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+  const uv = custom ? shirtMap(p, region) : new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
   const red = [look.skin, look.shirt, look.shorts, look.socks].map(value => new THREE.Color(value).r);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = region[i];
-    const leg = r === 3 || (r === 0 && y < .85 && Math.abs(x) < .35);
-    const row = r === 1 ? (1.6 - y) * 600 : r === 2 ? 410 + (1.03 - y) * 600 : leg ? 980 - Math.min(.61, y) * 400 : 697;
-    uv.setXY(i, THREE.MathUtils.clamp(.5 + x * 600 / 512, .01, .99), 1 - row / 1024);
-    kitTrim.setW(i, 0);
-    if (r !== 1 && r !== 2 && !leg) continue;
+    if (custom) {
+      kitTrim.setW(i, 0);
+      if (r !== 1) continue;
+    } else {
+      const leg = r === 3 || (r === 0 && y < .85 && Math.abs(x) < .35);
+      const row = r === 1 ? (1.6 - y) * 600 : r === 2 ? 410 + (1.03 - y) * 600 : leg ? 980 - Math.min(.61, y) * 400 : 697;
+      uv.setXY(i, THREE.MathUtils.clamp(.5 + x * 600 / 512, .01, .99), 1 - row / 1024);
+      kitTrim.setW(i, 0);
+      if (r !== 1 && r !== 2 && !leg) continue;
+    }
     const shade = color.getX(i) / red[r];
     const fold = r === 1 && y < 1.3 ? .005 * Math.sin(y * 69 + x * 9 + Math.sin(x * 14)) * Math.sin(Math.PI * THREE.MathUtils.clamp((y - 1) / .30, 0, 1)) : 0;
     const light = THREE.MathUtils.clamp(shade + fold * 12, .38, 1);

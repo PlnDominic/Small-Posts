@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { KITS, rivals, clash, theirKit, apart, PATTERNS } from '../src/web/kits';
+import { KITS, rivals, clash, theirKit, apart, cloth, PATTERNS } from '../src/web/kits';
 
 it('always gives the other side a kit that cannot be taken for yours', () => {
   for (const mine of KITS) {
@@ -16,6 +16,16 @@ it('keeps your pick for them when it is clear enough', () => expect(theirKit(KIT
 it('treats a kit as clashing with itself', () => expect(KITS.every((k) => clash(k, k))).toBe(true));
 it('has no striped, hooped, sashed or banded shirt', () => {
   for (const bad of ['stripes', 'hoops', 'sash', 'band', 'panels']) expect(PATTERNS as readonly string[]).not.toContain(bad);
-  expect(KITS.length).toBe(15);
-  expect(new Set(KITS.map((k) => k.name)).size).toBe(15);
+  expect(KITS.length).toBe(18);
+  expect(new Set(KITS.map((k) => k.name)).size).toBe(18);
+});
+
+it('appends the reference kits without moving saved kit selections', () => {
+  expect(KITS.slice(12).map(k => k.name)).toEqual(['Ivory', 'Cobalt', 'Pearl', 'Lagoon', 'Surge', 'Jade']);
+  for (const kit of KITS.slice(15)) {
+    expect(cloth(kit)).toContain(kit.main);
+    expect(cloth(kit)).toContain(kit.second);
+    expect(kit.socks).toBe('#fafbfc');
+  }
+  expect(cloth(KITS[17])).toContain('#f4f5f6');
 });
