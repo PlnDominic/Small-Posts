@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { arrange, picked, squads, ROSTER, SIDE } from '../src/game/squad';
-import { clean, defaults, PLAYERS } from '../src/web/three/look';
+import { avatarIndex, loadSquad, saveSquad, clean, defaults, PLAYERS } from '../src/web/three/look';
 import { KITS } from '../src/web/kits';
 
 describe('picking a team', () => {
@@ -22,4 +22,22 @@ describe('picking a team', () => {
     expect(clean({ jersey: 7 }, 0).jersey).toBe(7);
     expect(clean({ jersey: KITS.length }, 2).jersey).toBe(2);
   });
+});
+
+it('updates legacy looks without overwriting custom players or kit choices', () => {
+  const original = { build: 0, hair: 0, face: 0, skin: 0, boots: 0 };
+  const saved = Array(12).fill(null);
+  saved[5] = { ...original, name: 'Sam', number: 23, jersey: 17 };
+  saved[6] = { ...defaults(6), build: 0, hair: 8, boots: 2 };
+  const store = new Map([['small-poles-squad-12', JSON.stringify(saved)]]);
+  vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) });
+  try {
+    const players = loadSquad();
+    expect(avatarIndex(players[5])).toBe(0);
+    expect(players[5]).toMatchObject({ name: 'Sam', number: 23, jersey: 17 });
+    expect(players[6]).toEqual(saved[6]);
+    Object.assign(players[5], original);
+    saveSquad(players);
+    expect(loadSquad()).toEqual(players);
+  } finally { vi.unstubAllGlobals(); }
 });

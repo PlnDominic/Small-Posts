@@ -137,7 +137,7 @@ it('switches park and time of day, and shows only the players in the match', () 
 });
 
 it('keeps saved players and applies each avatar independently of the shirt number', () => {
-  expect(clean({ build: 99 }, 0).build).toBe(0);
+  expect(clean({ build: 99 }, 0).build).toBe(defaults(0).build);
   expect(clean({ hair: 6 }, 0)).toEqual({ ...defaults(0), hair: 6 });
   AVATARS.forEach((a, i) => {
     const player = clean({ ...defaults(8), ...a }, 8);
@@ -177,7 +177,7 @@ it('keeps the two laceless designs selectable without changing older colour slot
 
 it('starts a fresh squad with five different appearances and retains each player name', () => {
   const squad = loadSquad();
-  expect(squad.slice(0, 5).map(avatarIndex)).toEqual([0, 1, 2, 3, 4]);
+  expect(squad.map(avatarIndex)).toEqual([0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1]);
   expect(squad.map(c => c.name)).toEqual(Array.from({ length: 12 }, (_, i) => defaults(i).name));
   expect(new Set(squad.map(c => c.face)).size).toBe(5);
 });

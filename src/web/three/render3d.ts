@@ -103,11 +103,12 @@ export function buildScene(mirrors = true) {
   let cast: Cast | null = null, fetching = false, squadOpen = false, closeUps = true;
   const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
   const figures: (Figure | null)[] = [], dressings: Dressing[] = [];
+  const usesCast = (c: Custom, i: number) => !c.build && c.boots < 5 && !fittedKit(dressings[i].team);
   /** Put one of the Blender squad in the place of a light figure, dust and all. */
   function stand(i: number) {
     const p = players[i], team = wearing[i]!;
     // The fitted kits and avatar presets use the editable player mesh.
-    if (looks[i].build || looks[i].boots >= 5 || fittedKit(dressings[i].team)) return;
+    if (!usesCast(looks[i], i)) return;
     const f = figure(cast!, p, WHO.flat()[ids[team * SQUAD + playing[i]!]!]!, dressings[i]!);
     figures[i] = f; swap[i] = f.show;
     p.root.userData.soiled = f.soil;
@@ -120,7 +121,7 @@ export function buildScene(mirrors = true) {
   /** Hear how far the players have come, 0 to 1. */
   const watchLoading = (fn: (done: number) => void) => { loading = fn; };
   function needHeads() {
-    if (fetching) return;
+    if (fetching || !looks.some(usesCast)) return;
     fetching = true;
     loading(0);
     loadCast((done) => loading(done)).then((c) => { cast = c; players.forEach((_, i) => stand(i)); changed = true; arrived(); })
@@ -196,6 +197,7 @@ export function buildScene(mirrors = true) {
     figures[i]?.dispose(); figures[i] = null;
     swap[i] = addHead(p, heads, c);
     if (cast) stand(i);
+    else if (squadOpen && usesCast(c, i)) needHeads();
     changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);

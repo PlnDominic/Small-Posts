@@ -21,11 +21,12 @@ export const SQUAD = 6;
 export const PLAYERS = SQUAD * 2;
 /** Where a player's starting look is kept. */
 export const lookIndex = (team: number, who: number) => team * SQUAD + who;
-/** Twelve different people to start with. */
-export const defaults = (i: number): Custom => ({
-  build: 0, name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i], hair: [0, 0, 0, 4, 0, 0, 1, 3, 0, 2, 1, 1][i], face: [0, 4, 3, 1, 2, 0, 0, 1, 4, 2, 3, 0][i],
-  skin: [2, 0, 5, 1, 4, 0, 3, 0, 5, 2, 1, 3][i], boots: [3, 0, 2, 4][i % 4], jersey: i, // twelve jerseys, one each to start with
-});
+// Assign by roster identity so a transfer or substitution never changes the look.
+export function defaults(i: number): Custom {
+  const { build, hair, face, skin, boots } = AVATARS[i % AVATARS.length];
+  return { name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i],
+    jersey: i, build, hair, face, skin, boots };
+}
 
 // The first option keeps the original role-dependent variation for existing saves.
 export const BUILDS = ['Original', 'Lean', 'Powerful', 'Tall', 'Compact', 'Balanced'] as const;
@@ -63,11 +64,34 @@ export function clean(raw: unknown, i: number): Custom {
   return out;
 }
 
-const KEY = 'small-poles-squad-12';
+// Old saves contain the entire roster even when only one jersey was edited.
+// Upgrade unchanged appearances and keep names, numbers and kits independent.
+function previousLook(i: number) {
+  return {
+    build: 0, hair: [0, 0, 0, 4, 0, 0, 1, 3, 0, 2, 1, 1][i],
+    face: [0, 4, 3, 1, 2, 0, 0, 1, 4, 2, 3, 0][i],
+    skin: [2, 0, 5, 1, 4, 0, 3, 0, 5, 2, 1, 3][i], boots: [3, 0, 2, 4][i % 4],
+  };
+}
+
+const KEY = 'small-poles-squad-12-v2';
 export function loadSquad(): Custom[] {
-  let saved: unknown[] = [];
-  try { const x = JSON.parse(localStorage.getItem(KEY) ?? '[]'); if (Array.isArray(x)) saved = x; } catch { /* no storage here */ }
-  return Array.from({ length: PLAYERS }, (_, i) => clean(saved[i] ?? AVATARS[i], i)); // an older save holds the first six
+  let saved: unknown[] = [], legacy = false;
+  try {
+    const current = localStorage.getItem(KEY);
+    legacy = current === null;
+    const x = JSON.parse(current ?? localStorage.getItem('small-poles-squad-12') ?? '[]');
+    if (Array.isArray(x)) saved = x;
+  } catch { /* no storage here */ }
+  return Array.from({ length: PLAYERS }, (_, i) => {
+    const raw = saved[i];
+    if (!legacy || !raw || typeof raw !== 'object') return clean(raw, i);
+    const old = previousLook(i);
+    const player = clean({ ...old, ...raw }, i);
+    if (Object.keys(old).some(key => player[key as keyof typeof old] !== old[key as keyof typeof old])) return player;
+    const { name, number, jersey } = player;
+    return { ...defaults(i), name, number, jersey };
+  });
 }
 export function saveSquad(squad: Custom[]) {
   try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch { /* kept for this visit only */ }
