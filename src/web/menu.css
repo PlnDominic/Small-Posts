@@ -150,7 +150,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .p-sound { display: none !important; left: 0; right: 0; top: 40%; height: 30%; justify-content: center; align-items: flex-end; gap: 5px; }
 .p-sound i { width: 8px; height: calc(8% + 92% * var(--loud)); background: var(--gold); transform-origin: bottom; animation: beat .7s ease-in-out infinite alternate; }
 .p-sound i:nth-child(2n) { animation-delay: .23s; } .p-sound i:nth-child(3n) { animation-delay: .41s; }
-#preview[data-crowd="0"] .p-sound i:nth-child(2n) { opacity: .2; }
+#preview[data-music="0"] .p-sound i { opacity: .2; }
 @keyframes beat { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
 /* each tab brings its own subject forward */
 [data-screen="settings"][data-shown="sound"] #preview .p-sound { display: flex !important; }

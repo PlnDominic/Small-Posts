@@ -40,8 +40,7 @@ export function music(on: boolean) {
   const out = output();
   if (!on || !out) {
     if (bus) {
-      const old = bus, t = old.context.currentTime;
-      old.gain.setTargetAtTime(0, t, 0.08); setTimeout(() => old.disconnect(), 600);
+      bus.disconnect();
       bus = null; clearInterval(timer);
     }
     return;

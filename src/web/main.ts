@@ -1,6 +1,5 @@
 import { createState, step, noControls, invite, substitute, secondHalf, bench, aerial, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
-import { moodOf } from '../game/crowd';
 import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/online';
 import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
@@ -16,8 +15,8 @@ import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput, KEYS } from './input';
 import { report, watch } from './report';
-import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
-import { music, footsteps, groundOf } from './music';
+import { setVolume, unlockAudio } from './audio';
+import { music } from './music';
 import { newLeague, record as recordDay, table, opponent as leagueRival, over as seasonOver, day as matchDay, readLeague, DAYS, type League } from '../game/league';
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
@@ -103,13 +102,12 @@ function apply() {
   view?.setQuality(num('graphics'));
   view?.setNames(num('names') === 1);
   setVolume(num('loud'));
-  setCrowd(num('crowd') === 1);
   $('game').style.setProperty('--size', String(value('buttons')));
   $('game').classList.toggle('mirrored', num('side') === 1);
   map.style.display = num('map') === 0 ? 'none' : '';
   // the little phone on the settings screen shows what each choice does
   const shot = $('preview').dataset;
-  for (const k of ['map', 'names', 'arrow', 'replays', 'side', 'crowd', 'graphics'] as Key[]) shot[k] = String(value(k));
+  for (const k of ['map', 'names', 'arrow', 'replays', 'side', 'music', 'graphics'] as Key[]) shot[k] = String(value(k));
   $('preview').style.setProperty('--size', String(value('buttons')));
   $('preview').style.setProperty('--loud', String(value('loud')));
   $('preview-note').textContent = `${label('angle')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
@@ -630,7 +628,6 @@ const menu = createMenu(
     apply();
     // a change to who plays or the goals shows at once behind the menu
     if (k && !running) lineUp();
-    if (k === 'loud') { unlockAudio(); play('kick'); }
     // the player in the picture is one of the side whose kit you are choosing
     if (k === 'kit' || k === 'rival') view?.setShowcase(k === 'kit' ? 0 : MAX_SIDE);
     const picked = KITS[num('rival')];
@@ -762,8 +759,6 @@ function tick() {
     if (practice.done && (over += STEP) > 1.2) return endPractice(practice);
   }
   if (!running) return;
-  const felt = moodOf(state);
-  state.events.forEach((e) => play(e, !felt || felt.by === 0));
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
@@ -782,7 +777,6 @@ function shoot(so: Shootout) {
   const controls = input.read(so.turn === 0 && so.stage === 'aim');
   if (view) controls.move = toPitch(controls.move, view.heading());
   shootoutStep(so, state, controls, STEP, Object.keys(difficulty).indexOf(value('level') as string));
-  state.events.forEach((e) => play(e, so.turn === 0));
   pending.push(...state.events);
   view?.setPenalty((1 - so.turn) as 0 | 1);
   previous = current; current = capture(state);
@@ -856,8 +850,6 @@ function arrived(data: unknown) {
   const before = current;
   if (!unpack(m.d, state)) return;
   previous = before; current = capture(state); gotAt = performance.now();
-  const felt = moodOf(state);
-  state.events.forEach((e) => play(e, !felt || felt.by === 0));
   pending.push(...state.events);
   if (state.events.includes('goal')) noteGoal();
 }
@@ -921,11 +913,8 @@ function frame(now: number) {
   }
   view?.setReplay(!!replay);
   view?.setReplayView(replayView);
-  ambience(running && !paused && !document.hidden);
   const screen = menu.on();
-  music(screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
-  if (running && !paused && !replay && !document.hidden)
-    footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
+  music(!running && screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
   view?.setAngle(lesson || net ? 0 : num('angle'));
   if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());

@@ -44,8 +44,7 @@ export const OPTIONS = {
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
   replays: o('Goal replays', 'Slow motion after every goal.', onOff),
   // sound
-  loud: o('Match sounds', 'Kicks, whistle, drum and crowd.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
-  crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
+  loud: o('Menu volume', 'Adjust the menu music. Matches are silent.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
   music: o('Menu music', 'A highlife tune on the menus, made for this game.', onOff),
   // controls
   assist: o('Play', 'Assisted aims passes and shots and keeps the ball close. Manual is all your own thumbs.', [[1, 'Assisted'], [0, 'Manual']], 'choices'),
@@ -59,7 +58,7 @@ export const SECTIONS = {
   match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
-  sound: ['loud', 'music', 'crowd'],
+  sound: ['loud', 'music'],
   controls: ['assist', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 

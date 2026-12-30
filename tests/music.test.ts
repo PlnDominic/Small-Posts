@@ -16,7 +16,7 @@ describe('sound made for the game', () => {
     music(true); expect(started).toBe(first);
     for (let t = 0.09; t < 40; t += 0.09) { ctx.currentTime = t; vi.advanceTimersByTime(90); }
     expect(started).toBeGreaterThan(first + 300); // round the whole loop and on
-    music(false); vi.advanceTimersByTime(1000);
+    music(false); expect(stopped).toBe(1); vi.advanceTimersByTime(1000);
     const after = started; vi.advanceTimersByTime(2000);
     expect(started).toBe(after); expect(stopped).toBe(1);
     vi.useRealTimers();
