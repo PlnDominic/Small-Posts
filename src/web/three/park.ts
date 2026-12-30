@@ -51,9 +51,11 @@ export function parks(scene: THREE.Scene) {
   scene.add(cage, lamps, glows);
 
   const panes = mat('#1c252c'); // every house window shares this paint
-  function apply(park: Park, night: boolean) {
-    let m = floors.get(park);
-    if (!m) floors.set(park, (m = ground(52, 72, HX + 1.2, pitchLines(), 768, park)));
+  const plain = new Map<Park, THREE.MeshStandardMaterial>(); // the same ground with no pitch marked on it
+  function apply(park: Park, night: boolean, unmarked = false) {
+    const from = unmarked ? plain : floors;
+    let m = from.get(park);
+    if (!m) from.set(park, (m = ground(52, 72, HX + 1.2, unmarked ? [] : pitchLines(), 768, park)));
     if (park === 'astro') m.userData.lineDim.value = night ? .54 : 0;
     floor.material = m;
     cage.visible = park === 'astro';

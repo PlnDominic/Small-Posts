@@ -3,6 +3,8 @@ import { footing } from './footing';
 import { exertion } from './exertion';
 import { sandBed } from './sand';
 import { fittedKit } from './tailoring';
+import { arenas } from './arena';
+import { CORNER_COLOURS } from '../../game/corners';
 // The 3D view. It only reads the game state; the rules live in src/game.
 import { setDust } from './dirt';
 import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
@@ -98,7 +100,7 @@ export function buildScene(mirrors = true) {
     night = dark;
     setDust(park);
     rebuild(seed, isTown(park) ? park : 'sand'); // the three parks share one neighbourhood
-    setGround(park, dark);
+    setGround(park, dark, !marked);
     changed = true;
     litter.visible = park !== 'astro'; // a swept pitch: no stones or grass on the turf
     // after dark the light comes from high floodlights, cool and even
@@ -315,8 +317,17 @@ export function buildScene(mirrors = true) {
   rings.frustumCulled = false; scene.add(rings);
   const hue = new THREE.Color(), spot = new THREE.Matrix4();
   for (let i = 0; i < MAX_SIDE * 2; i++) rings.setColorAt(i, hue.set(TEAM_COLOURS[i < MAX_SIDE ? 0 : 1]!));
+  // the street game being played, if any: its own ground stands in for the pitch
+  const street2 = arenas(scene);
+  let playground: 'corners' | 'yard' | undefined, marked = true;
   function ringSides() {
-    rings.visible = own[0] && !casual;
+    rings.visible = (own[0] && !casual && playground !== 'yard') || playground === 'corners';
+    const own4 = playground === 'corners';
+    if (own4 !== rings.userData.four) {
+      rings.userData.four = own4;
+      for (let i = 0; i < MAX_SIDE * 2; i++) rings.setColorAt(i, hue.set(own4 ? CORNER_COLOURS[i < MAX_SIDE ? 0 : 1 + ((i - MAX_SIDE) % 3)]! : TEAM_COLOURS[i < MAX_SIDE ? 0 : 1]!));
+      rings.instanceColor!.needsUpdate = true;
+    }
     if (!rings.visible) return;
     players.forEach((m, i) => {
       if (m.root.visible) spot.makeTranslation(m.root.position.x, 0.03, m.root.position.z); else spot.makeScale(0, 0, 0);
@@ -380,6 +391,13 @@ export function buildScene(mirrors = true) {
     const wet = rainAt(weather, s.rules.matchSeconds - s.time);
     const active = !snap && !replaying && showcase === null && s.phase === 'play' && dt > 0;
     goals.forEach((g) => g.set(s.rules.goalHalf * S, s.rules.poles));
+    if (playground !== s.arena?.kind) {
+      playground = s.arena?.kind;
+      if (marked !== !playground) { marked = !playground; setGround(surface, night, !marked); }
+      changed = true;
+    }
+    goals.forEach((g) => (g.group.visible = !playground));
+    street2.set(s.arena);
     players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < (i < MAX_SIDE ? s.rules.teamSize : s.rules.away ?? s.rules.teamSize)));
     s.players.forEach((p) => {
       const i = p.team * MAX_SIDE + p.slot, m = players[i];
@@ -448,6 +466,7 @@ export function buildScene(mirrors = true) {
         head: header, volley, cut: p.act === 3 || p.act === 5 ? done : undefined, flick: p.act === 4 ? done : undefined,
         feint: p.act === 6 ? done : undefined, nutmeg: p.act === 7 ? done : undefined, drag: p.act === 8 ? done : undefined,
         barge: p.act === 11 ? done : undefined, shield: !!p.shield,
+        carry: !!p.hold,
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
@@ -512,6 +531,7 @@ export function buildScene(mirrors = true) {
     const end = goals[b.y > FIELD.h / 2 ? 0 : 1];
     if (s.events.includes('net')) end.strike(ball.position, Math.max(4, Math.hypot(s.ball.vel.x, s.ball.vel.y) * S));
     goals.forEach((g) => g.update(dt, ball.position));
+    street2.update(dt, ball.position, s.arena && s.events.includes('net') ? 8 : 0);
 
     const me = s.players[s.active];
     marker.position.set(wx(me.pos.x), 0.03, wz(me.pos.y));
@@ -579,7 +599,7 @@ export function buildScene(mirrors = true) {
     near += (zoom - near) * (dt === 0 ? 1 : k); // a paused match still shows a camera change
     // close to either goal, pull back and slide across until the goal is in the picture
     const goalZ = wz(goalY(penalty ?? (at.z < 0 ? 1 : 0))), gap = Math.abs(at.z - goalZ);
-    framing += ((1 - THREE.MathUtils.smoothstep(gap, 9, 17)) - framing) * (snap ? 1 : 1 - Math.exp(-dt * 3));
+    framing += ((playground ? 0 : 1 - THREE.MathUtils.smoothstep(gap, 9, 17)) - framing) * (snap ? 1 : 1 - Math.exp(-dt * 3));
     if (penalty !== null) framing = 1; // a penalty is nothing without its goal
     const need = Math.max(1, Math.min(penalty !== null ? 2.6 : 1.5, (gap / 2 + (penalty !== null ? 4.2 : 1.6)) / (half * near)));
     const pull = near * (1 + (need - 1) * framing), room = half * pull * 0.62;

@@ -4,6 +4,7 @@ import { rules as defaultRules, TIMED, difficulty, type Difficulty, type Rules }
 import { Vec, v, add, sub, mul, len, dist, norm, rotate, clamp } from './vec';
 import { think } from './ai';
 import { squads, boost } from './squad';
+import type { Arena } from './street';
 
 export const FIELD = { w: 76, h: 150 };
 // The goal is a small pipe frame with a net. In pitch units (0.3 m): posts `half` either side of the
@@ -51,6 +52,7 @@ export interface Player {
   guard: number; // computer players: seconds left of shielding
   open: number; // seconds beaten by a nutmeg: the ball goes through
   heavy: number; push: number; // a heavy first touch: seconds left of it, and how far the ball runs
+  hold?: boolean; // the ball is up in their hand (the street games)
 }
 // none, header, volley, cut, flick over, stepover, body feint, nutmeg, drag-back, cushioned touch, hard first touch, shoulder barge
 export type Act = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
@@ -71,6 +73,8 @@ export type GameEvent =
 export type Phase = 'ready' | 'play' | 'goal' | 'gutter' | 'goalkick' | 'foul' | 'half' | 'over';
 
 export interface State {
+  /** Set for the street games, which are not played on the match pitch. */
+  arena?: Arena;
   rules: Rules; level: Difficulty;
   players: Player[]; ball: Ball; active: number; // index of the player you control
   score: [number, number]; time: number; phase: Phase; timer: number; kickoff: Team;

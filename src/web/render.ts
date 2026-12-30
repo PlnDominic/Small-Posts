@@ -1,5 +1,7 @@
 // Canvas drawing. All art is drawn here, so it is original.
 import { FIELD, GOAL, PLAYER_R, BALL_R, type State, type Player } from '../game/sim';
+import { CORNER_GOALS, CORNER_COLOURS, SQUARE, HALF } from '../game/corners';
+import type { Arena } from '../game/street';
 import { clamp } from '../game/vec';
 import type { Kit } from './kits';
 
@@ -87,6 +89,25 @@ function player(c: CanvasRenderingContext2D, p: Player, mine: boolean, k: Kit) {
   if (p.stun > 0) { c.fillStyle = '#fff'; c.font = '700 3px system-ui'; c.textAlign = 'center'; c.fillText('✶', x + 3, y - 3); }
 }
 
+/** The square and its four goals, or the neighbourhood's walls, kiosk and trees, seen from above. */
+function streetGround(c: CanvasRenderingContext2D, a: Arena) {
+  if (a.kind === 'corners') {
+    c.strokeStyle = '#efe6d3'; c.lineWidth = 0.6;
+    c.strokeRect(SQUARE.x0, SQUARE.y0, SQUARE.x1 - SQUARE.x0, SQUARE.y1 - SQUARE.y0);
+    CORNER_GOALS.forEach((g, i) => {
+      if (!a.open[i]) return;
+      const w = g.in.x ? 3 : HALF * 2, d = g.in.x ? HALF * 2 : 3;
+      rect(c, g.at.x - w / 2, g.at.y - d / 2, w, d, CORNER_COLOURS[i]!);
+    });
+    return;
+  }
+  const paint = { kiosk: '#2f6a8a', wall: '#d9c9a0', tree: '#3f7a35', barrel: '#2f6fa8', bike: '#1f4c8c' };
+  for (const t of a.things) {
+    if (t.kind === 'tree') circle(c, t.x, t.y, t.w, paint.tree);
+    else rect(c, t.x - t.w / 2, t.y - t.d / 2, t.w, t.d, paint[t.kind]);
+  }
+}
+
 export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) {
   const c = canvas.getContext('2d')!;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -97,8 +118,11 @@ export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) 
   c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ((cw - VIEW.w * scale) / 2 - VIEW.x * scale), dpr * ((ch - VIEW.h * scale) / 2 - VIEW.y * scale));
 
   ground(c, s);
-  goal(c, FIELD.h - GOAL.inset, s.rules.goalHalf, 1, s.rules.poles);
-  goal(c, GOAL.inset, s.rules.goalHalf, -1, s.rules.poles);
+  if (s.arena) streetGround(c, s.arena);
+  else {
+    goal(c, FIELD.h - GOAL.inset, s.rules.goalHalf, 1, s.rules.poles);
+    goal(c, GOAL.inset, s.rules.goalHalf, -1, s.rules.poles);
+  }
   s.players.forEach((p, i) => player(c, p, i === s.active || i === s.friend?.active, kits[p.team]));
   const b = s.ball.pos;
   circle(c, b.x + 0.6, b.y + 0.9, BALL_R, 'rgba(0,0,0,.3)');
@@ -106,7 +130,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) 
 
   // evening falls as the match runs out
   const dusk = s.suddenDeath ? 0.5 : clamp((1 - s.time / s.rules.matchSeconds - 0.5) * 0.8, 0, 0.4);
-  if (dusk > 0) rect(c, VIEW.x, VIEW.y, VIEW.w, VIEW.h, `rgba(24,18,70,${dusk})`);
+  if (dusk > 0 && !s.arena) rect(c, VIEW.x, VIEW.y, VIEW.w, VIEW.h, `rgba(24,18,70,${dusk})`);
 
   if (s.message) {
     c.font = '800 6.4px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';

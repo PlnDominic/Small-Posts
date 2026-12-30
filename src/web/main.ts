@@ -20,6 +20,8 @@ import { music, footsteps, groundOf } from './music';
 import { moodOf } from '../game/crowd';
 import { newLeague, record as recordDay, table, opponent as leagueRival, over as seasonOver, day as matchDay, readLeague, DAYS, type League } from '../game/league';
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
+import { newStay, stayStep, type Stay } from '../game/stay';
+import { newCorners, cornersStep, CORNER_COLOURS, LIVES, type Corners } from '../game/corners';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
 import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit, BIBS } from './kits';
@@ -95,8 +97,8 @@ function dressSides() {
 function wear() {
   view?.setClothes(num('wear') === 1);
   view?.setKits(...kits);
-  view?.setOwn(own(0), own(1));
-  view?.setBib(sideBib().color);
+  view?.setOwn(!!mini || own(0), !!mini || own(1));
+  view?.setBib(mini ? '' : sideBib().color);
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
   const bar = (kit: Kit) => `linear-gradient(90deg, ${kit.main} 50%, ${kit.second} 50%)`;
@@ -112,7 +114,9 @@ function apply() {
   view?.setZoom(num('camera'));
   view?.setWeather(value('weather') as Weather);
   const home = careerMatch ? career.stage() : null;
-  view?.setPark((home?.park ?? value('park')) as Park, home ? home.night : num('time') === 1);
+  // a street game is never on the turf, and everyone wears their own shirt
+  const ground = mini && value('park') === 'astro' ? 'sand' : null;
+  view?.setPark((ground ?? home?.park ?? value('park')) as Park, home ? home.night : num('time') === 1);
   view?.setQuality(num('graphics'));
   view?.setNames(num('names') === 1);
   setVolume(num('loud'));
@@ -207,6 +211,8 @@ $('clip-share').addEventListener('click', () => { if (clip) void shareClip(clip)
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
   lesson = null; practice = null; shootout = null; $('game').classList.remove('pens'); view?.setPenalty(null);
+  const wasStreet = !!mini; mini = null; $('game').classList.remove('street', 'corners', 'stay'); $('lives').hidden = true;
+  if (wasStreet) apply(); // back to your own place, time and shirts
   
   if (cupMatch || leagueMatch) { cupMatch = leagueMatch = false; dressSides(); }
   if (careerMatch) { careerMatch = false; useTeam(team); apply(); } // your own six come back, and your chosen ground
@@ -295,6 +301,78 @@ function endShootout(so: Shootout) {
   $('scorers').replaceChildren(...so.taken.map((k, i) => Object.assign(document.createElement('li'), { textContent: `${teamName(i)}  ${marks(k)}` })));
   $('rematch').textContent = 'Again';
   menu.go('full');
+}
+
+// ---- the street games: stay for you, and four corners ----
+let mini: { kind: 'stay'; g: Stay } | { kind: 'corners'; g: Corners } | null = null;
+function startStreet(kind: 'stay' | 'corners') {
+  unlockAudio();
+  surprise = Math.random();
+  dressSides();
+  lineUp();
+  const level = value('level') as Difficulty, who = (p: { team: number; slot: number }) => NAMES[p.team]![p.slot]!;
+  if (kind === 'stay') { const [g, s] = newStay(level, Math.random, who); mini = { kind, g }; state = s; }
+  else { const [g, s] = newCorners(level, Math.random, who); mini = { kind, g }; state = s; }
+  state.rules.assist = num('assist') === 1;
+  previous = current = capture(state);
+  apply();
+  streetSeed = 1 + Math.floor(Math.random() * 100000);
+  view?.newMatch(streetSeed);
+  running = true; goals = []; over = 0;
+  $('game').classList.add('street', kind);
+  menu.go(null);
+  input.read(false);
+}
+$('stay-open').addEventListener('click', () => startStreet('stay'));
+$('corners-open').addEventListener('click', () => startStreet('corners'));
+
+/** One step of a street game, in place of the match. */
+function street(m: NonNullable<typeof mini>) {
+  const mineNow = m.kind === 'stay' ? m.g.thrower === state.active && m.g.stage === 'hold' : state.ball.owner === state.players[state.active];
+  const controls = input.read(mineNow);
+  if (view) controls.move = toPitch(controls.move, view.heading());
+  if (m.kind === 'stay') stayStep(m.g, state, controls, STEP); else cornersStep(m.g, state, controls, STEP);
+  state.events.forEach((e) => play(e, e !== 'goal' || state.lastPlayer === state.active));
+  pending.push(...state.events);
+  previous = current; current = capture(state);
+  if (m.kind === 'corners' && m.g.done) endCorners(m.g);
+}
+function endCorners(g: Corners) {
+  running = false;
+  const won = g.winner === state.active;
+  $('result').textContent = won ? 'You win' : 'You are out';
+  $('final').textContent = won ? 'Last one standing.' : 'Your three lives are gone.';
+  $('custom').textContent = 'Four corners';
+  $('scorers').replaceChildren(...g.lives.map((n, i) => Object.assign(document.createElement('li'), { textContent: `${g.names[i]}  ${hearts(n)}` })));
+  $('rematch').textContent = 'Again';
+  menu.go('full');
+}
+const hearts = (n: number) => (n > 0 ? '♥'.repeat(n) + '♡'.repeat(LIVES - n) : 'out');
+/** The buttons, the lives or the tally, and what is being shouted. */
+function streetHud(m: NonNullable<typeof mini>) {
+  const say = (id: string, text: string) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+  const me = state.active;
+  let shoot = 'Tackle';
+  if (m.kind === 'stay') {
+    const g = m.g;
+    shoot = g.thrower === me ? (g.stage === 'hold' ? 'Throw' : g.stage === 'rebound' ? 'Catch' : 'Chase') : g.stage === 'loose' ? 'Kick' : 'Dodge';
+    say('lives', `You made ${g.hits} · Hit ${g.taken} ${g.taken === 1 ? 'time' : 'times'}`);
+  } else {
+    if (state.ball.owner === state.players[me]) shoot = 'Shoot';
+    const html = m.g.lives.map((n, i) => `<span style="--c:${CORNER_COLOURS[i]}">${i === me ? 'You' : m.g.names[i]!.replace(/[<&]/g, '')} <b>${hearts(n)}</b></span>`).join('');
+    if ($('lives').innerHTML !== html) $('lives').innerHTML = html;
+  }
+  $('lives').hidden = !running;
+  say('shoot', shoot);
+  $('shoot').classList.toggle('defend', shoot !== 'Shoot' && shoot !== 'Throw');
+  const hold = running && !paused ? input.charging() : null;
+  $('shoot').classList.toggle('charging', hold?.kind === 'shoot');
+  $('shoot').style.setProperty('--charge', String(hold?.kind === 'shoot' ? hold.power : 0));
+  $('power').hidden = !hold;
+  if (hold) { $('power').className = 'shoot'; $('power').style.setProperty('--charge', String(hold.power)); say('power-name', shoot === 'Throw' ? 'Throw' : 'Shot'); say('power-value', `${Math.round(hold.power * 100)}%`); }
+  say('banner', view && running ? state.message : '');
+  say('who', NAMES[0][state.players[me].slot]!);
+  $('kicker').hidden = true; $('goal-arrow').hidden = true; $('coach').hidden = true; $('replay').hidden = true;
 }
 
 // ---- practice: free play and challenges ----
@@ -478,8 +556,8 @@ function start(again = false, teach = !learnt(), forCup = false, forLeague = fal
 function pause() {
   if (!running || paused) return;
   paused = !net; // a match with a friend goes on behind the menu
-  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout || duo;
-  $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
+  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout || !!mini || duo;
+  $('pause-score').textContent = mini ? (mini.kind === 'stay' ? 'Stay for you' : 'Four corners') : `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
@@ -488,13 +566,14 @@ $('rematch').addEventListener('click', () => {
   if (net) { if (net.role === 'host') hostMatch(); return; }
   if (duo) startDuo();
   else if (shootout) startShootout(shootout.keeper);
+  else if (mini) startStreet(mini.kind);
   else if (practice) startPractice(practice.id);
   else if (careerMatch) { lineUp(); menu.go('home'); career.show(); menu.open('career'); }
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
   else if (leagueMatch) { lineUp(); menu.go('home'); menu.open('modes'); showLeague(); menu.open('league'); }
   else start(true);
 });
-$('restart').addEventListener('click', () => (duo ? startDuo() : shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : careerMatch ? startCareer() : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
+$('restart').addEventListener('click', () => (duo ? startDuo() : mini ? startStreet(mini.kind) : shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : careerMatch ? startCareer() : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
@@ -760,6 +839,7 @@ $('stay').addEventListener('click', () => { stayUpright = true; });
 function say(id: string, text: string) { const e = $(id); if (e.textContent !== text) e.textContent = text; }
 
 function hud() {
+  if (mini) return streetHud(mini);
   $('turn').hidden = !(running && !paused && mustTurn());
   const off = view && running && !replay && num('arrow') === 1 ? view.goalOff() : null;
   $('goal-arrow').hidden = !off;
@@ -850,6 +930,7 @@ function tick() {
     return;
   }
   if (shootout) return shoot(shootout);
+  if (mini) return street(mini);
   const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active])
     : state.phase !== 'goal' && (state.phase === 'ready' || duo) && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
   // stick directions are screen directions: turn them by the way the camera faces
@@ -1064,7 +1145,8 @@ function frame(now: number) {
   if (inPlay && !replay && !playing) footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
   music(!running && screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
-  view?.setAngle(lesson || net ? 0 : num('angle'));
+  // the street games have no one goal to face: they are watched from on high
+  view?.setAngle(mini ? 1 : lesson || net ? 0 : num('angle'));
   if (view) view.draw(shown, playing ? dt * 0.6 : paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
   // straight after drawing, while the picture is still there to copy
   playing?.rec?.frame();

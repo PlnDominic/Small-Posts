@@ -177,3 +177,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 
 /* the name of the camera angle, just after it is changed */
 #angle-name { position: fixed; top: 58px; right: 10px; padding: 5px 12px; border-radius: 14px; background: rgba(16,26,51,.8); color: #fff; font-weight: 800; font-size: 13px; pointer-events: none; }
+
+/* the street games: no score, clock or passing buttons; lives or a tally instead */
+#game.street .score, #game.street #map, #game.street #pass, #game.street #through, #game.street #extra, #game.street #camera, #game.street #energy { display: none; }
+#lives { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); z-index: 3; display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-radius: 10px; background: rgba(10, 16, 34, .78); color: #fff; font: 800 13px/1.25 system-ui, sans-serif; pointer-events: none; }
+#lives[hidden] { display: none; }
+#lives span { border-left: 4px solid var(--c); padding-left: 7px; }
+#lives b { margin-left: 6px; }
