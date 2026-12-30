@@ -108,8 +108,10 @@
     <div class="screen" data-screen="squad" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>My squad</h2><div class="tabs" id="roster" role="tablist"></div></header>
       <div class="body">
-        <p id="edit-who"></p>
-        <div id="stats"></div>
+        <div class="player-card">
+          <div class="card-top"><b id="card-rating"></b><div><p id="edit-who"></p><small id="card-side"></small></div><i class="shirt" id="card-shirt"></i></div>
+          <div id="stats"></div>
+        </div>
         <div class="rows">
           <label class="row name"><span>Name</span><input id="edit-name" maxlength="10" autocomplete="off" spellcheck="false"></label>
           <div class="row"><button type="button" class="pick" data-look="number"><span>Number</span><b></b></button></div>

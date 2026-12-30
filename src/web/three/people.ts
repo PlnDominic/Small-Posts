@@ -315,6 +315,7 @@ export function dirty(man: Person, store: Float32Array | undefined, how?: 'fall'
   if (store && store.length === amount.length) amount.set(store); else amount.fill(0);
   if (how) soil(amount, g.getAttribute('position').array, man.root.userData.region, how, man.bones.thighL.position.x < 0 ? -1 : 1);
   at.needsUpdate = true;
+  man.root.userData.soiled?.(amount, g.getAttribute('position').array);
   return amount.slice();
 }
 

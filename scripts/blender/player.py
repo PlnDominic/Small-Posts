@@ -38,20 +38,54 @@ def morph(p, name, amount):
 # The same body as the game's players: builds do not change.
 SHAPE = [('macrodetails/african-male-young', 1), ('macrodetails/universal-male-young-maxmuscle-averageweight', 0.55),
          ('measure/measure-calf-circ-incr', 0.55), ('measure/measure-thigh-circ-incr', 0.4), ('measure/measure-knee-circ-decr', 0.25),
-         ('measure/measure-upperarm-circ-incr', 0.15), ('torso/torso-vshape-incr', 0.35), ('torso/torso-muscle-pectoral-incr', 0.3), ('torso/torso-muscle-dorsi-incr', 0.3)]
+         ('measure/measure-upperarm-circ-incr', 0.35), ('torso/torso-vshape-incr', 0.35), ('torso/torso-muscle-pectoral-incr', 0.3), ('torso/torso-muscle-dorsi-incr', 0.3)]
 def lr(n, a): return [(n.replace('?', 'l'), a), (n.replace('?', 'r'), a)]
 # An original face, no real person: calm and friendly at rest, a round skull, a small mouth.
-FACE = [('head/head-oval', 0.35), ('head/head-round', 0.25), ('head/head-square', 0.25), ('head/head-scale-vert-decr', 0.6), ('head/head-scale-horiz-incr', 0.2), ('head/head-back-scale-depth-incr', 0.55),
-        ('forehead/forehead-scale-vert-decr', 0.6), ('forehead/forehead-temple-incr', 0.3),
-        ('chin/chin-width-incr', 0.5), ('chin/chin-height-decr', 0.3), ('chin/chin-bones-incr', 0.25),
-        ('nose/nose-scale-horiz-incr', 0.45), ('nose/nose-point-up', 0.15), ('nose/nose-flaring-incr', 0.25),
-        ('mouth/mouth-scale-depth-decr', 0.15), ('mouth/mouth-trans-backward', 0.35), ('mouth/mouth-upperlip-volume-decr', 0.45),
-        ('mouth/mouth-lowerlip-volume-decr', 0.45), ('mouth/mouth-angles-up', 0.4), ('mouth/mouth-scale-horiz-incr', 0.3), ('mouth/mouth-lowerlip-ext-up', 0.6), ('mouth/mouth-upperlip-ext-down', 0.25),
-        ('eyebrows/eyebrows-trans-up', 0.45),
-        *lr('eyes/?-eye-height2-incr', 0.3), *lr('eyes/?-eye-scale-incr', 0.15), *lr('eyes/?-eye-eyefold-down', 0.3),
+FACE = [('head/head-oval', 0.35), ('head/head-round', 0.25), ('head/head-square', 0.25), ('head/head-scale-vert-decr', 0.65), ('neck/neck-scale-vert-decr', 0.45), ('neck/neck-scale-horiz-incr', 0.2), ('head/head-scale-horiz-incr', 0.2), ('head/head-back-scale-depth-incr', 0.55),
+        ('forehead/forehead-scale-vert-decr', 0.75), ('forehead/forehead-temple-incr', 0.3),
+        ('chin/chin-width-incr', 0.5), ('chin/chin-height-decr', 0.6), ('chin/chin-bones-incr', 0.25),
+        ('nose/nose-scale-horiz-incr', 0.45), ('nose/nose-point-up', 0.15), ('nose/nose-scale-vert-decr', 0.2), ('nose/nose-flaring-incr', 0.25),
+        ('mouth/mouth-scale-depth-decr', 0.15), ('mouth/mouth-trans-backward', 0.6), ('mouth/mouth-upperlip-volume-decr', 0.45),
+        ('mouth/mouth-lowerlip-volume-decr', 0.45), ('mouth/mouth-angles-up', 0.6), ('mouth/mouth-scale-horiz-incr', 0.3), ('mouth/mouth-lowerlip-ext-up', 0.35), ('mouth/mouth-upperlip-ext-down', 0.15), ('mouth/mouth-trans-up', 0.15),
+        ('eyebrows/eyebrows-trans-up', 0.6),
+        *lr('eyes/?-eye-height2-incr', 0.55), *lr('eyes/?-eye-height1-incr', 0.2), *lr('eyes/?-eye-scale-incr', 0.15), 
         *lr('cheek/?-cheek-bones-incr', 0.3), *lr('cheek/?-cheek-volume-incr', 0.3)]
+# The ten of the squad list, home side then away. None is a real person. The skull is left alone,
+# so all of them wear the same hair mesh and textures; only the face under it changes.
+def both(n, a): return lr(n, a)
+OWN = {
+    'kofi': [],
+    'ekow': [('chin/chin-width-decr', 0.5), ('chin/chin-height-incr', 0.25), ('nose/nose-scale-horiz-decr', 0.3), ('mouth/mouth-scale-horiz-decr', 0.25), *both('cheek/?-cheek-volume-decr', 0.6)],
+    'yaw': [('chin/chin-width-incr', 0.4), ('chin/chin-bones-incr', 0.5), ('nose/nose-scale-horiz-incr', 0.35), ('mouth/mouth-lowerlip-volume-incr', 0.35), ('eyebrows/eyebrows-trans-down', 0.35)],
+    'fiifi': [('chin/chin-prominent-incr', 0.35), ('nose/nose-scale-vert-incr', 0.45), ('nose/nose-point-down', 0.25), *both('eyes/?-eye-scale-incr', 0.3), *both('cheek/?-cheek-bones-incr', 0.4)],
+    'kojo': [('chin/chin-height-incr', 0.4), ('chin/chin-jaw-drop-decr', 0.3), ('nose/nose-volume-incr', 0.4), ('mouth/mouth-scale-horiz-incr', 0.45), *both('eyes/?-eye-trans-in', 0.3)],
+    'kwesi': [('chin/chin-width-decr', 0.3), ('chin/chin-prominent-decr', 0.35), ('nose/nose-point-up', 0.5), ('mouth/mouth-upperlip-volume-incr', 0.4), *both('eyes/?-eye-trans-out', 0.35), ('eyebrows/eyebrows-angle-up', 0.5)],
+    'nii': [('chin/chin-bones-incr', 0.7), ('chin/chin-width-incr', 0.5), ('nose/nose-width1-incr', 0.5), ('nose/nose-flaring-incr', 0.4), *both('cheek/?-cheek-volume-incr', 0.6), *both('eyes/?-eye-height2-decr', 0.25)],
+    'selorm': [('chin/chin-cleft-incr', 0.5), ('nose/nose-hump-incr', 0.4), ('nose/nose-scale-horiz-decr', 0.2), ('mouth/mouth-angles-up', 0.35), *both('cheek/?-cheek-inner-decr', 0.5)],
+    'ato': [('chin/chin-prognathism-incr', 0.25), ('chin/chin-height-decr', 0.2), ('mouth/mouth-lowerlip-volume-incr', 0.55), ('mouth/mouth-upperlip-volume-incr', 0.25), *both('eyes/?-eye-push1-in', 0.3), ('eyebrows/eyebrows-angle-down', 0.3)],
+    'ebo': [('chin/chin-triangle', 0.35), ('nose/nose-compression-compress', 0.3), ('mouth/mouth-trans-down', 0.3), *both('eyes/?-eye-scale-decr', 0.25), *both('cheek/?-cheek-bones-incr', 0.6)],
+}
+WHO = os.environ.get('WHO', 'kofi')
+# head shape differs too (each player gets his own crop to fit it)
+SKULL = {
+    'kofi': [], 'ekow': [('head/head-scale-horiz-decr', 0.45), ('head/head-oval', 0.4)], 'yaw': [('head/head-square', 0.7), ('neck/neck-scale-horiz-incr', 0.3)],
+    'fiifi': [('head/head-diamond', 0.55), ('head/head-scale-vert-incr', 0.35)], 'kojo': [('head/head-rectangular', 0.6), ('head/head-fat-incr', 0.2)],
+    'kwesi': [('head/head-invertedtriangular', 0.55), ('forehead/forehead-scale-vert-incr', 0.4)], 'nii': [('head/head-round', 0.6), ('head/head-fat-incr', 0.45)],
+    'selorm': [('head/head-scale-vert-incr', 0.5), ('head/head-scale-horiz-decr', 0.3)], 'ato': [('head/head-triangular', 0.5), ('forehead/forehead-nubian-incr', 0.4)],
+    'ebo': [('head/head-fat-decr', 0.55), ('head/head-scale-horiz-incr', 0.3)],
+}
+FACE = FACE + [(n, a * 1.7) for n, a in OWN[WHO]] + SKULL[WHO]
+MATE = WHO != 'kofi'      # everyone but the first reuses his textures and writes only what differs
 pos = verts.copy()
 for name, a in SHAPE + [f for f in FACE if os.path.exists(os.path.join(data, 'targets', f[0] + '.target'))]: morph(pos, name, a)
+morph(pos, 'expression/units/african/mouth-compression', 0.08)
+morph(pos, 'expression/units/african/mouth-open', -0.18)
+def enlarge_head(by):
+    neck = pos[skel['joints'][skel['bones']['neck01']['head']]].mean(axis=0); head = pos[skel['joints'][skel['bones']['head']['head']]].mean(axis=0)
+    t = np.clip((pos[:, 1] - (neck[1] + head[1]) / 2) / (head[1] - (neck[1] + head[1]) / 2 + 0.2), 0, 1)
+    t = (t * t * (3 - 2 * t)) * (np.abs(pos[:, 0]) < 1.5)
+    pos[:] = pos + (pos - head) * (by - 1) * t[:, None]
+enlarge_head(1.05)
 EXPRESSIONS = {
     'blink': [('eye-left-closure', 1), ('eye-right-closure', 1)],
     'shout': [('mouth-open', 0.35), ('eyebrows-left-up', 0.4), ('eyebrows-right-up', 0.4)],
@@ -322,7 +356,7 @@ clear_of_body(shirt, 0.007)
 up = Vector((0, 0, 1))
 smooth_edges(shirt, 40)
 # the seam where the white sleeve meets the body of the shirt, far enough down the arm to be a plain tube
-SEAM = 0.4
+SEAM = 0.5
 for s_ in 'LR':
     a, b = arm[s_]
     bm = bmesh.new(); bm.from_mesh(shirt.data)
@@ -558,7 +592,7 @@ apply_mod(hair, 'DECIMATE', ratio=0.3)
 for p in hair.data.polygons: p.use_smooth = True
 
 # ---------------- skin textures, painted from where each texel is on the body ----------------
-SIZE = 1024
+SIZE = 2048
 def raster(ob):
     me = ob.data; me.calc_loop_triangles()
     uv = me.uv_layers.active.data
@@ -627,14 +661,14 @@ brow_line = 0.0215 + 0.0055 * np.sin(np.clip((X - 0.01) / 0.05, 0, 1) * math.pi)
 brow = np.clip(1 - np.abs(Y - brow_line - 0.002) / 0.0052, 0, 1) * np.clip((X - 0.008) / 0.007, 0, 1) * np.clip((0.064 - X) / 0.014, 0, 1) * face
 col = mix(col, hexc('#1c120d'), brow * (0.45 + 0.75 * vnoise(P, 900, 3)))
 lid = np.maximum(near(np.array([eyes[0]]), P, 0.024), near(np.array([eyes[1]]), P, 0.024))
-col = mix(col, hexc('#54342a'), np.clip(lid * 1.6, 0, 1) * 0.35)
+col = mix(col, hexc('#54342a'), np.clip(lid * 1.6, 0, 1) * 0.2)
 # darker under the eyes, beside the nose and under the lower lip; lashes along the upper lid
 ball = np.array([(B(pos[i]) - eyes[0]).length for f, _ in groups['helper-l-eye'] for i in f]).mean()
 for e_ in eyes:
     d_ = np.linalg.norm(P - np.array(e_), axis=1); wide_ = np.clip(1 - (np.abs(P[:, 0] - e_.x) - 0.012) / 0.006, 0, 1)
     lash = np.clip(1 - np.abs(d_ - ball - 0.0012) / 0.0022, 0, 1) * wide_ * face
     col = mix(col, hexc('#120b08'), lash * np.where(Y > 0.0005, 0.95, 0.3))
-    col = mix(col, hexc('#4f3022'), near(np.array([e_ + Vector((0, -0.012, -0.017))]), P, 0.017) * 0.18)
+    col = mix(col, hexc('#4f3022'), near(np.array([e_ + Vector((0, -0.012, -0.017))]), P, 0.017) * 0.1)
 for side_ in (-1, 1):
     col = mix(col, hexc('#4c2f22'), near(np.array([nose_tip + Vector((side_ * 0.02, 0.014, 0.002))]), P, 0.014) * 0.35)
 col = mix(col, hexc('#4c2f22'), near(np.array([Vector((0, lip_pts[:, 1].min() + 0.008, lip_pts[:, 2].min() - 0.008))]), P, 0.016) * 0.3)
@@ -645,12 +679,12 @@ jaw = face * np.clip((-0.062 - Y) / 0.02, 0, 1) * np.clip((Y + 0.135) / 0.02, 0,
 col = mix(col, hexc('#3a261b'), jaw * 0.08 * vnoise(P, 700, 4) * 2)
 scalp = np.array([scalp_weight(Vector(p)) if p[2] > eye_mid.z - 0.1 else 0 for p in P])
 col = mix(col, hexc('#140d09'), scalp * (0.82 + 0.3 * vnoise(P, 640, 6)))     # stubble under and below the crop
-rough = 0.68 + 0.22 * scalp + 0.1 * (vnoise(P, 300, 5) - 0.5) - 0.08 * lips - 0.08 * near(np.array([nose_tip]), P, 0.035)
+rough = 0.62 + 0.3 * scalp + 0.1 * (vnoise(P, 300, 5) - 0.5) - 0.12 * lips - 0.1 * near(np.array([nose_tip]), P, 0.035) - 0.08 * near(np.array([Vector((0, eyes[0].y - 0.012, eye_mid.z + 0.052))]), P, 0.045)
 
 def save(name, rgb, alpha=None):
     full = np.zeros((SIZE, SIZE, 4)); done = hit.copy()
     full[hit, :3] = rgb; full[..., 3] = 1
-    for _ in range(8):   # bleed past the seams so no background shows along them
+    for _ in range(12):   # bleed past the seams so no background shows along them
         for ax, s in ((0, 1), (0, -1), (1, 1), (1, -1)):
             take = ~done & np.roll(done, s, axis=ax)
             full[take, :3] = np.roll(full[..., :3], s, axis=ax)[take]; done |= take
@@ -658,20 +692,16 @@ def save(name, rgb, alpha=None):
     img.pixels = full.astype(np.float32).ravel()
     img.filepath_raw = os.path.join(out, name + '.png'); img.file_format = 'PNG'; img.save()
     return img
-skin_img = save('skin', col)
-spec_img = save('spec', np.repeat((0.09 * (1 - np.clip(scalp * 5, 0, 1)) * np.clip((Z + 0.012) / 0.02, 0, 1))[:, None], 3, axis=1))
-rough_img = save('rough', np.repeat(np.clip(rough, 0.2, 1)[:, None], 3, axis=1))
-
-# ---- normal map, baked from a finer copy with pores, lip lines and soft creases ----
-high = skin.copy(); high.data = skin.data.copy(); high.name = 'high'; scene.collection.objects.link(high)
-active(high); bpy.ops.object.shape_key_remove(all=True)
-apply_mod(high, 'SUBSURF', levels=2)
-def pores(p):
-    l = max(0, 1 - min((Vector(q) - p).length for q in lip_pts[::2]) / 0.006) if (p - nose_tip).length < 0.06 else 0
-    return (noise.noise(p * 700) * 0.00017 + noise.noise(p * 260) * 0.00016) * (1 - l) + l * noise.noise(Vector((p.x * 1100, p.y * 200, p.z * 200))) * 0.0004
-displace(high, pores)
-scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 4
-normal_img = bpy.data.images.new('normal', SIZE, SIZE); normal_img.colorspace_settings.name = 'Non-Color'
+def load(name, plain_=True):
+    img = bpy.data.images.load(os.path.join(os.environ['BASE'], name + '.png'))
+    if plain_: img.colorspace_settings.name = 'Non-Color'
+    return img
+if MATE:
+    skin_img, rough_img, spec_img = load('skin', False), load('rough'), load('spec')
+else:
+    skin_img = save('skin', col)
+    spec_img = save('spec', np.repeat((0.22 * (1 - np.clip(scalp * 5, 0, 1)) * np.clip((Z + 0.012) / 0.02, 0, 1))[:, None], 3, axis=1))
+    rough_img = save('rough', np.repeat(np.clip(rough, 0.2, 1)[:, None], 3, axis=1))
 mat = bpy.data.materials.new('skin'); mat.use_nodes = True
 skin.data.materials.clear(); skin.data.materials.append(mat)
 nt = mat.node_tree; bsdf = nt.nodes['Principled BSDF']
@@ -679,14 +709,27 @@ def tex(img, data_=False):
     n = nt.nodes.new('ShaderNodeTexImage'); n.image = img
     if data_: img.colorspace_settings.name = 'Non-Color'
     return n
-nn = tex(normal_img, True)
-nt.nodes.active = nn
-scene.render.bake.use_selected_to_active = True
-scene.render.bake.cage_extrusion = 0.002; scene.render.bake.max_ray_distance = 0.004; scene.render.bake.margin = 8
-bpy.ops.object.select_all(action='DESELECT'); high.select_set(True); skin.select_set(True); bpy.context.view_layer.objects.active = skin
-bpy.ops.object.bake(type='NORMAL')
-normal_img.filepath_raw = os.path.join(out, 'normal.png'); normal_img.file_format = 'PNG'; normal_img.save()
-bpy.data.objects.remove(high)
+if MATE:
+    nn = tex(load('normal'), True)
+else:
+    # ---- normal map, baked from a finer copy with pores, lip lines and soft creases ----
+    high = skin.copy(); high.data = skin.data.copy(); high.name = 'high'; scene.collection.objects.link(high)
+    active(high); bpy.ops.object.shape_key_remove(all=True)
+    apply_mod(high, 'SUBSURF', levels=2)
+    def pores(p):
+        l = max(0, 1 - min((Vector(q) - p).length for q in lip_pts[::2]) / 0.006) if (p - nose_tip).length < 0.06 else 0
+        return (noise.noise(p * 700) * 0.00017 + noise.noise(p * 260) * 0.00016) * (1 - l) + l * noise.noise(Vector((p.x * 1100, p.y * 200, p.z * 200))) * 0.0004
+    displace(high, pores)
+    scene.render.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 4
+    normal_img = bpy.data.images.new('normal', SIZE, SIZE); normal_img.colorspace_settings.name = 'Non-Color'
+    nn = tex(normal_img, True)
+    nt.nodes.active = nn
+    scene.render.bake.use_selected_to_active = True
+    scene.render.bake.cage_extrusion = 0.002; scene.render.bake.max_ray_distance = 0.004; scene.render.bake.margin = 8
+    bpy.ops.object.select_all(action='DESELECT'); high.select_set(True); skin.select_set(True); bpy.context.view_layer.objects.active = skin
+    bpy.ops.object.bake(type='NORMAL')
+    normal_img.filepath_raw = os.path.join(out, 'normal.png'); normal_img.file_format = 'PNG'; normal_img.save()
+    bpy.data.objects.remove(high)
 nt.links.new(tex(skin_img).outputs['Color'], bsdf.inputs['Base Color'])
 nt.links.new(tex(rough_img, True).outputs['Color'], bsdf.inputs['Roughness'])
 nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(nn.outputs['Color'], nm.inputs['Color']); nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
@@ -722,17 +765,53 @@ for v in eyeballs.data.vertices:
     e = eyes[0] if (v.co - eyes[0]).length < (v.co - eyes[1]).length else eyes[1]
     d = v.co - e
     vc.data[v.index].color = lin('#ab9d91')
-apply_mod(eyeballs, 'SUBSURF', levels=3)
+apply_mod(eyeballs, 'SUBSURF', levels=4)
 vc = eyeballs.data.color_attributes['Col']
 for v in eyeballs.data.vertices:
     e = eyes[0] if (v.co - eyes[0]).length < (v.co - eyes[1]).length else eyes[1]
     r = math.hypot(v.co.x - e.x, v.co.z - e.z); front = v.co.y < e.y
-    vc.data[v.index].color = lin('#060403') if front and r < 0.0026 else lin('#2b170c') if front and r < 0.0064 else lin('#ab9d91')
+    dz = v.co.z - e.z
+    if front and r < 0.0024: c = lin('#050302')
+    elif front and r < 0.0064:
+        k = 0.75 + 0.5 * max(0, noise.noise(v.co * 1400)) + (0.35 if r < 0.0042 else 0) - (0.45 if r > 0.0054 else 0)
+        c = tuple(x * k for x in lin('#2e1a0e')[:3]) + (1,)
+    else: c = tuple(x * (1 - 0.5 * step(0.0005, 0.0055, dz) - 0.2 * step(0.009, 0.014, abs(v.co.x - e.x))) for x in lin('#b3a599')[:3]) + (1,)
+    vc.data[v.index].color = c
 for p in eyeballs.data.polygons: p.use_smooth = True
 em = bpy.data.materials.new('eyes'); em.use_nodes = True
 a = em.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Col'
 eb = em.node_tree.nodes['Principled BSDF']; em.node_tree.links.new(a.outputs['Color'], eb.inputs['Base Color']); eb.inputs['Roughness'].default_value = 0.12
 eyeballs.data.materials.clear(); eyeballs.data.materials.append(em)
+
+def lashes():
+    at_skin = BVHTree.FromPolygons([v.co.copy() for v in skin.data.vertices], [list(p.vertices) for p in skin.data.polygons])
+    at_eyes = BVHTree.FromPolygons([v.co.copy() for v in eyeballs.data.vertices], [list(p.vertices) for p in eyeballs.data.polygons])
+    vs, fs = [], []
+    for e in eyes:
+        edge_ = []
+        for dx in np.linspace(-0.015, 0.015, 41):
+            seen = False
+            for k in range(160):
+                o = Vector((e.x + dx, e.y - 0.08, e.z - 0.006 + k * 0.0001)); d = Vector((0, 1, 0))
+                hs, he = at_skin.ray_cast(o, d)[0], at_eyes.ray_cast(o, d)[0]
+                opening = he is not None and (hs is None or he.y < hs.y)
+                if opening: seen = True
+                elif seen:
+                    if hs is not None: edge_.append((float(dx), hs))
+                    break
+        if len(edge_) < 6: continue
+        start = len(vs)
+        for n, (dx, p) in enumerate(edge_):
+            outer = (dx * e.x > 0)
+            long_ = 0.0013 + (0.0012 if outer else 0.0004) * min(1, abs(dx) / 0.008)
+            long_ *= 0.85 + 0.3 * ((n * 7) % 5) / 4
+            vs.append(p + Vector((0, -0.0004, 0.0003))); vs.append(p + Vector((0, -long_, -long_ * 0.25)))
+        for n in range(len(edge_) - 1): fs.append([start + 2 * n, start + 2 * n + 2, start + 2 * n + 3, start + 2 * n + 1])
+    print('lash points', len(vs))
+    me = bpy.data.meshes.new('lashes'); me.from_pydata(vs, [], fs); o = bpy.data.objects.new('lashes', me); scene.collection.objects.link(o)
+    return o
+fringe = lashes()
+fringe.data.materials.append(bpy.data.materials['hair'])
 
 # laces: short pale cords over the top of each boot
 laces = []
@@ -807,8 +886,8 @@ for i, (name, parent, src_) in enumerate(UE):
     if parent: b.parent = made[NAMES.index(parent)]
     made.append(b)
 bpy.ops.object.mode_set(mode='OBJECT')
-parts = [skin, eyeballs, hair, shirt, collar, shorts, socks, boots]
-for ob in [hair, eyeballs]:
+parts = [skin, eyeballs, hair, fringe, shirt, collar, shorts, socks, boots]
+for ob in [hair, fringe, eyeballs]:
     ob.vertex_groups.clear(); ob.vertex_groups.new(name='head').add(range(len(ob.data.vertices)), 1, 'REPLACE')
 for ob in parts:
     ob.parent = rig; m = ob.modifiers.new('rig', 'ARMATURE'); m.object = rig
@@ -876,9 +955,9 @@ def thinner(ob, ratio):
     if ratio < 1: apply_mod(dup, 'DECIMATE', ratio=ratio, use_collapse_triangulate=True)
     for p in dup.data.polygons: p.use_smooth = True
     return dup
-kinds = [('eyes', eyeballs), ('hair', hair), ('shirt', shirt), ('trim', collar), ('shorts', shorts), ('socks', socks), ('boots', boots)]
-for level, ratios, face in (('near', {'eyes': 0.08, 'hair': 0.22, 'shirt': 0.35, 'trim': 1, 'shorts': 0.32, 'socks': 0.5, 'boots': 0.8}, None),
-                            ('far', {'eyes': 0.02, 'hair': 0.06, 'shirt': 0.1, 'trim': 0.35, 'shorts': 0.12, 'socks': 0.15, 'boots': 0.3}, 0.28)):
+kinds = [('eyes', eyeballs), ('hair', hair), ('lash', fringe), ('shirt', shirt), ('trim', collar), ('shorts', shorts), ('socks', socks), ('boots', boots)]
+for level, ratios, face in (('near', {'eyes': 0.04, 'hair': 0.22, 'lash': 1, 'shirt': 0.35, 'trim': 1, 'shorts': 0.32, 'socks': 0.5, 'boots': 0.8}, None),
+                            ('far', {'eyes': 0.01, 'hair': 0.06, 'lash': 0.5, 'shirt': 0.1, 'trim': 0.35, 'shorts': 0.12, 'socks': 0.15, 'boots': 0.3}, 0.28)):
     made_ = [('skin', plain_skin if face is None else thinner(plain_skin, face))] + [(k, thinner(o, ratios[k])) for k, o in kinds]
     export(made_, level)
     for _, o in made_:
@@ -889,27 +968,31 @@ bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, 'player.blend'))
 
 # ---------------- preview pictures ----------------
-if RENDER:
+if RENDER and MATE:
+    RENDER = False; PORTRAIT = True
+else: PORTRAIT = False
+if RENDER or PORTRAIT:
     scene.render.engine = 'CYCLES'; scene.cycles.samples = 48; scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = 700, 900
     world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
-    bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.6, 0.6, 0.6, 1); bg.inputs['Strength'].default_value = 0.75
+    bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (0.6, 0.6, 0.6, 1); bg.inputs['Strength'].default_value = 0.55
     def light_(kind, loc, energy, colour, size=1.0):
         l = bpy.data.lights.new('l', kind); l.energy = energy; l.color = colour
         if kind == 'AREA': l.size = size
         o = bpy.data.objects.new('l', l); scene.collection.objects.link(o); o.location = loc
         o.rotation_euler = (Vector((0, 0, 1.2)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); return o
-    light_('AREA', (-1.6, -2.2, 2.6), 90, (1, 0.93, 0.84), 1.5); light_('AREA', (1.0, -2.6, 1.5), 22, (0.98, 0.96, 0.94), 2); light_('AREA', (0.8, 2.0, 2.4), 22, (1, 0.9, 0.8), 1)
+    light_('AREA', (-2.0, -1.8, 2.5), 125, (1, 0.92, 0.82), 0.9); light_('AREA', (1.0, -2.6, 1.5), 22, (0.98, 0.96, 0.94), 2); light_('AREA', (1.4, 1.4, 2.4), 55, (1, 0.93, 0.86), 0.8)
     cam = bpy.data.cameras.new('c'); c = bpy.data.objects.new('c', cam); scene.collection.objects.link(c); scene.camera = c
     def shot(name, loc, look, lens, w=700, h=900):
         scene.render.resolution_x, scene.render.resolution_y = w, h
         c.location = loc; cam.lens = lens
         c.rotation_euler = (Vector(look) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
         scene.render.filepath = os.path.join(out, name + '.png'); bpy.ops.render.render(write_still=True)
+    shot('render_face', (0.28, eye_mid.y - 0.85, eye_mid.z + 0.02), (0, eye_mid.y + 0.05, eye_mid.z - 0.035), 85, 700, 800)
+if RENDER:
     shot('render_body', (1.2, -4.0, 1.25), (0, 0, 0.9), 70)
     shot('render_front', (0, -4.2, 1.0), (0, 0, 0.9), 70, 700, 900)
     shot('render_profile', (4.2, 0, 1.0), (0, 0, 0.9), 70, 500, 900)
-    shot('render_face', (0.28, eye_mid.y - 0.85, eye_mid.z + 0.02), (0, eye_mid.y + 0.05, eye_mid.z - 0.035), 85, 700, 800)
     shot('render_back', (-0.5, eye_mid.y + 1.25, eye_mid.z + 0.08), (0, eye_mid.y + 0.05, eye_mid.z - 0.12), 70, 700, 800)
     shot('render_side', (1.3, eye_mid.y + 0.02, eye_mid.z), (0, eye_mid.y + 0.04, eye_mid.z - 0.1), 85, 700, 800)
     shot('render_boots', (0.55, -1.0, 0.45), (0, 0, 0.12), 70, 800, 600)

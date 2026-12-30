@@ -409,6 +409,11 @@ function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
   $('edit-who').textContent = `${c.number} ${c.name} · ${rating.role}`;
+  const marks = ['pace', 'shot', 'pass', 'control', 'tackle'] as const;
+  $('card-rating').textContent = String(Math.round(marks.reduce((sum, k) => sum + rating[k], 0) / marks.length));
+  $('card-rating').setAttribute('aria-label', `Overall ${$('card-rating').textContent}`);
+  $('card-side').textContent = `${KITS[num('kit')].name} side · overall`;
+  $('card-shirt').style.background = cloth(KITS[num('kit')]);
   $('stats').innerHTML = (['pace', 'shot', 'pass', 'control', 'tackle'] as const)
     .map((k) => `<span>${k}<i style="--v:${rating[k]}"></i><b>${rating[k]}</b></span>`).join('');
   $<HTMLInputElement>('edit-name').value = c.name;

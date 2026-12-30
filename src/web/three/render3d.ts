@@ -14,6 +14,7 @@ import { props } from './props';
 import { cascades } from './shadows';
 import { CLIPS } from './motion-data';
 import { loadHeads, addHead, type Heads, type Mood } from './faces';
+import { loadCast, figure, WHO, type Cast, type Figure, type Dressing } from './cast';
 import { parks, type Park } from './park';
 import { isTown } from './places';
 import { hdrSky } from './sky';
@@ -94,20 +95,32 @@ export function buildScene(mirrors = true) {
 
   let changed = true; // something new needs its shaders prepared
   const players: Person[] = [], looks: Custom[] = [];
-  // close-up heads: fetched once, when a match starts or the squad is opened
-  let heads: Heads | null = null, fetching = false, squadOpen = false, closeUps = true;
+  // the Blender squad, and failing that the close-up heads: fetched once, after the view is up
+  let heads: Heads | null = null, cast: Cast | null = null, fetching = false, squadOpen = false, closeUps = true;
   const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
+  const figures: (Figure | null)[] = [], dressings: Dressing[] = [];
+  /** Put one of the Blender squad in the place of a light figure, dust and all. */
+  function stand(i: number) {
+    const p = players[i], team = Math.floor(i / MAX_SIDE);
+    const f = figure(cast!, p, WHO[team]![playing[i]!]!, dressings[i]!);
+    figures[i] = f; swap[i] = f.show;
+    p.root.userData.soiled = f.soil;
+    const g = (p.root.children[0] as THREE.SkinnedMesh).geometry;
+    f.soil(g.getAttribute('dirt').array as Float32Array, g.getAttribute('position').array);
+  }
   function needHeads() {
     if (fetching) return;
     fetching = true;
-    loadHeads().then((h) => { heads = h; players.forEach((p, i) => (swap[i] = addHead(p, h, looks[i]))); changed = true; })
-      .catch(() => { /* a copy of the game without the files keeps the light heads */ });
+    loadCast().then((c) => { cast = c; players.forEach((_, i) => stand(i)); changed = true; })
+      // a copy of the game without the files keeps the light figures, with better heads if it has those
+      .catch(() => loadHeads().then((h) => { heads = h; players.forEach((p, i) => (swap[i] = addHead(p, h, looks[i]))); changed = true; }))
+      .catch(() => { /* neither: the light figures are the game */ });
   }
   const setSquad = (on: boolean) => { squadOpen = on; if (on) needHeads(); };
   const allowCloseUps = (on: boolean) => { closeUps = on; };
   /** Replays, celebrations and the squad screen show the better heads; play does not. */
   function faces(s: State) {
-    const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen);
+    const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen || typeof showcase === 'number');
     swap.forEach((f, i) => f?.(close, close ? mood(s, i) : undefined));
   }
   /** Everyone blinks in his own time; after a goal the scorers shout and grin, the others fall long-faced. */
@@ -141,7 +154,12 @@ export function buildScene(mirrors = true) {
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
     dirty(p, stains.get(`${team}:${who}`));
-    swap[i] = heads ? addHead(p, heads, c) : null;
+    dressings[i] = {
+      shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks, boots: BOOTS[c.boots]!,
+      skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name: team === 0 ? c.name : squads[1][who]!.name, team: side.name,
+    };
+    figures[i]?.dispose(); figures[i] = null;
+    if (cast) stand(i); else swap[i] = heads ? addHead(p, heads, c) : null;
     changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
