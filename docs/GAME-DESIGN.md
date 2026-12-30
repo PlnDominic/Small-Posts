@@ -253,3 +253,16 @@ goals, saves, misses, the post, fouls, the gutter, goal kicks, half time, sudden
 They show under the pitch, and are read aloud if the device has an English voice of its own
 (`src/web/voice.ts`; voices that would send text to a server are not used). There is no Pidgin voice,
 so Pidgin is read with an English one. Settings, Sound: Pidgin, English or Off, and spoken on or off.
+
+## Playing a friend
+
+Designed to cost nothing and need no account. The host's phone runs the match (`src/game/sim.ts`);
+the friend sends controls and receives snapshots twenty times a second (`src/game/online.ts`), turned
+round so both see themselves as the home side. The link is WebRTC, phone to phone (`src/web/link.ts`);
+`api/room.js` only swaps the two connection offers under a six-letter code, kept in the private Blob
+store. Each side has one person; half time, replays and substitutions are off.
+
+Limits: there is no relay (TURN) server, so some mobile networks will not connect. Adding one (for
+example Cloudflare Realtime TURN, free for the first 1,000 GB a month, then $0.05 a GB) needs an
+account step and is the owner's decision. Vercel's free Blob allowance (2,000 writes a month) covers
+about a thousand matches. The host's screen must stay on and in front.

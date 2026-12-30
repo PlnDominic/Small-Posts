@@ -66,7 +66,7 @@ export function think(s: State, p: Player) {
       // Put a foot in when the ball is showing: run long, or on our side of them. Never through their back.
       const near = dist(p.pos, ball.pos), showing = loose || near < dist(p.pos, owner.pos) - 1.5;
       const through = norm(sub(owner.pos, p.pos)), behind = through.x * owner.face.x + through.y * owner.face.y > 0.5;
-      if (p.team === 1 && showing && !behind && near < 9.5 && s.rand() < 0.3 * lvl.tackle) { p.face = norm(sub(ball.pos, p.pos)); tackle(s, p); }
+      if (p.team === 1 && !s.friend && showing && !behind && near < 9.5 && s.rand() < 0.3 * lvl.tackle) { p.face = norm(sub(ball.pos, p.pos)); tackle(s, p); }
       return;
     }
     // Double up: the next man closes the straight road to goal, which leaves someone free to pass to.

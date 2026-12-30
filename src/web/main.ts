@@ -1,8 +1,10 @@
-import { createState, step, noControls, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
+import { createState, step, noControls, invite, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { moodOf } from '../game/crowd';
 import { momentOf, line, BIG, type Moment } from '../game/commentary';
 import { speak, hush, wakeVoice } from './voice';
+import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/online';
+import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, type Difficulty, type Rules } from '../game/rules';
@@ -62,6 +64,9 @@ function dressSides() {
   const mine = KITS[num('kit')];
   const side = cupMatch ? SIDES[opponent(cup!)!] : null;
   kits = [mine, theirKit(mine, side ? side.kit : num('rival'), surprise)];
+  wear();
+}
+function wear() {
   view?.setKits(...kits);
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
@@ -271,7 +276,8 @@ function start(again = false, teach = !learnt(), forCup = false) {
 }
 function pause() {
   if (!running || paused) return;
-  paused = true;
+  paused = !net; // a match with a friend goes on behind the menu
+  $('restart').hidden = $('subs-open').hidden = !!net;
   hush();
   $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
@@ -279,6 +285,7 @@ function pause() {
 const resume = () => { paused = false; menu.go(null); input.read(false); };
 for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
 $('rematch').addEventListener('click', () => {
+  if (net) { if (net.role === 'host') hostMatch(); return; }
   if (practice) startPractice(practice.id);
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
   else start(true);
@@ -293,6 +300,8 @@ $('skip').addEventListener('click', () => { replay = null; });
 $('reset').addEventListener('click', () => { reset(); apply(); menu.refresh(); });
 for (const b of document.querySelectorAll<HTMLElement>('[data-home]'))
   b.addEventListener('click', () => {
+    const wasOnline = !!net;
+    leaveOnline(); if (wasOnline) apply();
     lineUp(); menu.go('home');
     if (b.dataset.openAfter) menu.open(b.dataset.openAfter as Screen);
   });
@@ -436,7 +445,7 @@ const menu = createMenu(
 showSquad();
 
 // ---- set pieces: choose who takes it ----
-const yourSetPiece = () => running && !replay && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
+const yourSetPiece = () => running && !replay && !net && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
 
 $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
 
@@ -539,6 +548,7 @@ function end() {
 }
 
 function tick() {
+  if (net?.role === 'guest') return steer();
   if (!running || paused || picking || mustTurn()) return;
   if (replay) {
     replay.at += 0.6; // slow motion
@@ -552,7 +562,12 @@ function tick() {
   const was = state.phase;
   if (lesson) prepare(lesson, state, STEP);
   if (practice) ready(practice, state, STEP);
-  step(state, controls, STEP);
+  step(state, controls, STEP, net ? friend : undefined);
+  if (net) {
+    friend = used(friend);
+    outbox.push(...state.events);
+    if (++ticks % 3 === 0 || state.phase === 'over') { net.link.send({ t: 's', d: pack(state, outbox) }); outbox = []; }
+  }
   if (lesson) learn(lesson, controls);
   if (practice) {
     tally(practice, state, STEP);
@@ -567,16 +582,118 @@ function tick() {
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
   if (state.events.includes('goal')) {
     // the last three seconds, then a short hold on the ball in the net
-    if (num('replays') === 1 && !lesson && !practice) replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
-    const who = state.players[state.scorer];
-    const elapsed = Math.max(0, Math.floor(state.rules.matchSeconds - state.time));
-    $('scorer').textContent = `${NAMES[who.team][who.slot]} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-    $('scorer-team').textContent = teamName(who.team);
-    goals.push(`${teamName(who.team)} · ${$('scorer').textContent}`);
+    if (num('replays') === 1 && !lesson && !practice && !net) replay = { frames: [...history.slice(-180), ...Array(20).fill(current)], at: 0 };
+    noteGoal();
     history = [];
   }
   if ((state.phase as string) === 'over' && !replay) end();
 }
+
+function noteGoal() {
+  const who = state.players[state.scorer];
+  const elapsed = Math.max(0, Math.floor(state.rules.matchSeconds - state.time));
+  $('scorer').textContent = `${NAMES[who.team][who.slot]} · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+  $('scorer-team').textContent = teamName(who.team);
+  goals.push(`${teamName(who.team)} · ${$('scorer').textContent}`);
+}
+
+// ---- playing a friend ----
+// The host runs the match as usual, with the friend's controls for the other side; the guest only
+// sends controls and draws what arrives.
+let net: { role: 'host' | 'guest'; link: Link } | null = null, dropLink: (() => void) | null = null;
+let friend = noControls(), outbox: GameEvent[] = [], ticks = 0, gotAt = 0;
+const ownNames = NAMES.map((t) => [...t]);
+declare const __VERSION__: string;
+const version = typeof __VERSION__ === 'string' ? __VERSION__ : '';
+
+function leaveOnline() {
+  if (!dropLink) return;
+  dropLink(); dropLink = null; net = null; friend = noControls(); outbox = [];
+  NAMES.forEach((t, i) => t.splice(0, t.length, ...ownNames[i]!));
+  $('rematch').hidden = false; $('online-code').textContent = '';
+}
+function hostMatch() {
+  lineUp();
+  surprise = Math.random(); dressSides();
+  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), away: undefined, halfTime: false });
+  invite(state);
+  previous = current = capture(state);
+  friend = noControls(); outbox = [];
+  streetSeed = 1 + Math.floor(Math.random() * 100000);
+  net!.link.send({ t: 'setup', setup: {
+    v: version, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: NAMES,
+    park: value('park'), weather: value('weather'), night: num('time') === 1, seed: streetSeed,
+  } });
+  begin();
+}
+function begin() {
+  view?.newMatch(streetSeed);
+  running = true; goals = [];
+  menu.go(null);
+  input.read(false);
+}
+function joinMatch(raw: unknown) {
+  const setup = readSetup(raw);
+  if (!setup || setup.v !== version) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You two have different versions of the game. Both reload the page, then try again.'; return; }
+  lineUp();
+  kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
+  wear();
+  NAMES.forEach((t, i) => t.splice(0, t.length, ...setup.names[i]!));
+  view?.setPark(setup.park as Park, setup.night); view?.setWeather(setup.weather as Weather);
+  state = createState(setup.level, Math.random, setup.rules);
+  previous = current = capture(state);
+  streetSeed = setup.seed;
+  $('rematch').hidden = true;
+  begin();
+}
+function arrived(data: unknown) {
+  const m = data as { t?: string; c?: unknown; d?: unknown; setup?: unknown };
+  if (!net || !m) return;
+  if (net.role === 'host') { if (m.t === 'c') friend = hold(friend, cleanControls(m.c)); return; }
+  if (m.t === 'setup') return joinMatch(m.setup);
+  if (m.t !== 's' || !running) return;
+  const was = state.phase, before = current;
+  if (!unpack(m.d, state)) return;
+  previous = before; current = capture(state); gotAt = performance.now();
+  const felt = moodOf(state);
+  state.events.forEach((e) => play(e, !felt || felt.by === 0));
+  state.events.forEach(shout); announce(was);
+  pending.push(...state.events);
+  if (state.events.includes('goal')) noteGoal();
+}
+/** The guest's side of a tick: read the stick and buttons and send them across. */
+function steer() {
+  if (!running || mustTurn()) return;
+  const c = input.read(state.ball.owner === state.players[state.active]);
+  if (view) c.move = toPitch(c.move, view.heading());
+  c.move = { x: c.move.x, y: -c.move.y }; // the guest sees the pitch turned round
+  if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
+}
+const handlers = (role: 'host' | 'guest'): Handlers => ({
+  code: (code) => { $('online-code').textContent = code; $('online-status').textContent = 'Send your friend this code. Waiting for them to join...'; },
+  open: (link) => { net = { role, link }; if (role === 'host') hostMatch(); },
+  message: arrived,
+  lost: (why) => {
+    leaveOnline();
+    running = false; lineUp(); apply(); menu.go('home'); menu.open('modes'); menu.open('online');
+    $('online-status').textContent = why;
+  },
+});
+$('online-open').hidden = !canLink();
+$('online-open').addEventListener('click', () => { leaveOnline(); $('online-status').textContent = ''; menu.open('online'); });
+$('online-host').addEventListener('click', () => {
+  leaveOnline(); unlockAudio(); wakeVoice();
+  $('online-status').textContent = 'Making a code...';
+  dropLink = hostLink(handlers('host'));
+});
+$('online-join').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = $<HTMLInputElement>('online-entry').value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) { $('online-status').textContent = 'A code has six letters and numbers.'; return; }
+  leaveOnline(); unlockAudio(); wakeVoice();
+  $('online-status').textContent = 'Joining...';
+  dropLink = joinLink(code, handlers('guest'));
+});
 
 function learn(l: Lesson, controls: Controls) {
   check(l, state, controls, STEP);
@@ -597,7 +714,7 @@ function frame(now: number) {
     shown = { ...blend(state, replay.frames[i], replay.frames[i + 1], replay.at - i), message: '', phase: 'play', events: replay.frames[i].events };
   } else {
     // draw part-way between the last two physics steps, so motion does not stutter
-    shown = { ...blend(state, previous, current, acc / STEP), events: pending };
+    shown = { ...blend(state, previous, current, net?.role === 'guest' ? Math.min(1, (performance.now() - gotAt) / 50) : acc / STEP), events: pending };
   }
   view?.setReplay(!!replay);
   ambience(running && !paused && !document.hidden);
