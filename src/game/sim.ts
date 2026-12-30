@@ -65,6 +65,8 @@ export interface State {
   wantStrike?: number; strikePass?: boolean; // a header or volley asked for, waiting for the ball
   penalty: boolean; // the free kick being set up is a penalty
   swing: Swing | null;
+  /** Assisted play: who a person's pass is meant for, and how long they go on looking for it. */
+  expect: { p: number; t: number } | null;
   lastPlayer: number; scorer: number; taker: number | null; // taker: who you picked for a set piece
   half: 1 | 2; started: Team; // which half, and who kicked off the first
   /** Set when a friend plays the other side: their player, and the same held-over presses as yours. */
@@ -79,7 +81,7 @@ export function createState(level: Difficulty = 'normal', rand: () => number = M
       players.push({ team, slot, who: slot, pos: v(), vel: v(), face: v(0, team === 0 ? -1 : 1), cooldown: 0, lunge: 0, stun: 0, think: 0, aiMove: v(), step: 0, energy: 1, react: 0, down: 0, stumble: 0, touch: 0, slide: false, rise: 0, act: 0, actT: 0, wait: 0 });
   const s: State = {
     rules, level, players, ball: { pos: v(), vel: v(), owner: null, lastTouch: 0, z: 0, vz: 0, spin: 0 }, active: 0,
-    penalty: false, swing: null, score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
+    penalty: false, swing: null, expect: null, score: [0, 0], time: rules.matchSeconds, phase: 'ready', timer: 1.6, kickoff: 0, suddenDeath: false,
     message: rules.goalsToWin === 1 ? 'Golden goal! First goal wins' : 'Small poles! First to ' + rules.goalsToWin,
     events: [], rand, swapLock: 0, wantTackle: 0, lastPlayer: 0, scorer: 0, taker: null, half: 1, started: 0, changes: [], friend: null,
   };
@@ -100,7 +102,7 @@ export function setKickoff(s: State, team: Team) {
     p.pos = v(x, own + dir * depth);
     p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0; p.down = 0; p.stumble = 0; p.touch = 0; p.rise = 0; p.act = 0; p.actT = 0; p.wait = 0;
   }
-  s.swing = null; s.wantTackle = 0;
+  s.swing = null; s.wantTackle = 0; s.expect = null;
   s.ball = { pos: v(FIELD.w / 2, FIELD.h / 2), vel: v(), owner: null, lastTouch: team, z: 0, vz: 0, spin: 0 };
   s.active = team === 0 ? 0 : 1 % s.rules.teamSize;
   if (s.friend) Object.assign(s.friend, { active: at(s, 1, team === 1 ? 0 : 1 % s.rules.teamSize), swapLock: 0, wantTackle: 0 });
@@ -111,6 +113,51 @@ const at = (s: State, team: Team, slot: number) => s.players.findIndex((p) => p.
 export function invite(s: State) { s.friend = { active: 0, swapLock: 0, wantTackle: 0 }; setKickoff(s, s.kickoff); }
 /** True when a person, not the computer, plays this side. */
 export const human = (s: State, team: Team) => team === 0 || !!s.friend;
+/** This side is a person's, and they asked for help with it. */
+const helped = (s: State, team: Team) => s.rules.assist && human(s, team);
+/** How near the closest opponent comes to the straight line from one spot to another. */
+function lane(s: State, team: Team, a: Vec, b: Vec) {
+  const way = sub(b, a), long = len(way) ** 2 || 1;
+  let room = 40;
+  for (const o of s.players) if (o.team !== team) {
+    const k = clamp(((o.pos.x - a.x) * way.x + (o.pos.y - a.y) * way.y) / long, 0.03, 1);
+    room = Math.min(room, dist(o.pos, add(a, mul(way, k))));
+  }
+  return room;
+}
+/** The pass you meant: the man you point near, and among those the one with a clear road to him. */
+function mateFor(s: State, from: Player, aim: Vec): Player | null {
+  let best: Player | null = null, score = -Infinity;
+  const pointed = len(aim) > 0.1 ? norm(aim) : null, forward = from.team === 0 ? -1 : 1;
+  for (const p of s.players) {
+    if (p.team !== from.team || p === from) continue;
+    const to = sub(p.pos, from.pos), far = len(to), d = norm(to);
+    const align = pointed ? d.x * pointed.x + d.y * pointed.y : 0;
+    const sc = (pointed ? align * 120 : (to.y * forward) * 0.5) + Math.min(14, lane(s, from.team, from.pos, p.pos)) * 3 - far * 0.25 - (p.down > 0 ? 100 : 0);
+    if (sc > score) { best = p; score = sc; }
+  }
+  return best;
+}
+/** Where a ball struck at `speed` along the sand meets someone running on: found by trying again. */
+function meet(from: Vec, p: Player, speed: number) {
+  let spot = p.pos;
+  for (let i = 0; i < 3; i++) {
+    const t = -Math.log(Math.max(0.2, 1 - (dist(from, spot) * 0.85) / speed)) / 0.85;
+    spot = add(p.pos, mul(p.vel, Math.min(t, 1) * 0.6));
+  }
+  return v(clamp(spot.x, 6, FIELD.w - 6), clamp(spot.y, 6, FIELD.h - 6));
+}
+/** Passed for you: aimed to meet him, weighted to arrive at a pace he can take, lifted if a leg is in the road. */
+function assistedPass(s: State, from: Player, to: Player, loft: boolean) {
+  const origin = s.ball.pos, rough = clamp(dist(origin, to.pos) * 0.85 + 30, 36, 78);
+  const spot = meet(origin, to, rough), far = dist(origin, spot);
+  const over = loft || lane(s, from.team, from.pos, spot) < 5.5;
+  const before = !!s.swing;
+  kick(s, from, sub(spot, origin), over ? clamp(far / 1.15, 14, 70) : clamp(far * 0.85 + 30, 36, 78), over ? 21 : 0, 0, 'pass');
+  if (over && !before && s.swing) (s.swing as Swing).chip = true; // it clears the legs on the way up
+  s.expect = { p: s.players.indexOf(to), t: 2.2 };
+  follow(s, to, 1.6);
+}
 /** The computer's difficulty only touches the computer's side. */
 const computer = (s: State, team: Team) => team === 1 && !s.friend;
 
@@ -198,7 +245,7 @@ function followThrough(s: State, dt: number) {
   s.ball.chip = !!w.chip;
   p.cooldown = 0.35;
   s.events.push(w.sound);
-  if (w.chip) s.events.push('chip');
+  if (w.chip && w.sound === 'kick') s.events.push('chip');
 }
 
 /** How long Shoot or Pass is held to reach full power, and from where up a pass is lofted. */
@@ -207,6 +254,10 @@ export const CHARGE_MS = 600, LOFT_AT = 0.8, TAP = 0.25;
 const drive = (power: number) => 1 + 0.45 * clamp((power - TAP) / (1 - TAP), 0, 1);
 
 export function passTo(s: State, from: Player, aim: Vec, loft = false, power = 0) {
+  if (helped(s, from.team)) {
+    const to = mateFor(s, from, aim);
+    if (to) return assistedPass(s, from, to, loft);
+  }
   let best: Player | null = null, bestScore = -Infinity;
   for (const p of s.players) {
     if (p.team !== from.team || p === from) continue;
@@ -246,6 +297,12 @@ export function throughTo(s: State, from: Player, aim: Vec, loft = false, power 
   }
   if (!best) return passTo(s, from, aim, loft, power);
   const spot = v(clamp(best.pos.x, 8, FIELD.w - 8), clamp(best.pos.y + ahead * 18, 8, FIELD.h - 8));
+  if (helped(s, from.team)) {
+    const far = dist(spot, s.ball.pos);
+    kick(s, from, sub(spot, s.ball.pos), loft ? clamp(far * 0.9 + 6, 22, 70) : clamp(far * 0.85 + 22, 34, 72), loft ? 14 : 0, 0, 'pass');
+    s.expect = { p: s.players.indexOf(best), t: 2.4 };
+    return follow(s, best, 1.6);
+  }
   kick(s, from, stray(s, sub(spot, from.pos), ratings(from).pass), clamp(dist(spot, from.pos) * (loft ? 0.9 : 1.1) + (loft ? 6 : 18), loft ? 22 : 34, 76) * (loft ? 1 + 0.6 * Math.max(0, power - LOFT_AT) : drive(power)), loft ? 14 : 0, 0, 'pass');
   follow(s, best, 0.8);
 }
@@ -332,6 +389,18 @@ export function shoot(s: State, p: Player, aim: Vec, power: number) {
   let dir = len(aim) > 0.1 ? norm(aim) : p.face.x * toGoal.x + p.face.y * toGoal.y > 0 ? toGoal : p.face;
   const lined = dir.x * toGoal.x + dir.y * toGoal.y;
   let spin = 0;
+  // shot for you: anywhere near goal and not pointing away, it goes for a spot inside the posts
+  const range = dist(p.pos, target);
+  if (helped(s, p.team) && range < 80 && (len(aim) <= 0.1 || lined > -0.1)) {
+    // the side of the goal you lean to, or else the side away from whoever stands in the way
+    const lean = len(aim) > 0.1 ? aim.x - toGoal.x * len(aim) : 0;
+    const block = s.players.filter((o) => o.team !== p.team && dist(o.pos, target) < 22).sort((a, b) => dist(a.pos, target) - dist(b.pos, target))[0];
+    const side = Math.abs(lean) > 0.18 ? Math.sign(lean) : block ? (block.pos.x > target.x ? -1 : 1) : p.pos.x > target.x ? -1 : 1;
+    const spot = v(target.x + side * s.rules.goalHalf * 0.5, target.y);
+    const hit = clamp(power, 0, 1), skill = ratings(p).shot, at = s.ball.pos;
+    kick(s, p, rotate(sub(spot, at), (s.rand() - 0.5) * ((99 - skill) / 99) * 0.05), clamp(dist(at, spot) * 0.9 + 46, 60, 105) * boost(skill, 0.15) * (1 + hit * 0.1), 2 + hit * 4, 0);
+    return;
+  }
   if (lined > 0.9) dir = norm(add(mul(dir, 0.35), mul(toGoal, 0.65)));
   // a finesse shot: aim a little outside the posts and the ball curls back toward them
   else if (lined > 0.65) spin = Math.sign(dir.x * toGoal.y - dir.y * toGoal.x) * Math.acos(lined) * 1.1;
@@ -457,11 +526,15 @@ function keepOffFrame(p: Player, t: Team, half: number) {
   else p.pos.y = goalY(t) + back * (least === out[0] ? front : rear);
 }
 
+/** How high each kind of pole stands. Only the netted pipe goal has a bar and a net; the rest are two markers. */
+export const POLE_TOP = [GOAL.height, GOAL.height, 1.5, 1.2, 1.6, 1.4];
+const bare = (s: State) => s.rules.poles > 0;
+
 /** A shot that meets an upright or the bar comes back off it. */
 function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
   const b = s.ball, half = s.rules.goalHalf, line = goalY(t), back = behind(t);
   const height = b.z + SEEN_R;
-  if (height < GOAL.height + FRAME_R) for (const x of [FIELD.w / 2 - half, FIELD.w / 2 + half]) {
+  if (height < (POLE_TOP[s.rules.poles] ?? GOAL.height) + FRAME_R) for (const x of [FIELD.w / 2 - half, FIELD.w / 2 + half]) {
     const post = v(x, line), path = sub(b.pos, before), along = len(path) ** 2;
     // the nearest the ball came to the post on its way, so a hard shot cannot slip past between steps
     const k = along ? clamp(((post.x - before.x) * path.x + (post.y - before.y) * path.y) / along, 0, 1) : 1;
@@ -471,6 +544,7 @@ function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
     if (bounceOff(b, post, GOAL.postR, 0.7, FRAME_R) && len(b.vel) > 8) s.events.push('post');
     return;
   }
+  if (bare(s)) return; // no bar to hit
   const d0 = (before.y - line) * back, d1 = (b.pos.y - line) * back;
   if ((d0 < 0) === (d1 < 0)) return;
   const k = d0 / (d0 - d1), x = before.x + (b.pos.x - before.x) * k, z = beforeZ + (b.z - beforeZ) * k + SEEN_R;
@@ -487,7 +561,7 @@ function woodwork(s: State, before: Vec, beforeZ: number, t: Team) {
 function outsideNet(s: State, before: Vec, beforeZ: number, t: Team) {
   const b = s.ball, half = s.rules.goalHalf, line = goalY(t), back = behind(t), c = FIELD.w / 2;
   const d = (b.pos.y - line) * back, u = b.pos.x - c;
-  if (d <= 0 || d >= GOAL.depth || Math.abs(u) >= half || b.z + SEEN_R >= roofAt(d)) return;
+  if (bare(s) || d <= 0 || d >= GOAL.depth || Math.abs(u) >= half || b.z + SEEN_R >= roofAt(d)) return;
   const u0 = before.x - c, d0 = (before.y - line) * back, hard = len(b.vel) > 10;
   if (Math.abs(u0) >= half) { b.pos.x = c + Math.sign(u0) * (half + 0.1); b.vel.x *= -0.35; }
   else if (beforeZ + SEEN_R >= roofAt(d0) - 0.3) { // lands on the net and rolls off the back
@@ -505,6 +579,11 @@ function netted(s: State, dt: number) {
   b.vz -= GRAVITY * dt; b.z += b.vz * dt;
   if (b.z <= 0) { b.z = 0; b.vz = b.vz < -5 ? -b.vz * 0.4 : 0; b.vel = mul(b.vel, 0.8); }
   b.vel = mul(b.vel, Math.exp(-2 * dt));
+  if (bare(s)) { // nothing to catch it: it runs on until it dies, short of the end wall
+    const past = (b.pos.y - line) * back;
+    if (past > GOAL.inset - 2) { b.pos.y = line + back * (GOAL.inset - 2); b.vel.y *= -0.3; }
+    return;
+  }
   let touched = 0;
   const side = half - SEEN_R - 0.2;
   if (Math.abs(b.pos.x - c) > side) { touched = Math.abs(b.vel.x); b.pos.x = c + Math.sign(b.pos.x - c) * side; b.vel.x *= -0.15; }
@@ -554,7 +633,8 @@ function scoreGoal(s: State, scorer: Team) {
  */
 function dribble(s: State, o: Player, dt: number) {
   const b = s.ball, pace = len(o.vel), sprint = pace > RUN * 1.02;
-  const T = sprint ? 0.34 : 0.2, ahead = sprint ? 4.2 : 2.6;
+  const easy = helped(s, o.team);
+  const T = easy ? (sprint ? 0.2 : 0.14) : sprint ? 0.34 : 0.2, ahead = easy ? (sprint ? 2.4 : 1.6) : sprint ? 4.2 : 2.6;
   const way = pace > 3 ? norm(o.vel) : o.face;
   o.touch -= dt;
   const rolling = len(b.vel);
@@ -562,7 +642,7 @@ function dribble(s: State, o: Player, dt: number) {
   if (o.lunge <= 0 && o.down <= 0 && (o.touch <= 0 || turned) && dist(o.pos, b.pos) <= PLAYER_R + BALL_R + 1.8) {
     if (pace > 3) {
       const lead = add(o.pos, add(mul(o.vel, T), mul(o.face, ahead))); // where to meet it next
-      const sloppy = ((99 - ratings(o).control) / 99) * (sprint ? 0.3 : 0.14);
+      const sloppy = easy ? 0 : ((99 - ratings(o).control) / 99) * (sprint ? 0.3 : 0.14);
       b.vel = rotate(mul(sub(lead, b.pos), 1.12 / T), (s.rand() - 0.5) * sloppy);
       o.touch = T;
     } else b.vel = mul(sub(add(o.pos, mul(o.face, 2.4)), b.pos), 9); // standing over it
@@ -668,9 +748,12 @@ function contest(s: State, dt: number) {
       continue;
     }
     // The computer side sticks a leg out at fast shots; how far depends on the level.
-    const reach = PLAYER_R + BALL_R + (leg ? leg : keeper ? 1.4 : loose && computer(s, p.team) && pace > 40 ? lvl.block : !loose && computer(s, p.team) ? 1.8 : 0.6);
+    const waiting = loose && s.expect?.p === i; // a helped pass sticks to the man it was meant for
+    const reach = PLAYER_R + BALL_R + (waiting ? 3 : leg ? leg : keeper ? 1.4 : loose && computer(s, p.team) && pace > 40 && !s.expect ? lvl.block : !loose && computer(s, p.team) ? 1.8 : 0.6);
     if (gap > reach) continue;
     if (loose) {
+      // a helped pass is past whoever stood right by the passer before they can react
+      if (s.expect && s.expect.t > 1.9 && s.players[s.expect.p]!.team !== p.team) continue;
       if (keeper && pace > 40) {
         s.events.push('save');
         // held if their hands are good enough for it, otherwise parried wide
@@ -678,13 +761,15 @@ function contest(s: State, dt: number) {
         else { b.vel = rotate(mul(b.vel, -0.4), (s.rand() - 0.5) * 1.6); b.lastTouch = p.team; p.cooldown = 0.35; }
         continue;
       }
-      // first touch: a ball too hot for this player's control comes off them
-      if (pace > 52 + who.control * 0.38) { b.vel = mul(b.vel, -0.25); b.lastTouch = p.team; p.cooldown = 0.2; continue; }
-      b.owner = p; b.lastTouch = p.team; p.touch = 0;
+      // first touch: a ball too hot for this player's control comes off them (not when they are helped)
+      if (!helped(s, p.team) && pace > 52 + who.control * 0.38) { b.vel = mul(b.vel, -0.25); b.lastTouch = p.team; p.cooldown = 0.2; continue; }
+      b.owner = p; b.lastTouch = p.team; p.touch = 0; s.expect = null;
     } else if (b.owner!.team !== p.team) {
-      const carrier = b.owner!;
+      const carrier = b.owner!, shielded = helped(s, carrier.team);
+      if (shielded && s.swing) continue; // a helped kick gets away
       if (p.lunge > 0) {
         if (!leg) continue;
+        if (shielded && s.rand() < 0.5) { p.cooldown = 0.5; continue; } // ridden
         // the foot gets to the ball: it comes away from them, for the tackler to run on to
         if (p.slide && dist(p.pos, carrier.pos) < PLAYER_R * 2 + 1.5) carrier.down = 0.9; else carrier.stumble = 0.35;
         carrier.cooldown = 0.85; carrier.stun = 0.25;
@@ -697,7 +782,7 @@ function contest(s: State, dt: number) {
       }
       // On foot it depends who the ball is nearer: a long touch is there to be taken.
       const nearer = gap < dist(carrier.pos, b.pos) + 0.3;
-      const odds = dt * (nearer ? 13 : 2.5) * (computer(s, p.team) ? lvl.tackle : 1) * boost(who.tackle, 0.8) / boost(ratings(carrier).control, 0.6);
+      const odds = dt * (nearer ? 13 : 2.5) * (computer(s, p.team) ? lvl.tackle : 1) * (shielded ? 0.25 : 1) * boost(who.tackle, 0.8) / boost(ratings(carrier).control, 0.6);
       if (s.rand() < odds) {
         carrier.cooldown = 0.6; carrier.stun = 0.25; carrier.stumble = 0.35;
         b.owner = p; b.lastTouch = p.team; p.touch = 0; s.swing = null;
@@ -729,7 +814,7 @@ function updateActive(s: State, c: Controls, dt: number, team: Team = 0) {
   if (c.swap && !aerial(s, current, 16)) { who.active = s.players.indexOf(nearest(s, team, s.ball.pos, current)); who.swapLock = 1.2; return; }
   if (who.swapLock > 0) return;
   const best = nearest(s, team, s.ball.pos);
-  if (!isKeeper(s, best) && dist(current.pos, s.ball.pos) - dist(best.pos, s.ball.pos) > 14) { who.active = s.players.indexOf(best); who.swapLock = 0.5; }
+  if (!isKeeper(s, best) && dist(current.pos, s.ball.pos) - dist(best.pos, s.ball.pos) > (s.rules.assist ? 7 : 14)) { who.active = s.players.indexOf(best); who.swapLock = 0.5; }
 }
 
 /** `other` is the friend's controls, when there is one. */
@@ -823,6 +908,7 @@ export function step(s: State, c: Controls, dt: number, other: Controls = noCont
     }
   }
 
+  if (s.expect && (s.expect.t -= dt) <= 0) s.expect = null;
   updateActive(s, c, dt);
   if (s.friend) updateActive(s, other, dt, 1);
   const me = s.players[s.active], them = s.friend ? s.players[s.friend.active] : null;
@@ -863,7 +949,15 @@ function drive1(s: State, p: Player, c: Controls, held: { wantTackle: number; wa
     const to = norm(sub(soon, p.pos));
     if (to.x * move.x + to.y * move.y > -0.2 * len(move)) move = mul(norm(add(mul(norm(move), 0.4), mul(to, 0.6))), Math.min(1, len(move)));
   }
-  movePlayer(s, p, move, RUN * (c.sprint ? SPRINT : 0.95), dt);
+  const due = s.expect && s.players[s.expect.p] === p && !s.ball.owner;
+  if (due && s.ball.z < HEAD) {
+    // where on its road the ball passes nearest him: go and stand there
+    const way = norm(s.ball.vel), k = clamp((p.pos.x - s.ball.pos.x) * way.x + (p.pos.y - s.ball.pos.y) * way.y, 0, len(s.ball.vel) * 0.8);
+    const spot = add(s.ball.pos, mul(way, k)), to = sub(spot, p.pos);
+    const go = len(to) > 1 ? mul(norm(to), Math.min(1, len(to) / 4)) : v();
+    move = len(c.move) > 0.1 ? add(mul(go, 0.8), mul(norm(c.move), 0.2)) : go;
+  }
+  movePlayer(s, p, move, RUN * (c.sprint || due ? SPRINT : 0.95), dt);
   if (s.ball.owner === p) {
     held.wantStrike = 0;
     if (s.swing) { /* already kicking */ }

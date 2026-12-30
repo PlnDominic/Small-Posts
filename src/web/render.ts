@@ -25,7 +25,8 @@ function ground(c: CanvasRenderingContext2D, s: State) {
   c.beginPath(); c.arc(FIELD.w / 2, FIELD.h / 2, 14, 0, Math.PI * 2); c.stroke();
   if (s.rules.noKeeper) {
     c.setLineDash([2, 2.5]);
-    for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) { c.beginPath(); c.arc(FIELD.w / 2, y, s.rules.noKeeperRadius, 0, Math.PI * 2); c.stroke(); }
+    // only the half in front of each goal
+    for (const y of [GOAL.inset, FIELD.h - GOAL.inset]) { const from = y < FIELD.h / 2 ? 0 : Math.PI; c.beginPath(); c.arc(FIELD.w / 2, y, s.rules.noKeeperRadius, from, from + Math.PI); c.stroke(); }
     c.setLineDash([]);
   }
   // gutter, left
@@ -41,8 +42,12 @@ function ground(c: CanvasRenderingContext2D, s: State) {
 }
 
 /** A netted goal seen from above: `back` is the way its net runs. */
-function goal(c: CanvasRenderingContext2D, y: number, half: number, back: number) {
+function goal(c: CanvasRenderingContext2D, y: number, half: number, back: number, poles: number) {
   const x = FIELD.w / 2 - half, w = half * 2, top = back * GOAL.top, deep = back * GOAL.depth;
+  if (poles) { // two markers, no net
+    for (const at of [x, x + w]) circle(c, at, y, poles === 4 ? 1.5 : 1.1, ['', '#c9a04a', '#9a968d', '#d8552f', '#1b1b1d', '#c4512f'][poles]!);
+    return;
+  }
   rect(c, x + 0.8, Math.min(y, y + deep) + 1, w, GOAL.depth, 'rgba(0,0,0,.2)');
   c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 0.18; c.beginPath();
   for (let i = 1.4; i < w; i += 1.4) { c.moveTo(x + i, y); c.lineTo(x + i, y + deep); }
@@ -92,9 +97,9 @@ export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) 
   c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ((cw - VIEW.w * scale) / 2 - VIEW.x * scale), dpr * ((ch - VIEW.h * scale) / 2 - VIEW.y * scale));
 
   ground(c, s);
-  goal(c, FIELD.h - GOAL.inset, s.rules.goalHalf, 1);
-  goal(c, GOAL.inset, s.rules.goalHalf, -1);
-  s.players.forEach((p, i) => player(c, p, i === s.active, kits[p.team]));
+  goal(c, FIELD.h - GOAL.inset, s.rules.goalHalf, 1, s.rules.poles);
+  goal(c, GOAL.inset, s.rules.goalHalf, -1, s.rules.poles);
+  s.players.forEach((p, i) => player(c, p, i === s.active || i === s.friend?.active, kits[p.team]));
   const b = s.ball.pos;
   circle(c, b.x + 0.6, b.y + 0.9, BALL_R, 'rgba(0,0,0,.3)');
   circle(c, b.x, b.y, BALL_R, '#fbf7ee'); circle(c, b.x - 0.35, b.y - 0.3, 0.55, '#1a1a1a');

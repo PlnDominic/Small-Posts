@@ -1,8 +1,6 @@
 import { createState, step, noControls, invite, substitute, secondHalf, bench, aerial, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { moodOf } from '../game/crowd';
-import { momentOf, line, BIG, type Moment } from '../game/commentary';
-import { speak, hush, wakeVoice } from './voice';
 import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/online';
 import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
@@ -12,11 +10,11 @@ import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
 import type { Weather } from './three/weather';
 import type { Park } from './three/park';
-import { AVATARS, avatarIndex, BUILDS, HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, clean, defaults, lookIndex, type Custom } from './three/look';
+import { AVATARS, avatarIndex, BUILDS, HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, loadTeam, saveTeam, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
 import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
-import { createInput } from './input';
+import { createInput, KEYS } from './input';
 import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
 import { music, footsteps, groundOf } from './music';
@@ -24,17 +22,19 @@ import { newLeague, record as recordDay, table, opponent as leagueRival, over as
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
-import { KITS, cloth, clash, theirKit, type Kit } from './kits';
-import { MAX_SIDE } from './three/look';
-import { squads } from '../game/squad';
+import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit } from './kits';
+import { MAX_SIDE, SQUAD } from './three/look';
+import { squads, arrange, ROSTER, SIDE } from '../game/squad';
 import './style.css';
 import './menu.css';
+import { tooSoon } from './three/pace';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
 const view = createView3D(canvas);
 if (!view) $('game').classList.add('flat');
-const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'));
+const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'), () => (duo ? KEYS.left : KEYS.one));
+const second = createInput($('pad2'), $('knob2'), $('shoot2'), $('pass2'), $('through2'), () => KEYS.right);
 
 // #frame=844x390 pins the game to that size, to look over a phone layout on a computer
 const frameSize = location.hash.match(/^#frame=(\d{3,4})x(\d{3,4})/);
@@ -69,7 +69,12 @@ try { league = readLeague(JSON.parse(localStorage.getItem(LEAGUE) ?? 'null')); }
 const keepLeague = () => { try { localStorage.setItem(LEAGUE, JSON.stringify(league)); } catch { /* kept for this visit only */ } };
 /** The invented side you are up against in a cup or league match. */
 const rivalSide = () => (cupMatch ? opponent(cup!) : leagueMatch ? leagueRival(league!) : null);
-const teamName = (team: number) => { const n = team === 1 ? rivalSide() : null; return (n !== null ? SIDES[n]!.name : kits[team]!.name).toUpperCase(); };
+/** Own jerseys for this side? Not online, and a cup or league side wears its club's kit. */
+const own = (team: number) => num('wear') === 2 && !net && !(team === 1 && (cupMatch || leagueMatch));
+/** A side's colours for the score, the map and the flat picture: with own jerseys, blue and red. */
+const flag = (team: number): Kit => (own(team) ? { ...kits[team]!, name: ['Blue', 'Red'][team]!, main: TEAM_COLOURS[team]!, second: '#f4f4f0', pattern: 'plain', shorts: '#14213d' } : kits[team]!);
+const flags = (): [Kit, Kit] => [flag(0), flag(1)];
+const teamName = (team: number) => { const n = team === 1 ? rivalSide() : null; return (n !== null ? SIDES[n]!.name : flag(team).name).toUpperCase(); };
 function dressSides() {
   const mine = KITS[num('kit')];
   const n = rivalSide(), side = n !== null ? SIDES[n] : null;
@@ -77,15 +82,19 @@ function dressSides() {
   wear();
 }
 function wear() {
+  view?.setClothes(num('wear') === 1);
   view?.setKits(...kits);
+  view?.setOwn(own(0), own(1));
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
   const bar = (kit: Kit) => `linear-gradient(90deg, ${kit.main} 50%, ${kit.second} 50%)`;
-  $('game').style.setProperty('--you', bar(kits[0]));
-  $('game').style.setProperty('--them', bar(kits[1]));
+  $('game').style.setProperty('--you', bar(flag(0)));
+  $('game').style.setProperty('--them', bar(flag(1)));
 }
 function apply() {
   theme();
+  // changed from the pause screen: it counts at once (an online guest only draws the host's match)
+  if (net?.role !== 'guest') state.rules = { ...state.rules, assist: num('assist') === 1 };
   dressSides();
   view?.setBall(num('ball'));
   view?.setZoom(num('camera'));
@@ -100,17 +109,17 @@ function apply() {
   map.style.display = num('map') === 0 ? 'none' : '';
   // the little phone on the settings screen shows what each choice does
   const shot = $('preview').dataset;
-  for (const k of ['map', 'names', 'arrow', 'replays', 'shouts', 'side', 'crowd', 'graphics'] as Key[]) shot[k] = String(value(k));
+  for (const k of ['map', 'names', 'arrow', 'replays', 'side', 'crowd', 'graphics'] as Key[]) shot[k] = String(value(k));
   $('preview').style.setProperty('--size', String(value('buttons')));
   $('preview').style.setProperty('--loud', String(value('loud')));
-  $('preview-note').textContent = `${label('camera')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
+  $('preview-note').textContent = `${label('angle')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
   $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')}` : 'Starts with a short lesson';
 }
 const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
-    ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'),
-    keeper, noKeeper: !keeper, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
+    ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'), poles: num('poles'),
+    keeper, noKeeper: !keeper, assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
 
@@ -120,6 +129,9 @@ let running = false, paused = false, picking = false, last = 0, acc = 0;
 let previous: Frame = capture(state), current: Frame = previous;
 let history: Frame[] = [];
 let replay: { frames: Frame[]; at: number } | null = null;
+// where replays are watched from; the choice lasts until the page is closed
+const REPLAY_VIEWS = ['Close', 'Side on', 'Broadcast', 'Follow', 'Behind goal', 'Scorer'];
+let replayView = 0;
 let pending: GameEvent[] = [];
 let goals: string[] = [];
 const STEP = 1 / 60;
@@ -127,13 +139,33 @@ const STEP = 1 / 60;
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
   lesson = null; practice = null; shootout = null; $('game').classList.remove('pens'); view?.setPenalty(null);
-  opened = false; talkUntil = 0; hush();
+  
   if (cupMatch || leagueMatch) { cupMatch = leagueMatch = false; dressSides(); }
   $('rematch').textContent = 'Rematch';
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
+  duo = false; view?.setDuo(false); $('game').classList.remove('duo');
   running = false; paused = false; picking = false; replay = null; history = []; pending = [];
   previous = current = capture(state);
 }
+
+// ---- two players, one phone: yours on the left of the screen, theirs on the right ----
+let duo = false;
+function startDuo() {
+  unlockAudio();
+  surprise = Math.random();
+  lineUp();
+  dressSides();
+  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), away: undefined, halfTime: false });
+  invite(state);
+  duo = true; view?.setDuo(true); $('game').classList.add('duo'); $('controls2').hidden = false;
+  previous = current = capture(state);
+  streetSeed = 1 + Math.floor(Math.random() * 100000);
+  view?.newMatch(streetSeed);
+  running = true; goals = [];
+  menu.go(null);
+  input.read(false); second.read(false);
+}
+$('duo').addEventListener('click', startDuo);
 
 // ---- the first match lesson ----
 let lesson: Lesson | null = null;
@@ -271,7 +303,7 @@ function endLeague() {
   keepLeague();
   const top = table(league)[0]!.side;
   $('result').textContent = seasonOver(league) ? (top === YOU ? 'Champions' : 'Season over') : a > b ? 'Three points' : 'You lose';
-  $('final').textContent = `${kits[0].name.toUpperCase()} ${a} - ${b} ${lost}`;
+  $('final').textContent = `${teamName(0)} ${a} - ${b} ${lost}`;
   $('custom').textContent = seasonOver(league) ? (top === YOU ? 'The league is yours.' : `You finished ${nth(place(league))}. ${sideName(top)} won it.`) : `You are ${nth(place(league))} after ${matchDay(league)} of ${DAYS}.`;
   $('rematch').textContent = 'The table';
 }
@@ -322,7 +354,7 @@ function endCup() {
   keepCup();
   const won = champion(cup);
   $('result').textContent = won === YOU ? 'Champions' : alive(cup) ? 'You go through' : 'Knocked out';
-  $('final').textContent = `${kits[0].name.toUpperCase()} ${a} - ${b} ${lost}`;
+  $('final').textContent = `${teamName(0)} ${a} - ${b} ${lost}`;
   $('custom').textContent = won === YOU ? 'The community cup is yours.' : alive(cup) ? `Next: the ${ROUNDS[round(cup)]!.toLowerCase()}.` : `${sideName(won!)} won the cup.`;
   $('rematch').textContent = 'The draw';
 }
@@ -331,7 +363,6 @@ function endCup() {
 let streetSeed = 11;
 function start(again = false, teach = !learnt(), forCup = false, forLeague = false) {
   unlockAudio();
-  if (num('talk') && num('voice') === 1) wakeVoice();
   surprise = Math.random();
   lineUp();
   cupMatch = forCup; leagueMatch = forLeague;
@@ -355,8 +386,7 @@ function start(again = false, teach = !learnt(), forCup = false, forLeague = fal
 function pause() {
   if (!running || paused) return;
   paused = !net; // a match with a friend goes on behind the menu
-  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout;
-  hush();
+  $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout || duo;
   $('pause-score').textContent = `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
 }
@@ -364,18 +394,32 @@ const resume = () => { paused = false; menu.go(null); input.read(false); };
 for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
 $('rematch').addEventListener('click', () => {
   if (net) { if (net.role === 'host') hostMatch(); return; }
-  if (shootout) startShootout(shootout.keeper);
+  if (duo) startDuo();
+  else if (shootout) startShootout(shootout.keeper);
   else if (practice) startPractice(practice.id);
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
   else if (leagueMatch) { lineUp(); menu.go('home'); menu.open('modes'); showLeague(); menu.open('league'); }
   else start(true);
 });
-$('restart').addEventListener('click', () => (shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
+$('restart').addEventListener('click', () => (duo ? startDuo() : shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
 $('pause').addEventListener('click', pause);
-$('camera').addEventListener('click', () => { cycle('camera'); apply(); });
+let angleSaid = 0;
+/** A new angle on the goal, shown from the start of the move so you see all of it from there. */
+function turnReplay() {
+  replayView = (replayView + 1) % REPLAY_VIEWS.length;
+  $('replay-angle').textContent = `🎥 ${REPLAY_VIEWS[replayView]}`;
+  if (replay) replay.at = 0;
+}
+$('replay-angle').addEventListener('click', turnReplay);
+$('camera').addEventListener('click', () => {
+  if (replay) return turnReplay();
+  cycle('angle'); apply();
+  $('angle-name').textContent = label('angle'); $('angle-name').hidden = false;
+  clearTimeout(angleSaid); angleSaid = window.setTimeout(() => ($('angle-name').hidden = true), 1600);
+});
 $('skip').addEventListener('click', () => { replay = null; });
 $('reset').addEventListener('click', () => { reset(); apply(); menu.refresh(); });
 for (const b of document.querySelectorAll<HTMLElement>('[data-home]'))
@@ -398,18 +442,56 @@ const whoIn = (slot: number) => state.players.find((p) => p.team === 0 && p.slot
 const slotName = (slot: number) => `${mine[whoIn(slot)].number} ${NAMES[0][slot]}`;
 
 // ---- your squad: names, numbers and looks, kept on this device ----
-const mine = loadSquad();
+let borrowed: number | null = null; // a place lent to someone off the pitch, to be seen in the menu
+/** Give the lent place back to whoever plays there. */
+function giveBack() {
+  if (borrowed === null) return;
+  view?.customise(borrowed, mine[whoIn(borrowed)], 0, whoIn(borrowed));
+  borrowed = null;
+}
+/** The place on the pitch where one of your squad can be looked at. */
+function stand(who: number) {
+  giveBack();
+  const on = state.players.find((p) => p.team === 0 && p.who === who);
+  const slot = on ? on.slot : who < MAX_SIDE && !state.players.some((p) => p.team === 0 && p.slot === who) ? who : MAX_SIDE - 1;
+  view?.customise(slot, mine[who], 0, who);
+  if (whoIn(slot) !== who) borrowed = slot;
+  return slot;
+}
+// all twelve as they look, and which six are yours
+const everyone = loadSquad();
+let team = loadTeam(), order: number[] = [], mine: Custom[] = [], theirs: Custom[] = [];
+let dressed = ''; // who was last seen on the pitch, to spot a substitution
+/** Put a six on your side and the other six on theirs. */
+function useTeam(six: number[]) {
+  giveBack();
+  order = arrange(six);
+  mine = order.slice(0, SIDE).map((i) => everyone[i]!);
+  theirs = order.slice(SIDE).map((i) => everyone[i]!);
+  NAMES[0]!.splice(0, SIDE, ...mine.map((c) => c.name));
+  NAMES[1]!.splice(0, SIDE, ...theirs.map((c) => c.name));
+  view?.setRoster(order, everyone);
+  mine.slice(0, MAX_SIDE).forEach((c, slot) => view?.customise(slot, c));
+  dressed = '';
+}
+useTeam(team); // before anything reads your six
+
 let editing = 0;
 const WORDS: Partial<Record<keyof Custom, (n: number) => string>> = {
-  build: (n) => BUILDS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`,
+  build: (n) => BUILDS[n], hair: (n) => HAIR[n], face: (n) => FACES[n], skin: (n) => `Tone ${n + 1}`, jersey: (n) => KITS[n]!.name,
 };
 const SWATCH: Partial<Record<keyof Custom, string[]>> = { skin: SKIN_TONES, boots: BOOTS };
-const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length };
+const SIZES: Partial<Record<keyof Custom, number>> = { build: BUILDS.length, hair: HAIR.length, face: FACES.length, skin: SKIN_TONES.length, boots: BOOTS.length, jersey: KITS.length };
 function showSquad() {
   const c = mine[editing], rating = squads[0][editing];
   NAMES[0].forEach((_, i) => (NAMES[0][i] = mine[i].name));
   $('avatar-title').textContent = AVATARS[avatarIndex(c)]?.title ?? 'Custom';
   $('edit-who').textContent = `${c.number} ${c.name} · ${rating.role}`;
+  const marks = ['pace', 'shot', 'pass', 'control', 'tackle'] as const;
+  $('card-rating').textContent = String(Math.round(marks.reduce((sum, k) => sum + rating[k], 0) / marks.length));
+  $('card-rating').setAttribute('aria-label', `Overall ${$('card-rating').textContent}`);
+  $('card-side').textContent = 'Overall';
+  $('card-shirt').style.background = cloth(KITS[c.jersey]!);
   $('stats').innerHTML = (['pace', 'shot', 'pass', 'control', 'tackle'] as const)
     .map((k) => `<span>${k}<i style="--v:${rating[k]}"></i><b>${rating[k]}</b></span>`).join('');
   $<HTMLInputElement>('edit-name').value = c.name;
@@ -419,16 +501,15 @@ function showSquad() {
     out.style.background = key !== 'skin' && SWATCH[key] ? SWATCH[key]![value] : key === 'skin' ? SKIN_TONES[value] : '';
     out.classList.toggle('swatch', !!SWATCH[key]);
   }
-  const kit = KITS[num('kit')];
-  $('kit-name').textContent = kit.name;
-  $('kit-cloth').style.background = cloth(kit);
+  $('jersey-cloth').style.background = cloth(KITS[c.jersey]!);
   [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
   [...$('roster').children].forEach((b, slot) => { b.textContent = mine[slot].name; b.setAttribute('aria-selected', String(slot === editing)); });
 }
 function change(next: Partial<Custom>) {
-  mine[editing] = clean({ ...mine[editing], ...next }, lookIndex(0, editing));
-  saveSquad(mine);
-  view?.customise(editing, mine[editing]);
+  const who = order[editing]!;
+  mine[editing] = everyone[who] = clean({ ...mine[editing], ...next }, who);
+  saveSquad(everyone);
+  view?.setShowcase(stand(editing));
   showSquad();
 }
 for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
@@ -437,28 +518,60 @@ for (const row of document.querySelectorAll<HTMLElement>('[data-look]'))
     if (key === 'number') change({ number: (mine[editing].number % 99) + 1 });
     else change({ [key]: ((mine[editing][key] as number) + 1) % SIZES[key]! });
   });
-for (let slot = 0; slot < mine.length; slot++) {
+for (let slot = 0; slot < SIDE; slot++) {
   const b = document.createElement('button');
   b.type = 'button'; b.setAttribute('role', 'tab');
-  b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(slot); });
+  b.addEventListener('click', () => { editing = slot; showSquad(); view?.setShowcase(stand(slot)); });
   $('roster').append(b);
 }
 $('avatar-row').addEventListener('click', () => {
   const next = (avatarIndex(mine[editing]) + 1) % AVATARS.length;
   change(AVATARS[next]);
 });
-$('kit-row').addEventListener('click', () => { cycle('kit'); apply(); showSquad(); });
 $<HTMLInputElement>('edit-name').addEventListener('change', (e) => change({ name: (e.target as HTMLInputElement).value }));
-for (let slot = 0; slot < mine.length; slot++) {
+for (let slot = 0; slot < MAX_SIDE; slot++) {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = slotName(slot);
   b.addEventListener('click', () => { state.taker = slot; picking = false; $('kicker-list').hidden = true; });
   $('kicker-list').append(b);
 }
-mine.forEach((c, slot) => view?.customise(slot, c));
+
+// ---- pick your six from all twelve ----
+let choosing: number[] = [];
+function showPick() {
+  $('pool').replaceChildren(...ROSTER.map((player, i) => {
+    const c = everyone[i]!, place = choosing.indexOf(i);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pool-card'; b.setAttribute('aria-pressed', String(place >= 0));
+    b.setAttribute('aria-label', `${c.name}, ${player.role}${place >= 0 ? `, number ${place + 1} in your team` : ''}`);
+    const shirt = Object.assign(document.createElement('i'), { className: 'shirt' });
+    shirt.style.background = cloth(KITS[c.jersey]!);
+    b.append(shirt,
+      Object.assign(document.createElement('span'), { textContent: c.name }),
+      Object.assign(document.createElement('small'), { textContent: player.role }),
+      Object.assign(document.createElement('b'), { textContent: place >= 0 ? String(place + 1) : '' }));
+    b.addEventListener('click', () => {
+      if (place >= 0) choosing.splice(place, 1);
+      else if (choosing.length < SIDE) choosing.push(i);
+      showPick();
+      ($('pool').children[i] as HTMLElement).focus();
+    });
+    return b;
+  }));
+  const left = SIDE - choosing.length;
+  $('pick-note').textContent = left ? `Pick ${left} more. Tap a chosen player to drop him.` : 'The first three start a 3 a side; the sixth sits on the bench.';
+  $<HTMLButtonElement>('pick-done').disabled = left > 0;
+}
+$('pick-open').addEventListener('click', () => { choosing = [...team]; showPick(); menu.open('pick'); });
+$('pick-clear').addEventListener('click', () => { choosing = []; showPick(); });
+$('pick-done').addEventListener('click', () => {
+  team = [...choosing]; saveTeam(team);
+  useTeam(team); lineUp(); apply();
+  editing = 0; showSquad();
+  menu.back();
+});
 
 // ---- half time and substitutions ----
-let dressed = '';
 /** After a change, the man who came on is the one seen and named. */
 function lineupSeen() {
   const now = state.players.map((p) => p.who).join();
@@ -466,8 +579,8 @@ function lineupSeen() {
   const before = dressed.split(',');
   state.players.forEach((p, i) => {
     if (String(p.who) === (before[i] ?? String(p.slot))) return;
-    const look = p.team === 0 ? mine[p.who] : defaults(lookIndex(1, p.who));
-    NAMES[p.team][p.slot] = p.team === 0 ? look.name : squads[1][p.who].name;
+    const look = (p.team === 0 ? mine : theirs)[p.who]!;
+    NAMES[p.team]![p.slot] = look.name;
     view?.customise(p.slot, look, p.team, p.who);
   });
   dressed = now;
@@ -525,54 +638,14 @@ const menu = createMenu(
       for (const e of document.querySelectorAll('[data-help]')) e.textContent = `${picked.name} looks too much like your ${kits[0].name}: they wear ${kits[1].name}.`;
   },
   // the menus show one of your players close up; the match and its pause show the pitch
-  (screen) => { if (screen === 'modes') showDrills(); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
+  (screen) => { if (screen === 'modes') showDrills(); if (screen !== 'squad') giveBack(); if (screen === 'home') view?.setSixth(mine[SQUAD - 1]!); view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? stand(editing) : screen === 'home' ? 'lineup' : screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
 );
 showSquad();
 
 // ---- set pieces: choose who takes it ----
-const yourSetPiece = () => running && !replay && !net && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
+const yourSetPiece = () => running && !replay && !net && !duo && state.kickoff === 0 && (state.phase === 'ready' || state.phase === 'gutter' || state.phase === 'goalkick');
 
 $('kicker').addEventListener('click', () => { picking = !picking; $('kicker-list').hidden = !picking; });
-
-// short shouts from the touchline
-const CALLS: Partial<Record<GameEvent, string[]>> = {
-  kick: ['He shoots!', 'Hit am!', 'Chale, look shot!'],
-  tackle: ['Clean tackle!', 'He take am!', 'Ei, strong man!'],
-  miss: ['Ei! Just wide!', 'So close!', 'E miss am small!'],
-  post: ['Off the post!', 'So close!', 'E hit the iron!'],
-  save: ['What a save!', 'Keeper!', 'He catch am!'],
-  foul: ['Foul! From behind!', 'Ref no dey, but that be foul!'],
-  head: ['Header!', 'He head am!'],
-  volley: ['First time!', 'Volley! Chale!'],
-  chip: ['Cheeky chip!', 'He lift am!'],
-  skill: ['Ei, skills!', 'He sell am dummy!', 'Too sweet!'],
-};
-const MOVES: GameEvent[] = ['save', 'foul', 'head', 'volley', 'chip', 'skill']; // said even over another shout
-let callText = '', callUntil = 0;
-// the commentator: one line at a time, under the pitch
-let talkText = '', talkUntil = 0, opened = false;
-function announce(was: string) {
-  const lang = num('talk');
-  if (!lang) return;
-  let moment: Moment | null = momentOf(state, was);
-  if (!moment && !opened && state.events.includes('whistle') && state.phase === 'play') moment = 'start';
-  if (state.phase === 'play') opened = true;
-  if (!moment || (performance.now() < talkUntil && !BIG.includes(moment))) return;
-  const title = (t: string) => t.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
-  const scorer = state.players[moment === 'goal' || moment === 'own' ? state.scorer : state.lastPlayer];
-  const ahead = state.score[1] > state.score[0] ? 1 : 0;
-  const team = moment === 'full' ? ahead : scorer.team;
-  const high = Math.max(...state.score), low = Math.min(...state.score);
-  talkText = line(lang === 2 ? 'english' : 'pidgin', moment,
-    { name: NAMES[scorer.team][scorer.slot], team: title(teamName(team)), score: moment === 'full' ? `${high}-${low}` : `${state.score[0]}-${state.score[1]}` }, Math.random());
-  talkUntil = performance.now() + 2800;
-  if (num('voice') === 1) speak(talkText, value('loud') as number, BIG.includes(moment));
-}
-function shout(e: GameEvent) {
-  const lines = CALLS[e];
-  if (!lines || num('shouts') === 0 || (performance.now() < callUntil && !MOVES.includes(e))) return;
-  callText = lines[Math.floor(Math.random() * lines.length)]; callUntil = performance.now() + 1400;
-}
 
 // sideways shows twice as much of the pitch: ask once, and wait while they turn it
 const upright = window.matchMedia?.('(orientation: portrait) and (pointer: coarse)');
@@ -580,28 +653,31 @@ let stayUpright = false;
 const mustTurn = () => !!view && !!upright?.matches && !stayUpright;
 $('stay').addEventListener('click', () => { stayUpright = true; });
 
+/** Writing the same words again still costs a phone a fresh layout: only write what changed. */
+function say(id: string, text: string) { const e = $(id); if (e.textContent !== text) e.textContent = text; }
+
 function hud() {
   $('turn').hidden = !(running && !paused && mustTurn());
   const off = view && running && !replay && num('arrow') === 1 ? view.goalOff() : null;
   $('goal-arrow').hidden = !off;
   if (off) {
     $('goal-arrow').className = off.side;
-    $('goal-arrow').textContent = off.side === 'right' ? `Goal ${off.metres} m ▶` : `◀ Goal ${off.metres} m`;
+    say('goal-arrow', off.side === 'right' ? `Goal ${off.metres} m ▶` : `◀ Goal ${off.metres} m`);
   }
-  $('score-you').textContent = String(state.score[0]);
-  $('score-them').textContent = String(state.score[1]);
+  say('score-you', String(state.score[0]));
+  say('score-them', String(state.score[1]));
   const t = Math.ceil(state.time);
-  $('clock').textContent = state.suddenDeath ? 'NEXT GOAL' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  say('clock', state.suddenDeath ? 'NEXT GOAL' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
   if (shootout) {
     const n = shootout.taken[shootout.turn].length + (shootout.stage === 'after' ? 0 : 1);
-    $('clock').textContent = n > 5 ? 'SUDDEN DEATH' : `KICK ${Math.max(1, n)} OF 5`;
+    say('clock', n > 5 ? 'SUDDEN DEATH' : `KICK ${Math.max(1, n)} OF 5`);
   }
-  $('target').textContent = shootout ? 'PENS' : state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
+  say('target', shootout ? 'PENS' : state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`);
   const haveBall = !!pinned || (shootout ? shootout.turn === 0 : state.ball.owner === state.players[state.active]);
   const up = haveBall || shootout ? null : aerial(state, state.players[state.active], 16); // a ball in the air near you
-  $('shoot').textContent = haveBall ? 'Shoot' : shootout ? 'Dive' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle';
-  $('pass').textContent = haveBall ? 'Pass' : up ? 'Nod on' : 'Switch';
-  $('through').textContent = 'Through';
+  say('shoot', haveBall ? 'Shoot' : shootout ? 'Dive' : up === 'head' ? 'Head' : up === 'volley' ? 'Volley' : 'Tackle');
+  say('pass', haveBall ? 'Pass' : up ? 'Nod on' : 'Switch');
+  say('through', 'Through');
   $('through').classList.toggle('off', !haveBall);
   const hold = running && !paused && !replay ? (pinned ?? input.charging()) : null;
   for (const id of ['shoot', 'pass', 'through'] as const) {
@@ -613,28 +689,36 @@ function hud() {
     const lob = hold.kind !== 'shoot' && hold.power >= LOFT_AT;
     $('power').className = hold.kind + (lob ? ' lob' : '') + (hold.power >= 1 ? ' full' : '');
     $('power').style.setProperty('--charge', String(hold.power));
-    $('power-name').textContent = (hold as { move?: string }).move || (lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through');
-    $('power-value').textContent = `${Math.round(hold.power * 100)}%`;
+    say('power-name', (hold as { move?: string }).move || (lob ? 'Lob' : hold.kind === 'shoot' ? 'Shot' : hold.kind === 'pass' ? 'Pass' : 'Through'));
+    say('power-value', `${Math.round(hold.power * 100)}%`);
   }
-  $('banner').textContent = view && running && !replay && !lesson ? state.message : '';
-  if (practice) $('banner').textContent = '';
-  $('who').textContent = NAMES[0][state.players[state.active].slot];
+  if (duo && state.friend) {
+    const his = state.players[state.friend.active]!, has = state.ball.owner === his, high = has ? null : aerial(state, his, 16);
+    say('shoot2', has ? 'Shoot' : high === 'head' ? 'Head' : high === 'volley' ? 'Volley' : 'Tackle');
+    say('pass2', has ? 'Pass' : high ? 'Nod on' : 'Switch');
+    $('through2').classList.toggle('off', !has);
+    const his2 = running && !paused && !replay ? second.charging() : null;
+    for (const id of ['shoot', 'pass', 'through'] as const) {
+      $(id + '2').classList.toggle('charging', his2?.kind === id);
+      $(id + '2').style.setProperty('--charge', String(his2?.kind === id ? his2.power : 0));
+    }
+  }
+  say('banner', view && running && !replay && !lesson ? state.message : '');
+  if (practice) say('banner', '');
+  say('who', NAMES[0][state.players[state.active].slot]);
   const set = shootout ? null : yourSetPiece();
   $('kicker').hidden = !set || !!lesson || !!practice;
   coach();
   if (!set && picking) { picking = false; $('kicker-list').hidden = true; }
-  $('kicker-name').textContent = slotName(state.taker ?? 0);
+  say('kicker-name', slotName(state.taker ?? 0));
   $('replay').hidden = !replay;
   $('energy').style.setProperty('--left', String(state.players[state.active].energy));
-  $('call').textContent = running && !replay && performance.now() < callUntil ? callText : '';
-  const said = running && !paused && performance.now() < talkUntil ? talkText : '';
-  if ($('talk').textContent !== said) $('talk').textContent = said;
 }
 
 function end() {
   running = false;
   const [a, b] = state.score;
-  $('result').textContent = a > b ? 'You win' : 'You lose';
+  $('result').textContent = duo ? `${teamName(a > b ? 0 : 1)} win` : a > b ? 'You win' : 'You lose';
   $('final').textContent = `${teamName(0)} ${a} - ${b} ${teamName(1)}`;
   $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
@@ -653,13 +737,19 @@ function tick() {
   }
   if (shootout) return shoot(shootout);
   const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active])
-    : state.phase === 'ready' && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
+    : state.phase !== 'goal' && (state.phase === 'ready' || duo) && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
   // stick directions are screen directions: turn them by the way the camera faces
   if (view) controls.move = toPitch(controls.move, view.heading());
   const was = state.phase;
   if (lesson) prepare(lesson, state, STEP);
   if (practice) ready(practice, state, STEP);
-  step(state, controls, STEP, net ? friend : undefined);
+  let across: Controls | undefined;
+  if (duo) { // the right-hand player: heard in play and at his own restart
+    across = state.phase === 'play' ? second.read(state.ball.owner === state.players[state.friend!.active])
+      : state.phase !== 'goal' && state.kickoff === 1 ? second.read(false) : (second.read(false), noControls());
+    if (view) across.move = toPitch(across.move, view.heading());
+  }
+  step(state, controls, STEP, net ? friend : across);
   if (net) {
     friend = used(friend);
     outbox.push(...state.events);
@@ -673,7 +763,6 @@ function tick() {
   if (!running) return;
   const felt = moodOf(state);
   state.events.forEach((e) => play(e, !felt || felt.by === 0));
-  if (!lesson && !practice) { state.events.forEach(shout); announce(was); }
   pending.push(...state.events);
   previous = current; current = capture(state);
   if (was === 'play') { history.push(current); if (history.length > 200) history.shift(); }
@@ -693,7 +782,6 @@ function shoot(so: Shootout) {
   if (view) controls.move = toPitch(controls.move, view.heading());
   shootoutStep(so, state, controls, STEP, Object.keys(difficulty).indexOf(value('level') as string));
   state.events.forEach((e) => play(e, so.turn === 0));
-  state.events.forEach(shout);
   pending.push(...state.events);
   view?.setPenalty((1 - so.turn) as 0 | 1);
   previous = current; current = capture(state);
@@ -713,17 +801,17 @@ function noteGoal() {
 // sends controls and draws what arrives.
 let net: { role: 'host' | 'guest'; link: Link } | null = null, dropLink: (() => void) | null = null;
 let friend = noControls(), outbox: GameEvent[] = [], ticks = 0, gotAt = 0;
-const ownNames = NAMES.map((t) => [...t]);
 declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : '';
 
 function leaveOnline() {
   if (!dropLink) return;
   dropLink(); dropLink = null; net = null; friend = noControls(); outbox = [];
-  NAMES.forEach((t, i) => t.splice(0, t.length, ...ownNames[i]!));
+  useTeam(team); wear();
   $('rematch').hidden = false; $('online-code').textContent = '';
 }
 function hostMatch() {
+  useTeam([0, 1, 2, 3, 4, 5]); // online is played with the standard sides, so both phones show the same
   lineUp();
   surprise = Math.random(); dressSides();
   state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), away: undefined, halfTime: false });
@@ -746,6 +834,7 @@ function begin() {
 function joinMatch(raw: unknown) {
   const setup = readSetup(raw);
   if (!setup || setup.v !== version) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You two have different versions of the game. Both reload the page, then try again.'; return; }
+  useTeam([0, 1, 2, 3, 4, 5]);
   lineUp();
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
   wear();
@@ -763,12 +852,11 @@ function arrived(data: unknown) {
   if (net.role === 'host') { if (m.t === 'c') friend = hold(friend, cleanControls(m.c)); return; }
   if (m.t === 'setup') return joinMatch(m.setup);
   if (m.t !== 's' || !running) return;
-  const was = state.phase, before = current;
+  const before = current;
   if (!unpack(m.d, state)) return;
   previous = before; current = capture(state); gotAt = performance.now();
   const felt = moodOf(state);
   state.events.forEach((e) => play(e, !felt || felt.by === 0));
-  state.events.forEach(shout); announce(was);
   pending.push(...state.events);
   if (state.events.includes('goal')) noteGoal();
 }
@@ -793,7 +881,7 @@ const handlers = (role: 'host' | 'guest'): Handlers => ({
 $('online-open').hidden = !canLink();
 $('online-open').addEventListener('click', () => { leaveOnline(); $('online-status').textContent = ''; menu.open('online'); });
 $('online-host').addEventListener('click', () => {
-  leaveOnline(); unlockAudio(); wakeVoice();
+  leaveOnline(); unlockAudio();
   $('online-status').textContent = 'Making a code...';
   dropLink = hostLink(handlers('host'));
 });
@@ -801,7 +889,7 @@ $('online-join').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $<HTMLInputElement>('online-entry').value.trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) { $('online-status').textContent = 'A code has six letters and numbers.'; return; }
-  leaveOnline(); unlockAudio(); wakeVoice();
+  leaveOnline(); unlockAudio();
   $('online-status').textContent = 'Joining...';
   dropLink = joinLink(code, handlers('guest'));
 });
@@ -813,6 +901,8 @@ function learn(l: Lesson, controls: Controls) {
 }
 
 function frame(now: number) {
+  // a 120 Hz screen would draw twice as often as the game can show a difference, and run hot
+  if (tooSoon(now - last)) { requestAnimationFrame(frame); return; }
   if (dropLink && !net && menu.on() !== 'online') leaveOnline(); // they backed out before anyone joined
   lineupSeen();
   if (running && !paused && !replay && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
@@ -829,18 +919,27 @@ function frame(now: number) {
     shown = { ...blend(state, previous, current, net?.role === 'guest' ? Math.min(1, (performance.now() - gotAt) / 50) : acc / STEP), events: pending };
   }
   view?.setReplay(!!replay);
+  view?.setReplayView(replayView);
   ambience(running && !paused && !document.hidden);
   const screen = menu.on();
   music(screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   if (running && !paused && !replay && !document.hidden)
     footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
-  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, kits);
+  // the lesson speaks of left and right, and online both ends share one picture: those stay side on
+  view?.setAngle(lesson || net ? 0 : num('angle'));
+  if (view) view.draw(shown, paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
   pending = [];
-  drawMap(map, shown, kits);
+  drawMap(map, shown, flags());
   hud();
   requestAnimationFrame(frame);
 }
 
+// a line while the players arrive; the game can be played meanwhile
+view?.watchLoading((done) => {
+  $('loading').hidden = done >= 1;
+  $('loading').style.setProperty('--done', String(done));
+  $('loading-text').textContent = done < 0.35 ? 'Chalking the pitch' : done < 0.75 ? 'Calling the boys' : 'Pumping the ball';
+});
 apply();
 lineUp();
 menu.go('home');

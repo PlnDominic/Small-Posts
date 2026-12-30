@@ -180,6 +180,12 @@ skinMaterial.onBeforeCompile = (shader) => {
         : cut == 5 ? max(step(0.285, abs(vBody.x)), step(1.49, vBody.y) * step(abs(vBody.x), 0.1))
         : cut == 6 ? smoothstep(1.4, 1.1, vBody.y) : 0.0;
       diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb, second);
+      if (cut == 8) {
+        // Clip the cuff across the forearm, independent of the wrist topology.
+        vec3 arm = vec3(abs(vBody.x), vBody.yz) - vec3(.3686, 1.255, .0198);
+        float t = dot(arm, normalize(vec3(.1458, -.1415, .2123)));
+        if (t < .275) diffuseColor.rgb = vTrim.rgb * (t > .252 ? .5 : 1.0);
+      }
       if (cut == 9) { // a boot: dark sole, pale laces over the instep, a flash along the side
         float laces = step(abs(vTrim.x), 0.55) * step(0.42, vTrim.y) * step(vTrim.y, 0.74) * step(0.055, vTrim.z) * step(fract(vTrim.y * 12.0), 0.5);
         float flash = step(0.62, abs(vTrim.x)) * step(0.028, vTrim.z - vTrim.y * 0.035) * step(vTrim.z - vTrim.y * 0.035, 0.044);
@@ -349,6 +355,7 @@ export function dirty(man: Person, store: Float32Array | undefined, how?: 'fall'
   if (store && store.length === amount.length) amount.set(store); else amount.fill(0);
   if (how) soil(amount, g.getAttribute('position').array, man.root.userData.region, how, man.bones.thighL.position.x < 0 ? -1 : 1);
   at.needsUpdate = true;
+  man.root.userData.soiled?.(amount, g.getAttribute('position').array);
   return amount.slice();
 }
 
@@ -373,7 +380,7 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
     mesh.castShadow = true;
     person.bones.head.add(mesh);
   }
-  if (look.number) print(person, lettering(look.name ?? '', look.number, look.shirt), 0.25, 0.25, 0, back.y + 0.015, back.z - 0.012, true);
+  if (look.number && look.team) print(person, lettering(look.name ?? '', look.number, look.shirt), 0.25, 0.25, 0, back.y + 0.015, back.z - 0.012, true);
   if (look.team) {
     // over the heart: find how far forward the cloth is just there
     const x = (person.bones.armL.position.x < 0 ? -1 : 1) * 0.072, y = shape.joints[BONE_NAMES.indexOf('armL')]![1]! - 0.045;

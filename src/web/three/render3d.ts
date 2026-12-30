@@ -1,10 +1,12 @@
+import { fittedKit } from './tailoring';
 // The 3D view. It only reads the game state; the rules live in src/game.
 import { setDust } from './dirt';
 import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
-import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, lookIndex, MAX_SIDE, type Custom } from './look';
+import { STREET } from '../kits';
+import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, MAX_SIDE, SQUAD, PLAYERS, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
 import { person, pose, dirty, stride, setDetail, type Person } from './people';
@@ -14,13 +16,15 @@ import { props } from './props';
 import { cascades } from './shadows';
 import { CLIPS } from './motion-data';
 import { loadHeads, addHead, type Mood } from './faces';
+import { loadCast, figure, WHO, type Cast, type Figure, type Dressing } from './cast';
 import { parks, type Park } from './park';
 import { isTown } from './places';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
 import { createPost } from './post';
 import { makeGoal } from './goal';
-import { KITS, type Kit } from '../kits';
+import { KITS, TEAM_COLOURS, type Kit } from '../kits';
+import { pacer } from './pace';
 
 export const NAMES = squads.map((team) => team.map((p) => p.name));
 
@@ -94,18 +98,41 @@ export function buildScene(mirrors = true) {
 
   let changed = true; // something new needs its shaders prepared
   const players: Person[] = [], looks: Custom[] = [];
+  // Editable heads are local. Load the Blender cast once for the original looks.
   const heads = loadHeads();
-  let squadOpen = false, closeUps = true;
-  const swap: ReturnType<typeof addHead>[] = [];
-  const setSquad = (on: boolean) => { squadOpen = on; };
+  let cast: Cast | null = null, fetching = false, squadOpen = false, closeUps = true;
+  const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
+  const figures: (Figure | null)[] = [], dressings: Dressing[] = [];
+  /** Put one of the Blender squad in the place of a light figure, dust and all. */
+  function stand(i: number) {
+    const p = players[i], team = wearing[i]!;
+    // The fitted kits and avatar presets use the editable player mesh.
+    if (looks[i].build || looks[i].boots >= 5 || fittedKit(dressings[i].team)) return;
+    const f = figure(cast!, p, WHO.flat()[ids[team * SQUAD + playing[i]!]!]!, dressings[i]!);
+    figures[i] = f; swap[i] = f.show;
+    p.root.userData.soiled = f.soil;
+    const g = (p.root.children[0] as THREE.SkinnedMesh).geometry;
+    f.soil(g.getAttribute('dirt').array as Float32Array, g.getAttribute('position').array);
+  }
+  let loading: (done: number) => void = () => {};
+  let arrived: () => void = () => {};
+  const onCast = (fn: () => void) => { arrived = fn; };
+  /** Hear how far the players have come, 0 to 1. */
+  const watchLoading = (fn: (done: number) => void) => { loading = fn; };
+  function needHeads() {
+    if (fetching) return;
+    fetching = true;
+    loading(0);
+    loadCast((done) => loading(done)).then((c) => { cast = c; players.forEach((_, i) => stand(i)); changed = true; arrived(); })
+      .catch(() => { /* The editable players already have their heads. */ })
+      .finally(() => loading(1));
+  }
+  const setSquad = (on: boolean) => { squadOpen = on; if (on) needHeads(); };
   const allowCloseUps = (on: boolean) => { closeUps = on; };
   /** Replays, celebrations and the squad screen show the better heads; play does not. */
   function faces(s: State) {
-    const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen);
-    swap.forEach((f, i) => {
-      const detailed = close && (showcase === null || showcase === i);
-      f(detailed, detailed ? mood(s, i) : undefined);
-    });
+    const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen || showcase === 'lineup' || typeof showcase === 'number');
+    swap.forEach((f, i) => f?.(close, close ? mood(s, i) : undefined));
   }
   /** Everyone blinks in his own time; after a goal the scorers shout and grin, the others fall long-faced. */
   function mood(s: State, i: number): Mood {
@@ -120,36 +147,67 @@ export function buildScene(mirrors = true) {
     };
   }
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
+  /** Change into street clothes, or back. */
+  const setClothes = (on: boolean) => {
+    if (on === casual) return;
+    casual = on;
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
+  };
+  /** Which sides wear their own jerseys rather than one kit. */
+  const setOwn = (mine: boolean, theirs: boolean) => {
+    if (mine === own[0] && theirs === own[1]) return;
+    own = [mine, theirs];
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
+  };
+  let own: [boolean, boolean] = [false, false];
+  let ids = Array.from({ length: PLAYERS }, (_, i) => i); // who is in each of the two squads' places
+  let seats: Custom[] = ids.map(defaults); // and how each of them looks
+  /** A new choice of team: everyone takes their new place. */
+  const setRoster = (order: readonly number[], all: readonly Custom[]) => {
+    ids = [...order]; seats = order.map((i) => all[i]!);
+    sixth = seats[MAX_SIDE]!;
+    stains.clear();
+    for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!, slot, team);
+  };
   const playing: number[] = []; // which of the squad is in each place, after substitutions
+  const wearing: number[] = []; // whose squad that is: your side's, but for one man lent to the title line-up
+  let casual = false; // street clothes, not team kits
   // dust on each of the squad, so it comes back after a change of shirt and goes off with a substitute
   const stains = new Map<string, Float32Array>(), touched: boolean[] = [], slid: boolean[] = [];
   /** Build (or rebuild) one player from how they are meant to look. */
-  function dress(team: number, slot: number, c: Custom, who = playing[team * MAX_SIDE + slot] ?? slot) {
+  function dress(team: number, slot: number, c: Custom, who = playing[team * MAX_SIDE + slot] ?? slot, as = team) {
     const i = team * MAX_SIDE + slot, old = players[i];
-    playing[i] = who;
-    const side = sides[team];
-    const kit = { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
+    playing[i] = who; wearing[i] = as;
+    const side = own[as] ? KITS[c.jersey]! : sides[as]!, home = STREET[as]![who % STREET[as]!.length]!;
+    const kit = casual ? { shirt: home[0], trim: home[0], pattern: 'plain' as const, shorts: home[1], socks: '#e9e4d8' } : { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
+    const name = c.name, crest = casual ? '' : side.name;
     looks[i] = c;
-    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name: team === 0 ? c.name : squads[1][who]!.name, team: side.name });
+    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest });
     const [broad, tall] = proportions(c);
-    const build = squads[team][who]; // tall back, lean winger
+    const build = squads[as]![who]!; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
-    dirty(p, stains.get(`${team}:${who}`));
+    dirty(p, stains.get(String(ids[as * SQUAD + who])));
+    dressings[i] = {
+      ...kit, boots: BOOTS[c.boots]!,
+      skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name, team: crest,
+    };
+    figures[i]?.dispose(); figures[i] = null;
     swap[i] = addHead(p, heads, c);
+    if (cast) stand(i);
     changed = true;
   }
-  for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
+  for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
     if (mine === sides[0] && theirs === sides[1]) return;
     sides = [mine, theirs];
-    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c));
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
   };
 
   // a netted pipe goal at each end, built to whatever width is being played
@@ -172,23 +230,62 @@ export function buildScene(mirrors = true) {
   const R = 0.13; // a size 5 ball is 11 cm across the middle; a touch more so it reads
   const skin = ball3(R, '#ffffff', 0, 0, 0, 24); skin.material = leather; ball.add(skin);
   for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const spot = ball3(R * 0.34, '#000000', x * R * 0.74, y * R * 0.74, z * R * 0.74); spot.material = patch; ball.add(spot); }
-  scene.add(ball);
+  ball.userData.moves = true; scene.add(ball);
   const setBall = (i: number) => { leather.color.set(BALLS[i].base); patch.color.set(BALLS[i].mark); };
   let zoom = 1;
-  let showcase: number | 'pitch' | null = null, names = true;
+  let showcase: number | 'pitch' | 'lineup' | null = null, names = true;
+  let sixth: Custom = defaults(MAX_SIDE); // your sixth man, who stands with the five for the title
   /** A player's slot for a close-up, 'pitch' to frame the match on the right of a menu, or nothing. */
-  const setShowcase = (on: number | 'pitch' | null) => {
+  const setSixth = (c: Custom) => {
+    sixth = c;
+    if (showcase === 'lineup') dress(1, 0, sixth, MAX_SIDE, 0);
+  };
+  const setShowcase = (on: number | 'pitch' | 'lineup' | null) => {
+    // the sixth man borrows one of their places while the line-up is up, and gives it back
+    if (on === 'lineup' && wearing[MAX_SIDE] !== 0) dress(1, 0, sixth, MAX_SIDE, 0);
+    else if (on !== 'lineup' && wearing[MAX_SIDE] === 0) dress(1, 0, seats[SQUAD]!, 0, 1);
     showcase = on;
+    chalk.visible = on === 'lineup';
     if (on === 'pitch' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -330 * camera.aspect, -40, 1000 * camera.aspect, 1000);
+    else if (on === 'lineup' && camera.aspect > 1) camera.setViewOffset(1000 * camera.aspect, 1000, -185 * camera.aspect, 0, 1000 * camera.aspect, 1000);
     else camera.clearViewOffset();
   };
   const setNames = (on: boolean) => { names = on; };
   const setZoom = (z: number) => { zoom = z; };
+  // where the match is watched from: 0 side on, 1 high broadcast, 2 behind your player, 3 behind your goal
+  let angle = 0;
+  const setAngle = (a: number) => { angle = a; };
+  /** Two on one phone and penalties are always watched side on. */
+  // replays: 0 close on the ball, 1 side on, 2 broadcast, 3 follow, 4 behind the goal, 5 on the scorer
+  let replayView = 0;
+  const setReplayView = (v: number) => { replayView = v; };
+  const watched = () => (replaying ? (replayView >= 1 && replayView <= 4 ? replayView - 1 : 0) : duo || penalty !== null ? 0 : angle);
+  /** Which way is "up" on the screen, for the stick. */
+  const heading = () => (watched() >= 2 ? 0 : -Math.PI / 2);
+  const aim = { x: 0, z: 0 }; // what the cameras behind look at, eased
 
   const ground = contactShadows(scene, MAX_SIDE * 2 + 1);
 
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.74, 0.82, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2; scene.add(marker);
+  const other = new THREE.Mesh(marker.geometry, new THREE.MeshBasicMaterial({ color: '#38e1ff', side: THREE.DoubleSide }));
+  other.rotation.x = -Math.PI / 2; other.visible = false; scene.add(other);
+  let duo = false; // two people on one phone
+  // own jerseys do not say which side anyone is on: a ring in the side's colour does, all drawn at once
+  const rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.5, 0.64, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }), MAX_SIDE * 2);
+  rings.frustumCulled = false; scene.add(rings);
+  const hue = new THREE.Color(), spot = new THREE.Matrix4();
+  for (let i = 0; i < MAX_SIDE * 2; i++) rings.setColorAt(i, hue.set(TEAM_COLOURS[i < MAX_SIDE ? 0 : 1]!));
+  function ringSides() {
+    rings.visible = own[0] && !casual;
+    if (!rings.visible) return;
+    players.forEach((m, i) => {
+      if (m.root.visible) spot.makeTranslation(m.root.position.x, 0.03, m.root.position.z); else spot.makeScale(0, 0, 0);
+      rings.setMatrixAt(i, spot);
+    });
+    rings.instanceMatrix.needsUpdate = true;
+  }
+  const setDuo = (on: boolean) => { duo = on; };
 
   const label = (name: string) => {
     const tex = paint(256, 64, (c) => {
@@ -222,12 +319,14 @@ export function buildScene(mirrors = true) {
   let framing = 0;
   let reshape: () => void = () => {};
   let lift = 4.6, reach = 2.5; // camera height, and how far past your player it looks
+  let wide = 40; // the side-on view's field of view
   function setAspect(aspect: number) {
     const tall = aspect < 1;
     const fov = tall ? 52 : 38;
     distance = tall ? 10.2 : 10.4;
     lift = tall ? 4.5 : 4.1; reach = tall ? 2.6 : 2;
     half = distance * Math.tan((fov * Math.PI) / 360) * aspect; // half the width in view, in metres
+    wide = fov;
     camera.aspect = aspect; camera.fov = fov; camera.updateProjectionMatrix();
     reshape();
     setShowcase(showcase);
@@ -236,7 +335,7 @@ export function buildScene(mirrors = true) {
   /** Move everything to match the game. `dt` is seconds since the last frame. */
   function update(s: State, dt: number, snap = false) {
     clock += dt;
-    goals.forEach((g) => g.set(s.rules.goalHalf * S));
+    goals.forEach((g) => g.set(s.rules.goalHalf * S, s.rules.poles));
     players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < (i < MAX_SIDE ? s.rules.teamSize : s.rules.away ?? s.rules.teamSize)));
     s.players.forEach((p) => {
       const i = p.team * MAX_SIDE + p.slot, m = players[i];
@@ -336,6 +435,9 @@ export function buildScene(mirrors = true) {
     const me = s.players[s.active];
     marker.position.set(wx(me.pos.x), 0.03, wz(me.pos.y));
     marker.scale.setScalar((PLAYER_R * S) / 0.9);
+    const them = duo && s.friend ? s.players[s.friend.active]! : null;
+    other.visible = !!them;
+    if (them) { other.position.set(wx(them.pos.x), 0.03, wz(them.pos.y)); other.scale.copy(marker.scale); }
     tags.forEach((t, i) => (t.visible = i === me.slot));
     tag.position.set(wx(me.pos.x), 2.4, wz(me.pos.y));
 
@@ -388,7 +490,7 @@ export function buildScene(mirrors = true) {
     // camera: follows the play from the side, never letting your player leave the picture
     const at = { x: ball.position.x, z: ball.position.z };
     // waiting on a restart, watch the spot: your player is about to be put there
-    const you = s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
+    const you = replaying || duo || s.phase === 'gutter' || s.phase === 'foul' || s.phase === 'goalkick' ? at : { x: wx(me.pos.x), z: wz(me.pos.y) };
     const k = snap ? 1 : 1 - Math.exp(-dt * 5);
     near += (zoom - near) * (dt === 0 ? 1 : k); // a paused match still shows a camera change
     // close to either goal, pull back and slide across until the goal is in the picture
@@ -403,14 +505,37 @@ export function buildScene(mirrors = true) {
     look.z += (z - look.z) * k;
     // never so far across that your own player drops under the thumbs at the foot of the screen
     look.x += ((penalty !== null ? at.x : Math.max((you.x + at.x) / 2, you.x - 0.4)) - look.x) * k;
-    const back = distance * pull;
-    camera.position.set(look.x + back, lift * pull, look.z);
-    camera.lookAt(look.x - reach, 0.9, look.z);
+    const from = watched(), tall = camera.aspect < 1, ease = snap || dt === 0 ? 1 : k;
+    let fov = wide;
+    if (from >= 2) {
+      // both look up the pitch at the goal you attack; the side-to-side eases, so a pass does not jerk it
+      const x = from === 2 ? you.x * 0.7 + at.x * 0.3 : at.x * 0.6;
+      const z = from === 2 ? Math.max(you.z, at.z - 3) : at.z;
+      aim.x += (x - aim.x) * ease; aim.z += (z - aim.z) * ease;
+      if (from === 2) {
+        camera.position.set(aim.x * 0.85, 3.6 * near, aim.z + (tall ? 9 : 7) * near);
+        camera.lookAt(aim.x, 0.6, aim.z - 4);
+      } else {
+        // the camera stays put behind your goal and the lens closes in as play goes away from it
+        // (a replay is filmed from behind the goal the ball went to)
+        const end = wz(goalY(replaying && at.z < 0 ? 1 : 0)), out = Math.sign(end) * 7;
+        camera.position.set(0, 7.5, end + out);
+        camera.lookAt(aim.x, 0.4, aim.z - Math.sign(end));
+        const away = Math.hypot(end + out - aim.z, 7.5);
+        fov = clamp((2 * Math.atan(((tall ? 8.5 : 5) * near) / away) * 180) / Math.PI, 13, 55);
+      }
+    } else {
+      const back = distance * pull * (from === 1 ? 1.25 : 1);
+      camera.position.set(look.x + back, lift * pull * (from === 1 ? 2.5 : 1), look.z);
+      camera.lookAt(look.x - reach * (from === 1 ? 0.55 : 1), from === 1 ? 0.2 : 0.9, look.z);
+    }
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); reshape(); }
   }
 
   const seen = new THREE.Vector3();
   /** When the goal you attack is out of the picture: which way it is, and how many metres. */
   function goalOff(): { side: 'left' | 'right'; metres: number } | null {
+    if (watched() >= 2) return null; // it is straight ahead
     camera.updateMatrixWorld();
     seen.set(0, 0.4, wz(goalY(1))).project(camera);
     if (Math.abs(seen.x) < 0.95 && seen.z < 1) return null;
@@ -421,7 +546,18 @@ export function buildScene(mirrors = true) {
   function film() {
     camera.position.set(clamp(ball.position.x + 6.5, -8, (FIELD.w / 2) * S + 2.5), 1.5, ball.position.z + (ball.position.z < 0 ? 4 : -4));
     camera.lookAt(ball.position.x, 0.9, ball.position.z);
-    tag.visible = marker.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
+  }
+
+  /** A replay from the angle asked for: the match cameras have already been placed by `update`. */
+  function filmed(s: State) {
+    if (replayView === 0) return film();
+    if (replayView === 5) { // low and close, going with the man who scored
+      const at = scorerOf(s).root.position, side = ball.position.x > at.x ? -1 : 1;
+      camera.position.set(at.x + side * 3.4, 1.7, at.z + 2.4);
+      camera.lookAt(at.x, 1, at.z);
+    }
+    tag.visible = marker.visible = other.visible = rings.visible = false;
   }
 
   /** After the goal (and its replay): close on the man who scored, who turns to the camera. */
@@ -469,14 +605,41 @@ export function buildScene(mirrors = true) {
     const at = man.root.position; // go with him: a cartwheel travels a long way
     camera.position.set(at.x + 4.3, 1.55, at.z + 0.4);
     camera.lookAt(at.x, 1.15, at.z);
-    tag.visible = marker.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
+  }
+
+  // the name in chalk on the ground, in front of where the six stand
+  const lettersInChalk = paint(1024, 256, (c) => {
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'italic 900 158px system-ui, sans-serif';
+    c.fillStyle = 'rgba(250,246,236,.96)'; c.fillText('SMALL POLES', 512, 134, 990);
+    c.globalCompositeOperation = 'destination-out'; // the grain of chalk on sand
+    for (let i = 0; i < 2600; i++) { const x = (i * 7919) % 1024, y = (i * 104729) % 256; c.fillStyle = `rgba(0,0,0,${0.35 + (i % 5) * 0.12})`; c.fillRect(x, y, 2 + (i % 4), 2 + (i % 3)); }
+  });
+  const chalk = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshStandardMaterial({ map: lettersInChalk, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
+  chalk.rotation.set(-Math.PI / 2, 0, Math.PI / 2); chalk.position.set(1.35, 0.025, 0); chalk.visible = false; chalk.receiveShadow = true; scene.add(chalk);
+
+  /** The title picture: your six in a line behind the chalked name. */
+  function lineup() {
+    if (wearing[MAX_SIDE] !== 0) dress(1, 0, sixth, MAX_SIDE, 0); // a substitution elsewhere may have taken the place back
+    const six = [0, 1, 2, 3, 4, MAX_SIDE].map((i) => players[i]!);
+    players.forEach((m) => (m.root.visible = six.includes(m)));
+    tag.visible = marker.visible = other.visible = rings.visible = false;
+    six.forEach((p, k) => {
+      pose(p, { t: clock + k * 1.9 });
+      p.root.position.set(k % 2 ? -0.18 : 0, 0, (k - 2.5) * 0.86); p.root.rotation.set(0, Math.PI / 2, 0);
+    });
+    ball.position.set(0.55, R, -1.5);
+    const tall = camera.aspect < 1, far = tall ? 15 : 7.2;
+    camera.position.set(far + Math.sin(clock * 0.2) * 0.25, tall ? 4.6 : 2.5, Math.sin(clock * 0.15) * 0.3);
+    camera.lookAt(0.4, tall ? 1.6 : 0.72, 0);
+    ground([...six.map((p) => ({ x: p.root.position.x, z: p.root.position.z, r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
   }
 
   /** Behind the menus: one of your players close up, the camera drifting round them. */
   function present(i: number) {
     const p = players[i];
     players.forEach((m, n) => (m.root.visible = n === i));
-    tag.visible = marker.visible = false;
+    tag.visible = marker.visible = other.visible = rings.visible = false;
     p.root.rotation.set(0, Math.PI / 2 - 0.35, 0);
     const { x, z } = p.root.position, swing = Math.sin(clock * 0.22) * 0.35, far = 4.3;
     ball.position.set(x + 0.45, R, z + 0.3);
@@ -502,16 +665,26 @@ export function buildScene(mirrors = true) {
   }
 
   const setPenalty = (end: 0 | 1 | null) => { penalty = end; };
-  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  // players outside the picture are not drawn at all
+  const view = new THREE.Frustum(), lens = new THREE.Matrix4(), round = new THREE.Sphere(undefined, 1.7);
+  function cull() {
+    camera.updateMatrixWorld();
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const m of players) {
+      if (!m.root.visible) continue;
+      round.center.copy(m.root.position); round.center.y += 1;
+      m.root.visible = view.intersectsSphere(round);
+    }
+  }
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
 export function createView3D(canvas: HTMLCanvasElement) {
   let renderer: THREE.WebGLRenderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' }); } catch { return null; }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
   // phones get no mirror puddles (they draw the whole street again) and fewer pixels
   const phone = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  let ratio = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 1.75);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // filtered, softened by the light's radius
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -524,47 +697,72 @@ export function createView3D(canvas: HTMLCanvasElement) {
   world.scene.environment = pmrem.fromEquirectangular(sky).texture;
   world.scene.background = sky;
   const post = createPost(renderer, world.scene, world.camera);
-  world.shade.set(!phone);
-  let w = 0, h = 0, first = true, frames = 0, spent = 0, level = 2;
+  let w = 0, h = 0, first = true, ratio = 1;
 
+  /**
+   * How much the picture costs, dearest first. The first step is the whole effects chain (computers,
+   * and High). The rest draw straight to the screen with the street's shadows kept from one frame to
+   * the next and a soft patch under each player, at fewer and fewer pixels. Phones start on the second.
+   */
+  const STEPS = [1.75, 1.5, 1.25, 1, 0.8] as const;
+  const FAST = 3;
+  /** 0 eases off by itself on a slow phone, 1 stays sharp, 2 stays light. */
+  let quality = 0, step = phone ? 1 : 0;
+  const full = () => step === 0;
   function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    ratio = Math.min(dpr, quality === 1 ? 2 : STEPS[step]!);
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
-    post.size(w, h, ratio);
+    if (full()) post.size(w, h, ratio);
     world.setAspect(w / h);
   }
-
-  /** 0 eases off by itself on a slow phone, 1 stays sharp, 2 stays light. */
-  let quality = 0;
-  function setQuality(q: number) {
-    if (q === quality) return;
-    quality = q;
-    const dpr = window.devicePixelRatio || 1;
-    ratio = Math.min(dpr, q === 1 ? 2 : q === 2 ? 1.25 : phone ? 1.5 : 1.75);
-    post.bloom.enabled = q !== 2;
-    world.reflectors.forEach((r) => (r.visible = q !== 2));
-    level = q === 0 ? 2 : 0; frames = 0; spent = 0;
-    world.shade.set(q === 1 || (q === 0 && !phone));
+  function setStep(to: number) {
+    step = to;
+    world.reflectors.forEach((r) => (r.visible = full()));
+    world.shade.set(full() && !phone);
+    renderer.shadowMap.autoUpdate = full(); // otherwise the sun is drawn now and then, not every frame
+    age = 0;
     if (w) resize();
   }
-
-  /** Slow phone: give up reflections and bloom first, then sharpness. */
-  function watchSpeed(dt: number) {
-    if (dt <= 0 || level === 0) return;
-    spent += dt; frames++;
-    if (frames < 90) return;
-    if (spent / frames > 1 / 48) {
-      level--;
-      if (level === 1) { world.reflectors.forEach((r) => (r.visible = false)); world.shade.set(false); ratio = Math.min(ratio, 1.25); resize(); }
-      else { post.bloom.enabled = false; ratio = Math.min(ratio, 1.25); resize(); } // never to 1: edges turn to steps
-    }
-    frames = 0; spent = 0;
+  function setQuality(q: number) {
+    if (q === quality) return;
+    quality = q; pace.restart();
+    post.bloom.enabled = q !== 2;
+    setStep(q === 1 ? 0 : q === 2 ? FAST : phone ? 1 : 0);
   }
+
+  /** Slower than about 48 pictures a second for a while: one step cheaper. It never steps back up. */
+  const pace = pacer();
+  let seen = 0;
+  function watchSpeed(dt: number) {
+    const now = performance.now(), took = (now - seen) / 1000;
+    seen = now;
+    if (dt > 0 && quality === 0 && pace.tick(took) && step < STEPS.length - 1) { setStep(step + 1); pace.restart(); }
+  }
+
+  /** The cheap way to shadows: draw them once in a while, with only what stays put casting. */
+  let age = 0;
+  function keepShadows() {
+    if (full()) {
+      if (age === 0) { world.scene.traverse((o) => { if (o.userData.cast !== undefined) { o.castShadow = o.userData.cast; delete o.userData.cast; } }); age = 1; }
+      return;
+    }
+    if (age++ % 90 !== 0) return;
+    world.scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.castShadow && ((o as THREE.SkinnedMesh).isSkinnedMesh || o.userData.moves || o.parent?.userData.moves)) { o.userData.cast = true; o.castShadow = false; }
+    });
+    renderer.shadowMap.needsUpdate = true;
+  }
+  world.onCast(() => { age = 0; renderer.compileAsync?.(world.scene, world.camera).catch(() => {}); });
+  setStep(step);
 
   return {
     setBall: world.setBall,
     setZoom: world.setZoom,
     heading: world.heading,
+    setAngle: world.setAngle,
+    setReplayView: world.setReplayView,
     setReplay: world.setReplay,
     customise: world.customise,
     newMatch: world.newMatch,
@@ -576,6 +774,12 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setShowcase: world.setShowcase,
     setKits: world.setKits,
     setNames: world.setNames,
+    setClothes: world.setClothes,
+    setOwn: world.setOwn,
+    setRoster: world.setRoster,
+    setSixth: world.setSixth,
+    setDuo: world.setDuo,
+    watchLoading: world.watchLoading,
     setQuality,
     /** For the picture and speed checks in the tests. */
     parts: { world, renderer, post },
@@ -587,11 +791,13 @@ export function createView3D(canvas: HTMLCanvasElement) {
       }
       world.update(s, dt, first); first = false;
       watchSpeed(dt);
-      world.allowCloseUps(quality === 1 || (quality === 0 && level === 2));
+      world.allowCloseUps(quality === 1 || (quality === 0 && step <= 2));
       world.faces(s);
       world.light();
-      // soft focus: not on Fast, and on Auto only while the phone is keeping up
-      post.focus(quality === 1 || (quality === 0 && level === 2) ? world.focusOn(s) : null);
+      world.cull();
+      keepShadows();
+      if (!full()) { renderer.render(world.scene, world.camera); return; }
+      post.focus(world.focusOn(s));
       post.render();
     },
   };

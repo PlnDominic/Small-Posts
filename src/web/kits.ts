@@ -23,6 +23,7 @@ export const KITS: readonly Kit[] = [
   k('Lagoon', '#fafbfc', '#00addb', 'trim', '#00a4d6', '#fafbfc'),
   k('Surge', '#0a61ec', '#090f27', 'fade', '#191a1f', '#fafbfc'),
   k('Jade', '#161719', '#00c48e', 'fade', '#161719', '#fafbfc'),
+  k('Slate', '#252833', '#edf1fa', 'fade', '#15171e', '#fafbfc'),
 ];
 
 /** CIELAB, so "looks alike" follows the eye rather than the numbers. */
@@ -66,3 +67,13 @@ export function cloth(kit: Kit) {
     fade: `linear-gradient(180deg, ${a} 35%, ${b} 90%)`,
   }[kit.pattern];
 }
+
+/** Yours and theirs, where the shirts do not say: the ring at each player's feet. */
+export const TEAM_COLOURS = ['#2f8cff', '#ff4d3d'] as const;
+
+/** Street clothes: what each man of a squad left home in, yours in bright colours and theirs in dark
+ * ones so the sides still read apart. Shirt, shorts. */
+export const STREET: readonly (readonly (readonly [string, string])[])[] = [
+  [['#f2b705', '#3a4a6b'], ['#f4f1e8', '#6b4f2a'], ['#ee6a12', '#1f2430'], ['#7fd0e8', '#54585f'], ['#f58bb4', '#2f3d2a'], ['#a8d84a', '#22303f']],
+  [['#23272f', '#8a7a5c'], ['#5a1f33', '#2b3445'], ['#1c2b52', '#6e6a63'], ['#2f4a34', '#1a1a1d'], ['#4a2f63', '#7b5b3a'], ['#4d4f55', '#14213d']],
+];

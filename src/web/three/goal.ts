@@ -1,7 +1,7 @@
-// A small portable goal: white plastic pipe, short bars running back from the top, legs sloping
+// The netted pipe goal is a small portable one: white plastic pipe, short bars running back from the top, legs sloping
 // down and out, a frame on the ground and a loose string net. Built facing +z (the net is behind).
 import * as THREE from 'three';
-import { GOAL } from '../../game/sim';
+import { GOAL, POLE_TOP } from '../../game/sim';
 import { S, mesh } from './kit';
 
 const H = GOAL.height * S, TOP = GOAL.top * S, DEPTH = GOAL.depth * S;
@@ -10,14 +10,54 @@ const WHITE = '#f2f0ea';
 type P = [number, number, number];
 const UP = new THREE.Vector3(0, 1, 0);
 
-function pipe(group: THREE.Group, a: P, b: P, r = PIPE) {
+function pipe(group: THREE.Group, a: P, b: P, r = PIPE, colour = WHITE) {
   const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), way = to.clone().sub(from);
-  const rod = mesh(new THREE.CylinderGeometry(r, r, way.length(), 10), WHITE);
+  const rod = mesh(new THREE.CylinderGeometry(r, r, way.length(), 10), colour);
   rod.position.copy(from).add(to).multiplyScalar(0.5);
   rod.quaternion.setFromUnitVectors(UP, way.normalize());
-  const joint = mesh(new THREE.SphereGeometry(r * 1.12, 10, 8), WHITE, ...a);
-  const end = mesh(new THREE.SphereGeometry(r * 1.12, 10, 8), WHITE, ...b);
+  const joint = mesh(new THREE.SphereGeometry(r * 1.12, 10, 8), colour, ...a);
+  const end = mesh(new THREE.SphereGeometry(r * 1.12, 10, 8), colour, ...b);
   group.add(rod, joint, end);
+}
+
+/** A lumpy stone, never quite the same shape twice. */
+function stone(group: THREE.Group, x: number, y: number, z: number, r: number, seed: number) {
+  const rock = mesh(new THREE.DodecahedronGeometry(r, 0), ['#8d8a83', '#a39f96', '#77746e'][seed % 3]!, x, y, z);
+  rock.rotation.set(seed * 1.3, seed * 2.1, seed * 0.7);
+  rock.scale.set(1.15, 0.75, 1);
+  group.add(rock);
+}
+
+/** The other kinds of pole: a marker standing where each post would, with nothing across and no net. */
+function marker(group: THREE.Group, kind: number, x: number) {
+  const tall = POLE_TOP[kind]! * S, side = Math.sign(x);
+  if (kind === 1) { // a bamboo stick pushed into the ground, stones packed round its foot
+    const stick = new THREE.Group(); stick.position.set(x, 0, 0); stick.rotation.z = side * 0.035;
+    pipe(stick, [0, 0, 0], [0, tall, 0], 0.055, '#c9a04a');
+    for (let k = 1; k < 5; k++) { const node = mesh(new THREE.TorusGeometry(0.058, 0.012, 6, 14), '#7a5a20', 0, (tall * k) / 5, 0, false); node.rotation.x = Math.PI / 2; stick.add(node); }
+    group.add(stick);
+    for (let k = 0; k < 4; k++) stone(group, x + Math.cos(k * 1.7) * 0.11, 0.04, Math.sin(k * 1.7) * 0.11, 0.07, k + (side > 0 ? 1 : 0));
+  } else if (kind === 2) { // stones piled up
+    stone(group, x, 0.13, 0, 0.19, 1); stone(group, x + 0.04 * side, 0.31, 0.02, 0.13, 2); stone(group, x, tall - 0.02, -0.01, 0.09, 3);
+  } else if (kind === 3) { // a pair of chale wote leant together
+    for (const lean of [-1, 1]) {
+      const sole = new THREE.Group(), colour = lean < 0 ? '#1f8a5b' : '#d8552f', long = tall * 1.15;
+      sole.position.set(x + lean * 0.13, 0, 0); sole.rotation.z = lean * 0.38;
+      const flat = mesh(new THREE.CapsuleGeometry(0.085, long - 0.17, 4, 12), colour, 0, long / 2, 0); flat.scale.set(0.3, 1, 1.05); sole.add(flat);
+      for (const z of [-0.06, 0.06]) pipe(sole, [lean * 0.03, long * 0.72, 0], [lean * 0.03, long * 0.45, z], 0.012, '#f2f0ea');
+      group.add(sole);
+    }
+  } else if (kind === 5) { // two cement-and-clay blocks, the top one set a little askew
+    for (let k = 0; k < 2; k++) {
+      const brick = mesh(new THREE.BoxGeometry(0.4 - k * 0.04, tall / 2 - 0.012, 0.19), k ? '#b4472a' : '#c4512f', x + k * 0.02 * side, tall / 4 + (tall / 2) * k, 0);
+      brick.rotation.y = 0.18 * side + k * 0.22; group.add(brick);
+    }
+  } else { // two old tyres, one on the other
+    for (let k = 0; k < 2; k++) {
+      const tyre = mesh(new THREE.TorusGeometry(0.19, tall / 4, 10, 24), '#1d1d1f', x + k * 0.03 * side, tall / 4 + (tall / 2) * k, 0);
+      tyre.rotation.x = Math.PI / 2; group.add(tyre);
+    }
+  }
 }
 
 /** How far the net's strings can move, and which way, at every point on them. */
@@ -45,17 +85,22 @@ function sheet(net: Net, cu: number, cv: number, at: (u: number, v: number) => P
 export function makeGoal() {
   const group = new THREE.Group();
   let frame: THREE.Group | null = null, strings: THREE.LineSegments | null = null, net: Net = { base: [], out: [], slack: [] };
-  let built = 0, age = 9, force = 0, moved = false;
+  let built = 0, kind = -1, age = 9, force = 0, moved = false;
   const hit = new THREE.Vector3();
   const material = new THREE.LineBasicMaterial({ color: WHITE, transparent: true, opacity: 0.85 });
 
   /** Rebuild for a goal `half` metres either side of the middle. */
-  function set(half: number) {
-    if (half === built) return;
-    built = half;
+  function set(half: number, poles = 0) {
+    if (half === built && poles === kind) return;
+    built = half; kind = poles;
     if (frame) group.remove(frame);
-    if (strings) { group.remove(strings); strings.geometry.dispose(); }
+    if (strings) { group.remove(strings); strings.geometry.dispose(); strings = null; }
     frame = new THREE.Group();
+    if (poles) {
+      for (const x of [-half, half]) marker(frame, poles, x);
+      group.add(frame);
+      return;
+    }
     for (const x of [-half, half]) {
       pipe(frame, [x, 0, 0], [x, H, 0]); // upright
       pipe(frame, [x, H, 0], [x, H, TOP]); // short top bar

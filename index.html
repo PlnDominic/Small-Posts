@@ -29,7 +29,8 @@
       <span class="time"><small id="target">TO 3</small><span id="clock">2:30</span></span>
     </div>
     <div class="top-buttons">
-      <button id="camera" type="button" aria-label="Change camera">🎥</button>
+      <button id="camera" type="button" aria-label="Change camera angle">🎥</button>
+        <span id="angle-name" role="status" hidden></span>
       <button id="pause" type="button" aria-label="Pause">❚❚</button>
     </div>
     <div id="kicker-box">
@@ -43,11 +44,18 @@
     <div id="replay" hidden>
       <span class="tag">REPLAY</span>
       <div class="card"><small id="scorer-team">BLUE</small><strong>GOAL</strong><span id="scorer"></span></div>
+      <button id="replay-angle" type="button" aria-label="Change replay angle">🎥 Close</button>
       <button id="skip" type="button">Skip</button>
     </div>
+    <div id="controls2" hidden>
+      <div id="pad2" class="pad" aria-label="Second player's movement stick"><div class="ring"><div id="knob2" class="knob"></div></div></div>
+      <div class="actions">
+        <button id="through2" type="button">Through</button>
+        <button id="shoot2" type="button">Shoot</button>
+        <button id="pass2" type="button">Pass</button>
+      </div>
+    </div>
     <div id="controls">
-      <div id="call" role="status"></div>
-      <div id="talk" aria-live="polite"></div>
       <div id="pad" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
       <div class="middle"><div id="who" aria-hidden="true"></div><div id="energy" aria-hidden="true"></div><canvas id="map" width="220" height="140" aria-label="Map of the pitch"></canvas></div>
       <div class="actions">
@@ -58,6 +66,7 @@
       </div>
     </div>
   </div>
+  <div id="loading" role="status" hidden><span id="loading-text">Chalking the pitch</span><i><u></u></i></div>
   <section id="menu" aria-label="Menu" data-on="home">
     <div class="screen" data-screen="home">
       <h1><em>SMALL</em> <span>POLES</span></h1>
@@ -66,7 +75,7 @@
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
         <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Cup, league, penalties</small></button>
         <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, place, rules</small></button>
-        <button type="button" class="tile" data-open="squad">My squad<small>Names, looks, kit</small></button>
+        <button type="button" class="tile" data-open="squad">My squad<small>Pick your six, jerseys, looks</small></button>
         <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
       </nav>
       <footer class="credits">
@@ -87,7 +96,7 @@
 
     <div class="screen" data-screen="settings" data-shown="display" hidden>
       <div id="preview" aria-hidden="true">
-        <span class="p-score">0 · 0</span><span class="p-map"><i></i></span><span class="p-replay">REPLAY</span><span class="p-call">Chale, look shot!</span><span class="p-arrow">Goal ▶</span>
+        <span class="p-score">0 · 0</span><span class="p-map"><i></i></span><span class="p-replay">REPLAY</span><span class="p-arrow">Goal ▶</span>
         <span class="p-pad"><i></i></span><span class="p-actions"><i></i><i></i><i></i></span>
         <span class="p-sound"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span id="preview-note"></span>
@@ -99,7 +108,7 @@
         <div data-panel="controls" hidden>
           <div class="rows" data-rows="controls"></div>
           <button type="button" id="lesson" class="quiet wide">Play the first match lesson</button>
-          <p class="how">Stick to run, push it fully to sprint. Hold Shoot for power; aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it. The bar above the buttons shows the power. Slide up off Shoot to chip the ball, slide up off Pass for a skill move: push the stick forward at a man to lift it over him, any other way to cut past. When the ball is in the air near you, Shoot becomes Head or Volley. Tackle from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U to chip, J to pass, L for through, I for a skill move, P to pause.</p>
+          <p class="how">Stick to run, push it fully to sprint. With Assisted play, point roughly and tap: the pass finds your man and a shot goes for the goal. In Manual, hold Shoot for power and aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it. The bar above the buttons shows the power. Slide up off Shoot to chip the ball, slide up off Pass for a skill move: push the stick forward at a man to lift it over him, any other way to cut past. When the ball is in the air near you, Shoot becomes Head or Volley. Tackle from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U to chip, J to pass, L for through, I for a skill move, P to pause.</p>
         </div>
       </div>
       <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button></footer>
@@ -108,28 +117,37 @@
     <div class="screen" data-screen="squad" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>My squad</h2><div class="tabs" id="roster" role="tablist"></div></header>
       <div class="body">
-        <p id="edit-who"></p>
-        <div id="stats"></div>
+        <button type="button" id="pick-open" class="go">Pick your six</button>
+        <div class="player-card">
+          <div class="card-top"><b id="card-rating"></b><div><p id="edit-who"></p><small id="card-side"></small></div><i class="shirt" id="card-shirt"></i></div>
+          <div id="stats"></div>
+        </div>
         <div class="rows">
           <div class="row"><button type="button" class="pick" id="avatar-row"><span>Avatar</span><b id="avatar-title"></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="build"><span>Build</span><b></b></button></div>
-          <label class="row name"><span>Name</span><input id="edit-name" maxlength="10" autocomplete="off" spellcheck="false"></label>
+          <label class="row name"><span>Name</span><input id="edit-name" maxlength="12" autocomplete="off" spellcheck="false"></label>
           <div class="row"><button type="button" class="pick" data-look="number"><span>Number</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="hair"><span>Hair</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="face"><span>Face</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="skin"><span>Skin</span><b></b></button></div>
           <div class="row"><button type="button" class="pick" data-look="boots"><span>Boots</span><b></b></button></div>
-          <div class="row"><button type="button" class="pick" id="kit-row"><span>Team kit</span><i class="shirt" id="kit-cloth"></i><b id="kit-name"></b></button></div>
+          <div class="row"><button type="button" class="pick" data-look="jersey"><span>Jersey</span><i class="shirt" id="jersey-cloth"></i><b></b></button></div>
         </div>
       </div>
       <footer><p>Tap a row to change it. It is saved on this phone.</p><button type="button" class="go" data-back>Done</button></footer>
+    </div>
+
+    <div class="screen" data-screen="pick" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Pick your six</h2></header>
+      <div class="body"><div id="pool"></div></div>
+      <footer><p id="pick-note" role="status"></p><button type="button" id="pick-clear">Clear</button><button type="button" id="pick-done" class="go">Use this team</button></footer>
     </div>
 
     <div class="screen" data-screen="modes" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Game modes</h2></header>
       <div class="body">
         <p class="kicker-line">Compete</p>
-        <nav class="tiles modes"><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button><button type="button" class="tile" id="league-open">League season<small id="league-note">Seven matches, one table</small></button><button type="button" class="tile" id="pens-keeper">Penalties<small>Five each, with a keeper</small></button><button type="button" class="tile" id="pens-open">Open-goal penalties<small>No keeper, from far out</small></button><button type="button" class="tile" id="online-open" hidden>Play a friend<small>Two phones, online</small></button></nav>
+        <nav class="tiles modes"><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button><button type="button" class="tile" id="league-open">League season<small id="league-note">Seven matches, one table</small></button><button type="button" class="tile" id="pens-keeper">Penalties<small>Five each, with a keeper</small></button><button type="button" class="tile" id="pens-open">Open-goal penalties<small>No keeper, from far out</small></button><button type="button" class="tile" id="online-open" hidden>Play a friend<small>Two phones, online</small></button><button type="button" class="tile" id="duo">Two players<small>One phone, sideways</small></button></nav>
         <p class="kicker-line">Practice</p>
         <nav class="tiles modes" id="drills"></nav>
       </div>

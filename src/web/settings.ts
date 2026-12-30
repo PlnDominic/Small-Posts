@@ -18,6 +18,8 @@ export const OPTIONS = {
   length: o('Until dark', 'Level when it gets dark? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30']]),
   players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
   park: o('Place', 'Three parks and five towns.', PARKS),
+  poles: o('Poles', 'What the goals are made of.', [[0, 'Pipes and net'], [1, 'Bamboo sticks'], [2, 'Stones'], [3, 'Sandals'], [4, 'Old tyres'], [5, 'Bricks']]),
+  wear: o('Clothes', 'Each player’s own jersey, one kit a side, or street clothes.', [[2, 'Own jerseys'], [0, 'Team kits'], [1, 'Street clothes']]),
   time: o('Time', 'Night matches are under floodlights.', [[0, 'Afternoon'], [1, 'Night']]),
   weather: o('Weather', 'Rain makes the ground dark and shiny.', WEATHERS.map((w) => [w, w] as const)),
   ball: o('Ball', 'Pick the ball you want to play with.', BALLS.map((b, i) => [i, b.name] as const)),
@@ -34,20 +36,19 @@ export const OPTIONS = {
   half: o('Half-time', 'A break to rest and change players.', onOff),
   // display
   theme: o('Theme', 'Dark or light menus. Auto follows your phone.', [[0, 'Auto'], [1, 'Dark'], [2, 'Light']], 'choices'),
-  camera: o('Camera', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
+  angle: o('Camera angle', 'Where you watch from. The stick always follows the screen.', [[0, 'Side on'], [1, 'Broadcast'], [2, 'Follow'], [3, 'Behind goal']]),
+  camera: o('Zoom', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
   graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices'),
   map: o('Map', 'The small map of the pitch.', onOff),
   names: o('Player name', 'The name over the player you control.', onOff),
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
   replays: o('Goal replays', 'Slow motion after every goal.', onOff),
-  shouts: o('Touchline calls', 'Words shouted from the crowd.', onOff),
-  talk: o('Commentary', 'A commentator under the pitch.', [[1, 'Pidgin'], [2, 'English'], [0, 'Off']], 'choices'),
-  voice: o('Spoken commentary', 'Read aloud by a voice on your phone, if it has one.', onOff),
   // sound
   loud: o('Match sounds', 'Kicks, whistle, drum and crowd.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
   crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
   music: o('Menu music', 'A highlife tune on the menus, made for this game.', onOff),
   // controls
+  assist: o('Play', 'Assisted aims passes and shots and keeps the ball close. Manual is all your own thumbs.', [[1, 'Assisted'], [0, 'Manual']], 'choices'),
   buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),
   reports: o('Crash reports', 'If the game breaks, send what broke. No name, nothing about you.', onOff),
   side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']], 'choices'),
@@ -55,11 +56,11 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'goals', 'length', 'players', 'park', 'time', 'weather', 'ball', 'kit', 'rival'],
+  match: ['level', 'goals', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'rival'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
-  display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
-  sound: ['loud', 'music', 'crowd', 'talk', 'voice', 'shouts'],
-  controls: ['buttons', 'side', 'reports'],
+  display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
+  sound: ['loud', 'music', 'crowd'],
+  controls: ['assist', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 
 // what each ready-made set of rules chooses (as positions in the lists above)
@@ -71,7 +72,7 @@ const PRESETS: Partial<Record<Key, number>>[] = [
 const SAVED = 'small-poles-settings';
 const pick = Object.fromEntries(Object.keys(OPTIONS).map((k) => [k, 0])) as Record<Key, number>;
 for (const k of Object.keys(pick) as Key[]) pick[k] = OPTIONS[k].start;
-pick.level = 1; // the area boys
+pick.level = 0; // small boys to begin with
 
 /** Anything odd that is read back is ignored. */
 export function load() {
@@ -81,6 +82,8 @@ export function load() {
       const n = saved?.[k];
       if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < OPTIONS[k].list.length) pick[k] = n as number;
     }
+    // the opponents everyone started with were too strong: a choice saved before assisted play came starts again
+    if (saved.level === 1 && saved.assist === undefined) pick.level = 0;
     // choices made before the sliders
     if (saved.loud === undefined && (saved.sound === 1 || saved.volume === 2)) pick.loud = 0;
     else if (saved.loud === undefined && saved.volume === 1) pick.loud = 5;

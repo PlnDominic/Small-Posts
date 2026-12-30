@@ -74,7 +74,7 @@ function jersey(look: Look, base: THREE.MeshStandardMaterial) {
   canvas.width = canvas.height = 512;
   const c = canvas.getContext('2d');
   if (!c) return null;
-  const surge = key === 'Surge', lagoon = key === 'Lagoon';
+  const slate = key === 'Slate', surge = key === 'Surge', lagoon = key === 'Lagoon';
   c.fillStyle = '#fff';
   c.fillRect(0, 0, 512, 512);
   const dye = c.createLinearGradient(0, 0, 0, 370);
@@ -83,6 +83,11 @@ function jersey(look: Look, base: THREE.MeshStandardMaterial) {
     dye.addColorStop(.35, look.shirt);
     dye.addColorStop(.53, '#093eb1');
     dye.addColorStop(.78, look.trim!);
+  } else if (slate) {
+    dye.addColorStop(.34, look.shirt);
+    dye.addColorStop(.53, '#343d57');
+    dye.addColorStop(.72, '#939eb7');
+    dye.addColorStop(.91, look.trim!);
   } else if (!lagoon) {
     dye.addColorStop(.24, look.shirt);
     dye.addColorStop(.42, '#074932');
@@ -106,12 +111,29 @@ function jersey(look: Look, base: THREE.MeshStandardMaterial) {
       c.restore();
     }
   }
+  if (slate) {
+    // Translucent diagonal streaks taper toward the shoulder.
+    for (const [x, y, width] of [[132, 306, 18], [160, 318, 26], [186, 328, 31], [236, 355, 20], [266, 356, 13]]) {
+      const ink = c.createLinearGradient(x, y, x + 125, y - 166);
+      ink.addColorStop(0, '#15203c00'); ink.addColorStop(.46, '#11193385'); ink.addColorStop(1, '#19233c00');
+      c.fillStyle = ink; c.beginPath(); c.moveTo(x, y);
+      c.quadraticCurveTo(x + 28, y - 74, x + 126, y - 171);
+      c.quadraticCurveTo(x + 32 + width, y - 76, x, y); c.fill();
+    }
+    for (const sign of [-1, 1]) {
+      c.save(); c.translate(256, 0); c.scale(sign, 1); c.rotate(.31);
+      c.fillStyle = '#f1f4ff';
+      for (const x of [82, 90, 98]) c.fillRect(x, 28, x === 98 ? 22 : 5, 4);
+      c.restore();
+    }
+  }
   // Separate collar and cuff strips. Distances are measured along the
   // undeformed shirt so the binding follows the arm through every pose.
   const binding = lagoon ? look.trim! : surge ? '#093baf' : '#111214';
   c.fillStyle = binding; c.fillRect(0, 0, 512, 15);
   for (const x of [0, 382]) {
-    c.fillStyle = look.shirt; c.fillRect(x, 0, 130, 420);
+    c.fillStyle = slate ? '#16181e' : look.shirt; c.fillRect(x, 0, 130, 420);
+    if (slate) continue;
     c.fillStyle = surge ? '#101319' : binding;
     c.fillRect(x === 0 ? 0 : 472, 0, 40, 420);
     c.fillStyle = '#ffffff29'; c.fillRect(x === 0 ? 41 : 470, 0, 1, 420);
@@ -153,10 +175,40 @@ function shirtMap(p: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, r
   return uv;
 }
 
+const designs = ['Lagoon', 'Surge', 'Jade', 'Slate'];
+export const fittedKit = (name: string) => designs.includes(name) || ['Ivory', 'Cobalt', 'Pearl'].includes(name);
+
+// Project along the forearm in the rest pose. The sleeve uses the same skin
+// weights as the arm, so flexing the elbow cannot pull the wrist seam apart.
+function longSleeves(g: THREE.BufferGeometry, region: Uint8Array, skin: string) {
+  const { position, normal, color, kitTrim } = g.attributes;
+  const surface = g.attributes.bodyKind.clone();
+  const sleeve = new THREE.Color('#16181e'), red = new THREE.Color(skin).r;
+  const point = new THREE.Vector3(), n = new THREE.Vector3();
+  const elbow = new THREE.Vector3(.3686, 1.255, .0198);
+  const axis = new THREE.Vector3(.5144, 1.1135, .2321).sub(elbow).normalize();
+  region.forEach((r, i) => {
+    if (r !== 0 || Math.abs(position.getX(i)) < .2 || position.getY(i) < .88) return;
+    point.fromBufferAttribute(position, i);
+    point.x = Math.abs(point.x);
+    const t = point.sub(elbow).dot(axis);
+
+    const wrinkle = Math.sin(t * 146 + point.z * 23) * Math.exp(-Math.abs(t) * 10);
+    const shade = color.getX(i) / red * (1 + wrinkle * .3);
+    kitTrim.setXYZW(i, sleeve.r * shade, sleeve.g * shade, sleeve.b * shade, 8);
+    if (t > .275) return;
+    surface.setXY(i, .86, 0);
+    const lift = (.007 + .0025 * wrinkle) * THREE.MathUtils.smoothstep(t, -.17, -.09);
+    n.fromBufferAttribute(normal, i).multiplyScalar(lift);
+    position.setXYZ(i, position.getX(i) + n.x, position.getY(i) + n.y, position.getZ(i) + n.z);
+  });
+  g.setAttribute('bodyKind', surface);
+}
+
 export function tailor(mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>, region: Uint8Array, look: Look) {
   if (typeof document === 'undefined') return;
-  const custom = ['Lagoon', 'Surge', 'Jade'].includes(look.team ?? '');
-  if (!custom && !['Ivory', 'Cobalt', 'Pearl'].includes(look.team ?? '')) return;
+  const custom = designs.includes(look.team ?? '');
+  if (!fittedKit(look.team ?? '')) return;
   const material = custom ? jersey(look, mesh.material) : cloth(look, mesh.material);
   if (!material) return;
   mesh.material = material;
@@ -181,5 +233,6 @@ export function tailor(mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshS
     color.setXYZ(i, light, light, light);
     if (fold) p.setZ(i, z + Math.sign(z - .03) * fold);
   }
+  if (look.team === 'Slate') longSleeves(g, region, look.skin);
   g.setAttribute('uv', uv);
 }

@@ -91,7 +91,7 @@ it('builds every hairstyle and checks a saved squad before using it', () => {
   const scalp = Array.from({ length: 80 }, (_, i) => new THREE.Vector3(Math.cos(i) * 0.08, 0.14 + (i % 5) * 0.01, Math.sin(i * 1.7) * 0.09));
   const built = HAIR.filter((style) => hairStyle(style, scalp));
   expect(built).toEqual(['Afro', 'Short twists', 'Dreadlocks', 'Braids', 'High top', 'Tied locs', 'Coils']);
-  expect(clean({ name: '  A very long name indeed ', number: 500, hair: 99, skin: 2 }, 0)).toEqual({ ...defaults(0), name: 'A very lon', skin: 2 });
+  expect(clean({ name: '  A very long name indeed ', number: 500, hair: 99, skin: 2 }, 0)).toEqual({ ...defaults(0), name: 'A very long', skin: 2 });
   expect(clean('nonsense', 1)).toEqual(defaults(1));
 });
 
@@ -177,8 +177,8 @@ it('keeps the two laceless designs selectable without changing older colour slot
 
 it('starts a fresh squad with five different appearances and retains each player name', () => {
   const squad = loadSquad();
-  expect(squad.map(avatarIndex)).toEqual([0, 1, 2, 3, 4]);
-  expect(squad.map(c => c.name)).toEqual(['Kofi', 'Ekow', 'Yaw', 'Fiifi', 'Ato']);
+  expect(squad.slice(0, 5).map(avatarIndex)).toEqual([0, 1, 2, 3, 4]);
+  expect(squad.map(c => c.name)).toEqual(Array.from({ length: 12 }, (_, i) => defaults(i).name));
   expect(new Set(squad.map(c => c.face)).size).toBe(5);
 });
 

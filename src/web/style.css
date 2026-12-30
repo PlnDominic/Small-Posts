@@ -48,6 +48,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #replay .card { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); min-width: 200px; text-align: center; background: var(--navy); border-top: 4px solid var(--gold); border-radius: 10px; padding: 8px 18px; }
 #replay .card strong { display: block; font-size: 30px; line-height: 1; color: var(--gold); }
 #replay .card small { color: var(--muted); font-weight: 800; }
+#replay-angle { position: absolute; right: 10px; bottom: 124px; pointer-events: auto; background: rgba(16,26,51,.8); border: 2px solid var(--gold); border-radius: 22px; padding: 10px 18px; min-height: 44px; font-weight: 800; color: #fff; }
 #skip { position: absolute; right: 10px; bottom: 40px; pointer-events: auto; background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.6); border-radius: 20px; padding: 7px 16px; font-weight: 700; }
 
 /* thumbs: stick bottom left, three see-through buttons bottom right, map between */
@@ -55,11 +56,11 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #pad { width: 138px; height: 138px; display: grid; place-items: center; touch-action: none; pointer-events: auto; }
 #ring { width: 128px; height: 128px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(16,26,51,.22); display: grid; place-items: center; pointer-events: none; }
 #knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.82); border: 6px solid rgba(79,157,255,.8); }
-.actions { position: relative; width: 156px; height: 156px; pointer-events: auto; flex: none; }
-.actions button { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); background: rgba(16,26,51,.34); font-weight: 800; font-size: 13px; text-shadow: 0 1px 3px #000; touch-action: none; }
-#shoot { right: 0; top: 14px; width: 84px; height: 84px; }
-#pass { right: 34px; bottom: 0; width: 66px; height: 66px; }
-#through { left: 0; top: 50px; width: 66px; height: 66px; }
+.actions { position: relative; width: 190px; height: 186px; pointer-events: auto; flex: none; }
+.actions button { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); background: rgba(16,26,51,.34); font-weight: 800; font-size: 15px; text-shadow: 0 1px 3px #000; touch-action: none; }
+#shoot { right: 0; top: 10px; width: 100px; height: 100px; }
+#pass { right: 50px; bottom: 0; width: 80px; height: 80px; }
+#through { left: 0; top: 48px; width: 80px; height: 80px; }
 #through.off { opacity: .35; }
 /* a held kick: the button glows and a ring outside it fills; the bar sits above the thumb */
 .actions button { --charge: 0; --glow: #ffc21a; }
@@ -93,10 +94,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 
 #energy { width: 68px; height: 5px; margin: 0 auto 4px; border-radius: 3px; background: rgba(0,0,0,.45); position: relative; overflow: hidden; }
 #energy::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--left, 1)); background: #f5b81c; }
-#call { position: fixed; top: 84px; left: 0; right: 0; text-align: center; font-weight: 800; font-size: 18px; color: #fff; text-shadow: 0 2px 6px #000; pointer-events: none; }
 
-#talk { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); max-width: min(52vw, 440px); width: max-content; padding: 4px 12px; border-radius: 10px; background: rgba(16,26,51,.82); color: #fff; font-weight: 800; font-size: 14px; text-align: center; pointer-events: none; }
-#talk:empty { display: none; }
 
 /* which way the goal is, when it is out of the picture */
 #goal-arrow { position: absolute; top: 46%; padding: 5px 10px; border-radius: 18px; background: rgba(16,26,51,.82); border: 2px solid var(--gold); color: var(--gold); font-weight: 900; font-size: 13px; pointer-events: none; }
@@ -113,12 +111,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
   #map { max-width: 92px; opacity: .85; }
   #controls { padding: 0 14px 8px; }
   #pad { width: 124px; height: 124px; } #ring { width: 116px; height: 116px; }
-  .actions { width: 140px; height: 140px; }
-  #shoot { width: 76px; height: 76px; top: 12px; }
-  #pass { width: 60px; height: 60px; right: 30px; }
-  #through { width: 60px; height: 60px; top: 44px; }
+  .actions { width: 176px; height: 170px; }
+  #shoot { width: 96px; height: 96px; top: 10px; }
+  #pass { width: 76px; height: 76px; right: 48px; bottom: -4px; }
+  #through { width: 76px; height: 76px; top: 40px; }
   #banner { top: 26%; }
-  #call { top: 100px; }
 }
 
 /* settings: button size and which thumb gets the stick */
@@ -136,3 +133,30 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 
 /* a shootout has only the one button */
 #game.pens #pass, #game.pens #through { visibility: hidden; }
+
+/* two on one phone: each has a stick at their own edge and three buttons beside it */
+#controls2 { display: none; }
+#game.duo #controls { right: 50%; justify-content: flex-start; gap: 6px; padding-right: 0; flex-direction: row; }
+#game.duo #controls2 { display: flex; position: absolute; left: 50%; right: 0; bottom: 0; align-items: flex-end; justify-content: flex-start; flex-direction: row-reverse; gap: 6px; padding: 0 10px 8px 0; pointer-events: none; }
+#game.duo #controls { padding-left: 10px; }
+#game.duo #controls .middle { position: fixed; top: 6px; left: 50%; bottom: auto; width: 96px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; }
+#game.duo #controls .actions { transform-origin: left bottom; }
+#controls2 .pad { width: 124px; height: 124px; display: grid; place-items: center; touch-action: none; pointer-events: auto; transform: scale(var(--size, 1)); transform-origin: right bottom; }
+#controls2 .ring { width: 116px; height: 116px; border-radius: 50%; border: 2px solid rgba(56,225,255,.75); background: rgba(16,26,51,.22); display: grid; place-items: center; pointer-events: none; }
+#controls2 .knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.82); border: 6px solid rgba(56,225,255,.85); }
+#controls2 .actions { width: 140px; height: 140px; transform-origin: right bottom; }
+#controls2 #shoot2 { left: 0; top: 12px; width: 76px; height: 76px; }
+#controls2 #pass2 { left: 30px; bottom: 0; width: 60px; height: 60px; }
+#controls2 #through2 { right: 0; top: 44px; width: 60px; height: 60px; }
+#controls2 #through2.off { opacity: .35; }
+#controls2 .actions button { border-color: rgba(56,225,255,.85); }
+#game.duo #goal-arrow, #game.duo #power { display: none; }
+
+/* the players arriving */
+#loading { position: absolute; right: 12px; bottom: 10px; z-index: 30; display: grid; gap: 5px; min-width: 190px; padding: 8px 12px; border-radius: 10px; background: rgba(10,16,32,.82); color: #fff; font: 700 13px var(--face, system-ui), sans-serif; text-transform: uppercase; pointer-events: none; }
+#loading[hidden] { display: none; }
+#loading i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.22); overflow: hidden; }
+#loading u { display: block; height: 100%; width: 100%; background: #f5b81c; transform-origin: left; transform: scaleX(var(--done, 0)); transition: transform .25s; }
+
+/* the name of the camera angle, just after it is changed */
+#angle-name { position: fixed; top: 58px; right: 10px; padding: 5px 12px; border-radius: 14px; background: rgba(16,26,51,.8); color: #fff; font-weight: 800; font-size: 13px; pointer-events: none; }
