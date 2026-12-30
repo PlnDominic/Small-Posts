@@ -213,7 +213,7 @@ const menu = createMenu(
       for (const e of document.querySelectorAll('[data-help]')) e.textContent = `${picked.name} looks too much like your ${kits[0].name}: they wear ${kits[1].name}.`;
   },
   // the menus show one of your players close up; the match and its pause show the pitch
-  (screen) => view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null),
+  (screen) => { view?.setSquad(screen === 'squad'); view?.setShowcase(screen === 'squad' ? editing : screen === 'home' || screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null); },
 );
 showSquad();
 

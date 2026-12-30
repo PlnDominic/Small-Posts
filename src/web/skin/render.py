@@ -63,7 +63,7 @@ class Person:
 def hexc(h): return [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
 
 quad = ctx.buffer(np.array([-1, -1, 0, 3, -1, 0, -1, 3, 0], 'f4').tobytes())
-def bake(person, size):
+def bake(person, size, painted=0.0):
     lk, pm = person.look, person.meta
     maps = []
     for which in (1, 0):
@@ -71,7 +71,7 @@ def bake(person, size):
         fbo.clear(0, 0, 0, 0)
         p = P['bake']
         put(p, uBake=1.0, uPart=0.0, uShell=0.0, uPlace=(0, 0, 0, 0), uViewProj=np.eye(4), uLightViewProj=np.eye(4), uMap=which,
-            uTone=hexc(lk['tone']), uLipTone=hexc(lk['lip']), uMarks=lk['marks'], uSeed=lk['seed'], uEyeL=pm['eyes'][0]['c'], uLip=pm['lip'], uNose=pm['nose'], uCut=lk['cut'])
+            uTone=hexc(lk['tone']), uLipTone=hexc(lk['lip']), uMarks=lk['marks'], uSeed=lk['seed'], uEyeL=pm['eyes'][0]['c'], uLip=pm['lip'], uNose=pm['nose'], uCut=lk['cut'], uPainted=painted)
         person.va(p).render()
         maps.append(tex)
     data, albedo = maps
@@ -164,6 +164,11 @@ def font(n):
     except OSError: return ImageFont.load_default(n)
 
 for sheet in json.load(open(jobs_file)):
+    if 'game' in sheet:          # the colour maps the game's close-up heads wear
+        for pid in sheet['game']:
+            albedo = bake(Person(pid, 'hi'), 1024, 1.0)[0]
+            Image.frombytes('RGBA', (1024, 1024), albedo.read()).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB').save(os.path.join(repo, 'public', 'faces', pid + '.jpg'), quality=82)
+        continue
     if 'maps' in sheet:          # write one player's texture maps out as pictures
         for pid in sheet['maps']:
             person = Person(pid, 'hi')

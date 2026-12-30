@@ -22,7 +22,9 @@ void main() {
   // beards and brows are thinner than the scalp, and every edge breaks up
   float onFace = step(scalp, max(face, brow));
   float longest = max(uHair.y, max(uHair.z, uHair.w));
-  float thin = mix(0.9, brow > face ? 0.85 : clamp(0.4 + longest * 60.0, 0.0, 0.85), onFace);
+  float lipHair = vM2.y * step(0.00001, uHair.z);
+  float fineHair = max(step(face, brow), step(max(vM2.x, vM2.z), lipHair)); // brows and moustache: short, fine, skin showing through
+  float thin = mix(0.9, mix(clamp(0.4 + longest * 60.0, 0.0, 0.85), 0.5, fineHair), onFace);
   float edge = cover + (vnoise(vRest * 420.0) - 0.5) * 0.18 + (vnoise(vRest * 1300.0) - 0.5) * 0.12;
   if (here > smoothstep(0.05, 0.8, edge) * thin || uShell > reach * 1.35) discard;
   vec3 N = normalize(vNormal), V = normalize(uCam - vWorld), L = uSunDir;
@@ -34,5 +36,5 @@ void main() {
   vec3 hdr = col * (uSunColor * wrap * sh + mix(uGround, uSky, N.y * 0.5 + 0.5) * vAo + uFill1Color * max(dot(N, uFill1Dir), 0.0) + uFill2Color * max(dot(N, uFill2Dir), 0.0)) * depth;
   hdr += (uSunColor * ggx(N, V, L, 0.5, 0.012) * sh + uFill1Color * ggx(N, V, uFill1Dir, 0.5, 0.012)) * depth * wave * 0.6;
   // drawn see-through toward its edges, so a hairline fades and does not break into dots
-  fragColor = vec4(finish(hdr), smoothstep(0.05, 0.75, edge) * mix(1.0, 0.82, onFace));
+  fragColor = vec4(finish(hdr), smoothstep(0.05, 0.75, edge) * mix(1.0, mix(0.82, 0.55, fineHair), onFace));
 }

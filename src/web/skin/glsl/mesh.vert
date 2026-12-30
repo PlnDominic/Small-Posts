@@ -22,8 +22,8 @@ void main() {
   float len = 0.0;
   if (uPart > 2.5) {
     float sides = mix(1.0, smoothstep(uEyeL.y - 0.01, uEyeL.y + 0.085, position.y), uFade);
-    len = max(max(m1.w * uHair.x * sides, m2.x * uHair.y), max(m2.y * uHair.z, m2.z * uHair.w));
-    len = max(len, m1.z * 0.0016);
+    len = max(max(m1.w * uHair.x * sides, m2.x * uHair.y), max(m2.y * uHair.z * 0.55, m2.z * uHair.w));
+    len = max(len, m1.z * 0.0007);
     p += n * (0.0004 + len * uShell);
     p.y -= len * uShell * uShell * 0.18;
   } else if (uPart < 0.5) {

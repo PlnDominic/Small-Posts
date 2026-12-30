@@ -19,6 +19,7 @@ for (const line of read('3dobjs/base.obj').split('\n')) {
   else if (t[0] === 'f') (groups[group] ??= []).push(t.slice(1).map((s) => s.split('/').map((x) => parseInt(x, 10) - 1)));
 }
 const skeleton = JSON.parse(read('rigs/default.mhskel'));
+const scene = JSON.parse(fs.readFileSync(new URL('../src/web/skin/scene.json', import.meta.url), 'utf8'));
 const weights = JSON.parse(read('rigs/default_weights.mhw')).weights;
 
 const target = (file) => read('targets/' + file + '.target').split('\n').filter((l) => l && l[0] !== '#').map((l) => l.trim().split(/\s+/).map(Number));
@@ -42,23 +43,24 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const both = (n, a) => [[n.replace('?', 'l'), a], [n.replace('?', 'r'), a]];
 const base = (muscle, weight) => [['macrodetails/african-male-young', 1], ['macrodetails/universal-male-young-maxmuscle-averageweight', muscle], ['macrodetails/universal-male-young-averagemuscle-maxweight', weight]];
 const PEOPLE = [
-  { id: 'kwame', shape: [...base(0.65, 0.05), ['head/head-square', 0.8], ['chin/chin-width-incr', 0.7], ['chin/chin-bones-incr', 0.6], ['nose/nose-width2-incr', 0.5], ['nose/nose-flaring-incr', 0.4], ...both('cheek/?-cheek-bones-incr', 0.4), ['neck/neck-scale-horiz-incr', 0.5]] },
-  { id: 'yaw', shape: [...base(0.45, 0), ['head/head-oval', 0.9], ['nose/nose-width1-decr', 0.5], ['nose/nose-scale-vert-incr', 0.5], ['chin/chin-height-incr', 0.3], ['chin/chin-width-decr', 0.4], ...both('ears/?-ear-scale-incr', 0.5), ['neck/neck-scale-vert-incr', 0.4]] },
-  { id: 'kofi', shape: [...base(0.35, 0.45), ['head/head-round', 1], ['head/head-fat-incr', 0.5], ...both('cheek/?-cheek-volume-incr', 0.35), ['nose/nose-width3-incr', 0.6], ['nose/nose-scale-vert-decr', 0.4], ['chin/chin-height-decr', 0.4]] },
-  { id: 'ebo', strands: { length: 0.034, radius: 0.0036, spacing: 0.0095, droop: 0.12, ridge: 0.28, plies: 2 }, shape: [...base(0.3, 0), ['head/head-rectangular', 0.85], ['nose/nose-hump-incr', 0.45], ['nose/nose-scale-depth-incr', 0.4], ['nose/nose-width1-decr', 0.3], ['chin/chin-prominent-incr', 0.4], ...both('cheek/?-cheek-volume-decr', 0.5), ...both('ears/?-ear-wing-incr', 0.5)] },
-  { id: 'kojo', strands: { length: 0.11, radius: 0.0043, spacing: 0.012, droop: 0.42, ridge: 0.12, plies: 3 }, shape: [...base(0.55, 0), ['head/head-diamond', 0.75], ['head/head-invertedtriangular', 0.35], ...both('cheek/?-cheek-bones-incr', 0.9), ...both('cheek/?-cheek-volume-decr', 0.4), ['nose/nose-base-down', 0.3], ['nose/nose-width2-incr', 0.3], ['eyebrows/eyebrows-trans-down', 0.4]].map(([f, a]) => [f, a]) },
+  { id: 'kwame', shape: [...base(0.65, 0.05), ['head/head-square', 0.8], ['chin/chin-width-incr', 0.7], ['chin/chin-bones-incr', 0.6], ...both('cheek/?-cheek-bones-incr', 0.4), ['neck/neck-scale-horiz-incr', 0.5]] },
+  { id: 'yaw', shape: [...base(0.45, 0), ['head/head-oval', 0.9], ['chin/chin-height-incr', 0.3], ['chin/chin-width-decr', 0.4], ...both('ears/?-ear-scale-incr', 0.5), ['neck/neck-scale-vert-incr', 0.4]] },
+  { id: 'kofi', shape: [...base(0.35, 0.45), ['head/head-round', 1], ['head/head-fat-incr', 0.5], ...both('cheek/?-cheek-volume-incr', 0.35), ['chin/chin-height-decr', 0.4]] },
+  { id: 'ebo', strands: { length: 0.034, radius: 0.0036, spacing: 0.0095, droop: 0.12, ridge: 0.28, plies: 2 }, shape: [...base(0.3, 0), ['head/head-rectangular', 0.85], ['chin/chin-prominent-incr', 0.4], ...both('cheek/?-cheek-volume-decr', 0.5), ...both('ears/?-ear-wing-incr', 0.5)] },
+  { id: 'kojo', strands: { length: 0.11, radius: 0.0043, spacing: 0.012, droop: 0.42, ridge: 0.12, plies: 3 }, shape: [...base(0.55, 0), ['head/head-diamond', 0.75], ['head/head-invertedtriangular', 0.35], ...both('cheek/?-cheek-bones-incr', 0.9), ...both('cheek/?-cheek-volume-decr', 0.4), ['eyebrows/eyebrows-trans-down', 0.4]].map(([f, a]) => [f, a]) },
 ];
 // MakeHuman's starting face reads far too full in the mouth, tall in the forehead and sleepy in the eyes.
 // Each player gets his own amounts, so that no two mouths or pairs of eyes match.
 const FIT = {
   //       mouth: back, wider, thinner, upper, lower | head: forehead, height | eyes: open, size, apart
-  kwame: { mouth: [0.3, 0.45, 0.2, 0.35, 0.55], head: [0.55, 0.3], eyes: [0.65, 0.1, 0] },
-  yaw: { mouth: [0.35, 0.45, 0.25, 0.3, 0.3], head: [0.6, 0.45], eyes: [0.9, 0.25, -0.2] },
-  kofi: { mouth: [0.25, 0.3, 0.1, 0.2, 0.4], head: [0.4, 0.15], eyes: [0.5, 0, 0.25] },
-  ebo: { mouth: [0.35, 0.5, 0.2, 0.25, 0.35], head: [0.75, 0.55], eyes: [0.75, -0.05, 0.1] },
-  kojo: { mouth: [0.4, 0.4, 0.2, 0.35, 0.65], head: [0.5, 0.3], eyes: [0.8, 0.2, -0.1] },
+  kwame: { nose: { 'scale-horiz-incr': 1.7, 'flaring-incr': 1.3, 'width3-incr': 1.2, 'volume-incr': 0.4 }, mouth: [0.3, 0.45, 0.2, 0.35, 0.55], head: [0.55, 0.3], eyes: [0.65, 0.1, 0] },
+  yaw: { nose: { 'scale-horiz-decr': 0.9, 'scale-vert-incr': 1.6, 'curve-convex': 1.2, 'width2-decr': 1 }, mouth: [0.35, 0.45, 0.25, 0.3, 0.3], head: [0.6, 0.45], eyes: [0.9, 0.25, -0.2] },
+  kofi: { nose: { 'scale-vert-decr': 1.3, 'scale-horiz-incr': 1, 'point-up': 1.5, 'curve-concave': 1.2, 'hump-decr': 1 }, mouth: [0.25, 0.3, 0.1, 0.2, 0.4], head: [0.4, 0.15], eyes: [0.5, 0, 0.25] },
+  ebo: { nose: { 'hump-incr': 2, 'scale-depth-incr': 1.1, 'width1-decr': 1.6, 'width2-decr': 1, 'point-down': 0.35, 'flaring-decr': 1 }, mouth: [0.35, 0.5, 0.2, 0.25, 0.35], head: [0.75, 0.55], eyes: [0.75, -0.05, 0.1] },
+  kojo: { nose: { 'greek-incr': 1.8, 'nostrils-width-incr': 1.2, 'width2-incr': 1, 'base-down': 1.4, 'scale-depth-decr': 0.35 }, mouth: [0.4, 0.4, 0.2, 0.35, 0.65], head: [0.5, 0.3], eyes: [0.8, 0.2, -0.1] },
 };
 for (const p of PEOPLE) {
+  for (const [shape, amount] of Object.entries(FIT[p.id].nose)) p.shape.push(['nose/nose-' + shape, amount * 0.55]);
   const { mouth: [back, wide, thin, upper, lower], head: [brow, tall], eyes: [open, size, apart] } = FIT[p.id];
   p.shape.push(['mouth/mouth-scale-depth-decr', 0.45], ['mouth/mouth-trans-backward', back], ['mouth/mouth-scale-horiz-incr', wide + 0.4], ['mouth/mouth-upperlip-width-incr', wide], ['mouth/mouth-lowerlip-width-incr', wide + 0.2], ['mouth/mouth-cupidsbow-incr', 0.8], ['mouth/mouth-scale-vert-decr', thin],
     ['mouth/mouth-upperlip-volume-decr', upper], ['mouth/mouth-lowerlip-volume-decr', lower], ['forehead/forehead-scale-vert-decr', brow], ['head/head-scale-vert-decr', tall],
@@ -148,7 +150,7 @@ const masks = verts.map((_, i) => {
   const forehead = headish ? smooth(0.25, 0.45, y) * smooth(1.05, 0.8, y) * smooth(-0.55, -0.15, z) : 0;
   const bag = headish ? R.bag[i] * smooth(0.02, -0.08, y) : 0;
   const browLine = 0.22 + 0.07 * Math.sin(clamp((x - 0.08) / 0.5) * Math.PI) - 0.05 * smooth(0.45, 0.6, x);
-  const brow = headish ? smooth(0.065, 0.012, Math.abs(y - browLine)) * smooth(0.07, 0.14, x) * smooth(0.66, 0.52, x) * smooth(-0.3, -0.05, z) : 0;
+  const brow = headish ? smooth(0.048, 0.006, Math.abs(y - browLine)) * smooth(0.07, 0.14, x) * smooth(0.66, 0.52, x) * smooth(-0.3, -0.05, z) : 0;
   const hairline = 0.66 + 0.1 * smooth(0.2, 0.55, x) - 0.18 * smooth(0.55, 0.68, x);
   const scalp = headish ? Math.max(
     smooth(hairline - 0.06, hairline + 0.06, y),
@@ -156,8 +158,8 @@ const masks = verts.map((_, i) => {
     smooth(-0.3, -0.45, z) * smooth(0.02, 0.14, y) * smooth(0.55, 0.62, x),
   ) * (1 - ear) : 0;
   const below = p[1] - lipMid[1], depth = p[2] - noseTip[2];
-  const jaw = headish ? smooth(0.06, -0.1, below + 0.5 * smooth(0.25, 0.75, x) * -1) * smooth(-0.95, -0.7, below) * smooth(-1.75, -1.35, depth) * (1 - lips) : 0;
-  const mustache = headish ? smooth(0.04, 0.1, below) * smooth(noseTip[1] - lipMid[1] - 0.05, noseTip[1] - lipMid[1] - 0.12, below) * smooth(0.36, 0.26, x) * smooth(-0.75, -0.5, depth) * (1 - smooth(0.55, 0.85, Math.max(R.upper[i], R.lower[i]))) : 0;
+  const jaw = headish ? smooth(0.14, -0.22, below + 0.5 * smooth(0.25, 0.75, x) * -1) * smooth(-1.3, -0.65, below) * smooth(-2.1, -1.15, depth) * (1 - lips) : 0;
+  const mustache = headish ? smooth(0.04, 0.1, below) * smooth(noseTip[1] - lipMid[1] - 0.05, noseTip[1] - lipMid[1] - 0.12, below) * smooth(0.38, 0.2, x) * smooth(-0.8, -0.45, depth) * (1 - smooth(0.55, 0.85, Math.max(R.upper[i], R.lower[i]))) : 0;
   const goatee = headish ? smooth(-0.08, -0.16, below) * smooth(-0.85, -0.65, below) * smooth(0.34, 0.24, x) * smooth(-0.9, -0.6, depth) * (1 - lips) : 0;
   const neck = under(bone, 'neck01') && !under(bone, 'head') ? 1 : 0;
   // kit: 0.5 is the hem, so the edge stays a clean line however the triangles fall
@@ -275,11 +277,15 @@ const normals = (pos, tris) => {
 };
 
 /** Twists, locks and braids: tubes grown from seeds spread over the scalp. */
-function strands(mesh, normal, f0, o, seed) {
+function strands(mesh, normal, f0, o, seed, top) {
   let n = seed * 977 + 13;
   const rand = () => (n = (n * 16807) % 2147483647) / 2147483647;
   const seeds = [], out = { position: [], normal: [], along: [], index: [] };
-  const spots = mesh.pos.map((_, v) => v).filter((v) => (mesh.extra[v]?.[7] ?? 0) > 0.75);
+  const spots = mesh.pos.map((_, v) => v).filter((v) => {
+    if ((mesh.extra[v]?.[7] ?? 0) <= 0.93) return false;
+    const p = M(mesh.pos[v], f0);
+    return p[1] > top - 0.075 || (p[2] < -0.02 && p[1] > top - 0.125);
+  });
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
   for (const v of spots) {
     const p = M(mesh.pos[v], f0);
@@ -365,6 +371,49 @@ function lipHeight(pos, [, , , upper, lower]) {
   }
 }
 
+/**
+ * A head for the game's close-ups: the coarse mesh above the collar, measured from the head joint
+ * so it sits on the game's own skeleton, the eyes, and the beard as a second surface off the skin.
+ */
+function gameHead(person, shaped, f0) {
+  const cut = scene.people.find((p) => p.id === person.id).cut; // scalp, beard, moustache, goatee
+  const origin = M(joint(shaped, 'head'), f0), low = joint(shaped, 'neck01')[1] + 0.2;
+  const flat = flatten(loFaces), nrm = normals(shaped, [...flat.index[0], ...flat.index[1]].map((i) => flat.vert[i]));
+  const long = (v) => Math.max(masks[v][8] * cut[1], masks[v][10] * cut[3]); // a moustache is thin enough to be paint alone
+  const part = (tris, keep, lift, paint) => {
+    const seen = new Map(), position = [], normal = [], uv = [], index = [];
+    for (let i = 0; i < tris.length; i += 3) {
+      const t = [tris[i], tris[i + 1], tris[i + 2]];
+      if (!(paint ? t.some : t.every).call(t, (x) => keep(flat.vert[x]))) continue;
+      for (const x of t) {
+        if (!seen.has(x)) {
+          const v = flat.vert[x], p = M(shaped[v], f0), out = lift(v);
+          seen.set(x, position.length / 3);
+          for (let k = 0; k < 3; k++) { position.push(p[k] - origin[k] + nrm[v][k] * out); normal.push(nrm[v][k]); }
+          uv.push(...(paint ? [paint(v), 0] : flat.uv[x]));
+        }
+        index.push(seen.get(x));
+      }
+    }
+    return { position, normal, uv, index };
+  };
+  // the neck stands a hair proud so that it covers the game figure's own
+  const skin = part(flat.index[0], (v) => shaped[v][1] > low, (v) => (shaped[v][1] < low + 0.45 ? 0.0025 : 0));
+  const eyes = part(flat.index[1], () => true, () => 0);
+  // see-through where the hair is short, so it has no edge
+  const beard = part(flat.index[0], (v) => long(v) > 0.0012 && shaped[v][1] > low, (v) => 0.0006 + long(v) * 0.7, (v) => smooth(0.0004, 0.004, long(v)));
+  const bytes = [], sizes = [];
+  for (const m of [skin, eyes, beard]) {
+    sizes.push([m.position.length / 3, m.index.length]);
+    for (const a of [Float32Array.from(m.position), Float32Array.from(m.normal), Float32Array.from(m.uv), Uint32Array.from(m.index)]) bytes.push(Buffer.from(a.buffer));
+  }
+  const unshaped = morph(person.shape);
+  const centre = ['L', 'R'].map((s) => { const c = M(joint(unshaped, 'eye.' + s), f0); return c.map((x, k) => x - origin[k]); });
+  const head = Buffer.from(Uint32Array.from(sizes.flat()).buffer);
+  fs.writeFileSync(new URL(person.id + '.bin.gz', gameOut), gzipSync(Buffer.concat([head, ...bytes]), { level: 9 }));
+  console.log('game head', person.id, sizes.map((s) => s[1] / 3).join('+'), 'triangles', centre.length);
+}
+
 // ---- write ----
 const chunks = [];
 let at = 0;
@@ -380,6 +429,8 @@ const ROUND = 10000;
 const lods = {};
 const people = [];
 const loFaces = faces;
+const gameOut = new URL('../public/faces/', import.meta.url);
+fs.mkdirSync(gameOut, { recursive: true });
 let hiTopology;
 for (const [index, person] of PEOPLE.entries()) {
   const shaped = relax(morph(person.shape));
@@ -422,10 +473,12 @@ for (const [index, person] of PEOPLE.entries()) {
     out[name] = { position: put(p), normal: put(nn), ao: put(o) };
   }
   delete out.aoLo;
+  gameHead(person, shaped, f0);
   if (person.strands) {
     const flat = flatten(hi.faces);
     const tris = [...flat.index[0], ...flat.index[1]].map((i) => flat.vert[i]);
-    out.strands = strands(hi, normals(hi.pos, tris), f0, person.strands, index);
+    const crown = (Math.max(...groups.body.flat().map((c) => shaped[c[0]][1])) - f0) / 10;
+    out.strands = strands(hi, normals(hi.pos, tris), f0, person.strands, index, crown);
     out.strands = { position: put(Float32Array.from(out.strands.position)), normal: put(Float32Array.from(out.strands.normal)), along: put(Float32Array.from(out.strands.along)), index: put(Uint32Array.from(out.strands.index)) };
   }
   const eye = (s) => M(joint(unshaped, 'eye.' + s), f0);

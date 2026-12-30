@@ -205,7 +205,7 @@ async function start() {
       g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
       const p = P.bake;
       g.useProgram(p.p);
-      for (const [n, v] of Object.entries({ uBake: 1, uPart: 0, uShell: 0, uPlace: [0, 0, 0, 0], uViewProj: identity, uLightViewProj: identity, uMap: which, uTone: hex(lk.tone), uLipTone: hex(lk.lip), uMarks: lk.marks, uSeed: lk.seed, uEyeL: person.eyes[0].c, uLip: person.lip, uNose: person.nose, uCut: lk.cut })) p.set(n, v);
+      for (const [n, v] of Object.entries({ uBake: 1, uPart: 0, uShell: 0, uPlace: [0, 0, 0, 0], uViewProj: identity, uLightViewProj: identity, uMap: which, uTone: hex(lk.tone), uLipTone: hex(lk.lip), uMarks: lk.marks, uSeed: lk.seed, uEyeL: person.eyes[0].c, uLip: person.lip, uNose: person.nose, uCut: lk.cut, uPainted: 0 })) p.set(n, v);
       draw(p, mesh(person, lod), top(lod).body);
       draw(p, mesh(person, lod), top(lod).eyes);
       g.deleteFramebuffer(f);

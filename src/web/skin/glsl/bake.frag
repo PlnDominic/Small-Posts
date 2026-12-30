@@ -6,6 +6,7 @@ uniform vec3 uTone;        // base skin colour, sRGB
 uniform vec3 uLipTone;
 uniform vec4 uMarks;       // freckles, stubble, scar, lines (age)
 uniform float uSeed;
+uniform float uPainted;    // 1 for the game's heads, which have no hair shells: brows and stubble are painted solid
 uniform vec4 uCut;         // length of the hair on the scalp, moustache, goatee and beard; 0 is shaved
 uniform vec3 uEyeL;
 uniform vec3 uLip;
@@ -73,13 +74,13 @@ void main() {
   // brows and stubble as separate short hairs
   float stroke = smoothstep(0.45, 0.75, vnoise(vec3((abs(p.x) - p.y * 1.6) * 1300.0, p.y * 420.0, p.z * 420.0)));
   float browHair = smoothstep(0.15, 0.95, brow + (vnoise(q * 700.0) - 0.5) * 0.18) * (0.65 + 0.35 * stroke) * (1.0 - scar);
-  col = mix(col, vec3(0.055, 0.040, 0.034), browHair * 0.6);
+  col = mix(col, vec3(0.055, 0.040, 0.034), browHair * mix(0.42, 0.72, uPainted));
   float dots = smoothstep(0.55, 0.8, vnoise(q * 1350.0));
   float stubble = beard * uMarks.y;
   col = mix(col, col * vec3(0.55, 0.53, 0.55), stubble * (0.3 + 0.7 * dots));
   // a soft shadow of colour under any grown hair, so its edges fade into the skin
   float grown = max(vM2.x * step(0.00001, uCut.y), max(vM2.y * step(0.00001, uCut.z), vM2.z * step(0.00001, uCut.w))) * (1.0 - lips);
-  col = mix(col, vec3(0.05, 0.038, 0.032), smoothstep(0.1, 0.95, grown) * 0.6);
+  col = mix(col, vec3(0.05, 0.038, 0.032), smoothstep(0.1, 0.95, grown) * mix(mix(0.6, 0.35, step(max(vM2.x, vM2.z), vM2.y)), 0.82, uPainted));
   col = mix(col, vec3(0.045, 0.034, 0.030), smoothstep(0.15, 0.95, scalp + (vnoise(q * 300.0) - 0.5) * 0.15) * (0.7 + 0.3 * vnoise(q * 900.0)));
 
   float rough = 0.66;

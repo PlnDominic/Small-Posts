@@ -10,6 +10,7 @@ import { rainfall, rainAt, type Weather } from './weather';
 import { street, groundPlane } from './street';
 import { props } from './props';
 import { cascades } from './shadows';
+import { loadHeads, addHead, type Heads } from './faces';
 import { parks, type Park } from './park';
 import { hdrSky } from './sky';
 import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects';
@@ -84,6 +85,22 @@ export function buildScene(mirrors = true) {
 
   let changed = true; // something new needs its shaders prepared
   const players: Person[] = [], looks: Custom[] = [];
+  // close-up heads: fetched once, when a match starts or the squad is opened
+  let heads: Heads | null = null, fetching = false, squadOpen = false, closeUps = true;
+  const swap: (((on: boolean) => void) | null)[] = [];
+  function needHeads() {
+    if (fetching) return;
+    fetching = true;
+    loadHeads().then((h) => { heads = h; players.forEach((p, i) => (swap[i] = addHead(p, h, looks[i]))); changed = true; })
+      .catch(() => { /* a copy of the game without the files keeps the light heads */ });
+  }
+  const setSquad = (on: boolean) => { squadOpen = on; if (on) needHeads(); };
+  const allowCloseUps = (on: boolean) => { closeUps = on; };
+  /** Replays, celebrations and the squad screen show the better heads; play does not. */
+  function faces(s: State) {
+    const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen);
+    swap.forEach((f) => f?.(close));
+  }
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
   /** Build (or rebuild) one player from how they are meant to look. */
   function dress(team: number, slot: number, c: Custom) {
@@ -98,12 +115,13 @@ export function buildScene(mirrors = true) {
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
     if (old) { p.root.position.copy(old.root.position); p.root.rotation.copy(old.root.rotation); scene.remove(old.root); (old.root.children[0] as THREE.SkinnedMesh).geometry.dispose(); }
     scene.add(p.root); players[i] = p;
+    swap[i] = heads ? addHead(p, heads, c) : null;
     changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, defaults(lookIndex(team, slot)));
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { rebuild(next, city); loose.reset(); };
+  const newMatch = (next: number) => { rebuild(next, city); loose.reset(); needHeads(); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -368,7 +386,7 @@ export function buildScene(mirrors = true) {
     shade.update();
   }
 
-  return { scene, camera, shade, focusOn, light, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); if (typeof showcase === 'number') present(showcase); else if (replaying && showcase === null) film(); }, setReplay, newMatch, resetProps: () => loose.reset(), heading: () => -Math.PI / 2, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -434,6 +452,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setReplay: world.setReplay,
     customise: world.customise,
     newMatch: world.newMatch,
+    setSquad: world.setSquad,
     setWeather: world.setWeather,
     setPark: world.setPark,
     goalOff: world.goalOff,
@@ -451,6 +470,8 @@ export function createView3D(canvas: HTMLCanvasElement) {
       }
       world.update(s, dt, first); first = false;
       watchSpeed(dt);
+      world.allowCloseUps(quality === 1 || (quality === 0 && level === 2));
+      world.faces(s);
       world.light();
       // soft focus: not on Fast, and on Auto only while the phone is keeping up
       post.focus(quality === 1 || (quality === 0 && level === 2) ? world.focusOn(s) : null);

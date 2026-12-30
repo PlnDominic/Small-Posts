@@ -40,3 +40,10 @@ projection, and baking of normal, occlusion, height and colour with lighting rem
 - Dry skin is less shiny, so sweat makes the difference.
 - Boots over every foot, in the test scene (`boots`) and in the game's figures (`scripts/build-people.mjs`).
 - Still short of photo real: the same limits as above apply. Compare with `review/skin/faces-before-after.jpg` in the project folder.
+
+## In the game (30th December 2026)
+
+- `public/faces/`: one head per face (coarse mesh above the collar, eyes, beard with see-through edges) and its 1024px colour map, about 1.2 MB in all. Built by `scripts/build-skin.mjs` and `src/web/skin/render.py` (job `{"game": [ids]}`).
+- `src/web/three/faces.ts` fetches them after a match starts or when the squad is opened, never at first load, and shows them in replays, celebrations and the squad screen (High, or Auto while the phone keeps up). Normal play keeps the light heads.
+- The player's chosen face picks the head, the chosen skin tone tints it, and the chosen hairstyle stays.
+- These heads use the game's ordinary lighting, not the test scene's skin shader. The single-file copy has no head files and keeps the light heads.

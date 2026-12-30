@@ -21,12 +21,17 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     g.computeVertexNormals();
     place(g, new THREE.Vector3(centre.x, box.max.y - size.x * 0.36, centre.z - size.z * 0.14));
   } else if (style === 'Short twists') {
-    every(70).forEach((p, i) => place(new THREE.IcosahedronGeometry(0.017 + rand(i) * 0.008, 0), p.clone().setY(p.y + 0.008)));
+    every(130).forEach((p, i) => place(new THREE.IcosahedronGeometry(0.011 + rand(i) * 0.006, 0), p.clone().setY(p.y + 0.006)));
   } else if (style === 'Dreadlocks') {
-    every(46).forEach((p, i) => {
-      const long = p.z > centre.z + size.z * 0.15 ? 0.05 : 0.13 + rand(i) * 0.08; // short over the face
-      const g = new THREE.CylinderGeometry(0.011, 0.008, long, 5);
-      g.translate(0, -long / 2, 0); g.rotateX((p.z - centre.z) * -2.4); g.rotateZ((p.x - centre.x) * 2.4);
+    every(110).forEach((p, i) => {
+      const long = p.z > centre.z + size.z * 0.15 ? 0.022 : 0.11 + rand(i) * 0.08; // short over the face
+      const g = new THREE.CylinderGeometry(0.0062, 0.004, long, 6, 4);
+      g.translate(0, -long / 2, 0);
+      // each lock hangs in its own slight curve
+      const at = g.attributes.position, bend = (rand(i + 7) - 0.5) * 0.5, out = (rand(i + 19) - 0.5) * 0.5;
+      for (let k = 0; k < at.count; k++) { const t = -at.getY(k) / long; at.setX(k, at.getX(k) + bend * t * t * long); at.setZ(k, at.getZ(k) + out * t * t * long); }
+      g.computeVertexNormals();
+      g.rotateX((p.z - centre.z) * -2.4); g.rotateZ((p.x - centre.x) * 2.4);
       place(g, p);
     });
   } else {
