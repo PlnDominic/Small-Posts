@@ -199,4 +199,15 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .tiles.modes .tile { min-height: 52px; white-space: normal; }
 .tiles.modes .tile small { max-width: 13em; }
 /* these fill the width, so the backdrop stays solid across it */
-#menu[data-on="modes"], #menu[data-on="subs"] { background: rgba(var(--scrim),.92); }
+#menu[data-on="modes"], #menu[data-on="subs"], #menu[data-on="cup"] { background: rgba(var(--scrim),.92); }
+
+/* the community cup's draw */
+#cup-line { font-weight: 800; color: var(--accent); margin-bottom: 6px; }
+#bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 700px; font-size: 12px; font-weight: 700; }
+#bracket > div { display: flex; flex-direction: column; justify-content: space-around; gap: 6px; }
+#bracket h3 { font-family: var(--face); font-size: 12px; text-transform: uppercase; color: var(--sub); }
+#bracket p { background: rgba(var(--tint),.08); border-left: 3px solid transparent; padding: 3px 8px; }
+#bracket p span { display: flex; justify-content: space-between; gap: 6px; line-height: 1.35; }
+#bracket p span.you { color: var(--accent); }
+#bracket p span.out { opacity: .5; }
+#bracket p.next { border-left-color: var(--gold); background: rgba(245,184,28,.2); }

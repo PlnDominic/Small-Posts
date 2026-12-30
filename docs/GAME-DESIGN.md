@@ -231,3 +231,10 @@ is five, so at 1 to 4 a side there is a bench: change players at the break, or f
 Home, Game modes (`src/game/practice.ts`): free play (two of you, no clock), spot shooting (8 shots,
 further and wider, a man in the way from the fifth), beat your man (goals in 60 seconds) and keep
 ball (passes in 45 seconds with one chaser). Best scores are kept on the device.
+
+## Community cup
+
+Home, Game modes (`src/game/tournament.ts`): you and seven invented sides, quarter-final, semi-final
+and final. Sides get harder round by round around the level you chose; matches without you are
+decided by the side's strength. The draw is kept on the device. Leaving a match early leaves it
+unplayed.

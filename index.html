@@ -63,7 +63,7 @@
       <p class="kicker-line">Ghana street football. No referee, no offside.</p>
       <nav class="tiles">
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
-        <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Practice and challenges</small></button>
+        <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Cup and practice</small></button>
         <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, place, rules</small></button>
         <button type="button" class="tile" data-open="squad">My squad<small>Names, looks, kit</small></button>
         <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
@@ -125,9 +125,20 @@
     <div class="screen" data-screen="modes" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Game modes</h2></header>
       <div class="body">
+        <p class="kicker-line">Compete</p>
+        <nav class="tiles modes"><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button></nav>
         <p class="kicker-line">Practice</p>
         <nav class="tiles modes" id="drills"></nav>
       </div>
+    </div>
+
+    <div class="screen" data-screen="cup" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Community cup</h2></header>
+      <div class="body">
+        <p id="cup-line"></p>
+        <div id="bracket"></div>
+      </div>
+      <footer><button type="button" id="cup-new" class="quiet">New draw</button><button type="button" id="cup-play" class="go">Play</button></footer>
     </div>
 
     <div class="screen" data-screen="subs" hidden>

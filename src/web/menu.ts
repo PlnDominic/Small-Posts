@@ -2,7 +2,7 @@
 import { OPTIONS, SECTIONS, label, cycle, choose, at, value, type Key } from './settings';
 import { KITS, cloth } from './kits';
 
-export type Screen = 'home' | 'setup' | 'settings' | 'squad' | 'pause' | 'full' | 'subs' | 'modes';
+export type Screen = 'home' | 'setup' | 'settings' | 'squad' | 'pause' | 'full' | 'subs' | 'modes' | 'cup';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const all = <T extends HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)];

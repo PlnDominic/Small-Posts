@@ -1,4 +1,5 @@
 import { createState, step, noControls, substitute, secondHalf, bench, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
+import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, type Difficulty, type Rules } from '../game/rules';
@@ -48,10 +49,16 @@ lightPhone.addEventListener('change', theme);
 // the two sides' kits; theirs is a fresh surprise each match unless you choose it
 let surprise = Math.random();
 let kits: [Kit, Kit] = [KITS[0], KITS[1]];
-const teamName = (team: number) => kits[team].name.toUpperCase();
+// the community cup: kept on the device; `cupMatch` while one of its matches is on
+let cup: Cup | null = null, cupMatch = false;
+const CUP = 'small-poles-cup';
+try { cup = readCup(JSON.parse(localStorage.getItem(CUP) ?? 'null')); } catch { /* none saved */ }
+const keepCup = () => { try { localStorage.setItem(CUP, JSON.stringify(cup)); } catch { /* kept for this visit only */ } };
+const teamName = (team: number) => (team === 1 && cupMatch && opponent(cup!) !== null ? SIDES[opponent(cup!)!]!.name : kits[team].name).toUpperCase();
 function dressSides() {
   const mine = KITS[num('kit')];
-  kits = [mine, theirKit(mine, num('rival'), surprise)];
+  const side = cupMatch ? SIDES[opponent(cup!)!] : null;
+  kits = [mine, theirKit(mine, side ? side.kit : num('rival'), surprise)];
   view?.setKits(...kits);
   document.querySelector('.score .you')!.textContent = teamName(0);
   document.querySelector('.score .them')!.textContent = teamName(1);
@@ -102,6 +109,7 @@ const STEP = 1 / 60;
 /** Outside a match the two sides stand ready, set out the way the next match will be. */
 function lineUp() {
   lesson = null; practice = null;
+  if (cupMatch) { cupMatch = false; dressSides(); }
   $('rematch').textContent = 'Rematch';
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
   running = false; paused = false; picking = false; replay = null; history = []; pending = [];
@@ -182,13 +190,67 @@ function showDrills() {
 }
 $('coach-ball').addEventListener('click', () => { if (practice) newBall(practice); });
 
+// ---- the community cup ----
+const sideName = (n: number) => (n === YOU ? 'Your side' : SIDES[n]!.name);
+function showCup() {
+  cup ??= newCup(Math.random);
+  keepCup();
+  const c = cup, won = champion(c);
+  const columns = ROUNDS.map((title, r) => {
+    const column = document.createElement('div');
+    column.append(Object.assign(document.createElement('h3'), { textContent: title }));
+    const inIt = c.rounds[r];
+    for (let i = 0; i < 8 >> r; i += 2) {
+      const tie = document.createElement('p');
+      const score = c.scores[r]?.[i / 2]?.split('-');
+      for (const k of [0, 1]) {
+        const who = inIt?.[i + k], line = document.createElement('span');
+        line.append(Object.assign(document.createElement('em'), { textContent: who === undefined ? '...' : sideName(who) }),
+          Object.assign(document.createElement('b'), { textContent: score?.[k] ?? '' }));
+        if (who === YOU) line.className = 'you';
+        else if (who !== undefined && c.rounds[r + 1] && !c.rounds[r + 1]!.includes(who)) line.className = 'out';
+        tie.append(line);
+      }
+      if (r === round(c) && inIt?.slice(i, i + 2).includes(YOU)) tie.className = 'next';
+      column.append(tie);
+    }
+    return column;
+  });
+  $('bracket').replaceChildren(...columns);
+  const next = opponent(c);
+  $('cup-line').textContent = won === YOU ? 'Champions! The cup is yours.' : won !== null ? `You are out. ${sideName(won)} won the cup.` : `${ROUNDS[round(c)]}: you meet ${sideName(next!)}.`;
+  $('cup-play').hidden = next === null;
+  $('cup-play').textContent = next === null ? 'Play' : `Play ${ROUNDS[round(c)]!.toLowerCase()}`;
+  $('cup-new').textContent = won === null && round(c) === 0 ? 'New draw' : won === null ? 'Start over' : 'New cup';
+}
+$('cup-open').addEventListener('click', () => { showCup(); menu.open('cup'); });
+$('cup-new').addEventListener('click', () => { cup = newCup(Math.random); showCup(); });
+$('cup-play').addEventListener('click', () => startCup());
+function startCup() {
+  if (!cup || opponent(cup) === null) return;
+  start(false, false, true);
+}
+function endCup() {
+  const [a, b] = state.score, lost = teamName(1);
+  cup = record(cup!, a, b, Math.random, state.rules.goalsToWin);
+  keepCup();
+  const won = champion(cup);
+  $('result').textContent = won === YOU ? 'Champions' : alive(cup) ? 'You go through' : 'Knocked out';
+  $('final').textContent = `${kits[0].name.toUpperCase()} ${a} - ${b} ${lost}`;
+  $('custom').textContent = won === YOU ? 'The community cup is yours.' : alive(cup) ? `Next: the ${ROUNDS[round(cup)]!.toLowerCase()}.` : `${sideName(won!)} won the cup.`;
+  $('rematch').textContent = 'The draw';
+}
+
 /** `again` is a rematch or a restart: the same street, with everything stood up again. */
 let streetSeed = 11;
-function start(again = false, teach = !learnt()) {
+function start(again = false, teach = !learnt(), forCup = false) {
   unlockAudio();
   surprise = Math.random();
-  dressSides();
   lineUp();
+  cupMatch = forCup;
+  dressSides();
+  if (cupMatch) state = createState(levelFor(cup!, value('level') as Difficulty), Math.random, rulesNow());
+  if (cupMatch) previous = current = capture(state);
   lesson = teach ? newLesson() : null;
   if (lesson) { // two a side, no end to it, and nothing that stops play
     state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), goalsToWin: 99, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
@@ -210,7 +272,12 @@ function pause() {
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
 for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
-for (const id of ['rematch', 'restart']) $(id).addEventListener('click', () => (practice ? startPractice(practice.id) : start(true, !!lesson)));
+$('rematch').addEventListener('click', () => {
+  if (practice) startPractice(practice.id);
+  else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
+  else start(true);
+});
+$('restart').addEventListener('click', () => (practice ? startPractice(practice.id) : cupMatch ? startCup() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
@@ -439,6 +506,7 @@ function end() {
   $('final').textContent = `${teamName(0)} ${a} - ${b} ${teamName(1)}`;
   $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
+  if (cupMatch) endCup();
   menu.go('full');
 }
 
