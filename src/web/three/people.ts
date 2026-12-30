@@ -327,9 +327,9 @@ export function person(look: Look): Person {
       if (!blend) continue;
       const toe = THREE.MathUtils.smoothstep(z, 0.058, 0.095);
       const ankleY = Math.min(y, 0.101);
-      const targetY = sock ? Math.max(0.061, y - 0.019) : THREE.MathUtils.lerp(0.033 + ankleY * .32, 0.029, toe);
-      const targetZ = sock ? 0.009 + (z - 0.014) * .61 : 0.009 + (z - 0.014) * .48;
-      position.setXYZ(i, x + (centre - x) * blend * (sock ? .38 : .65),
+      const targetY = sock ? Math.max(0.052, y - 0.018) : THREE.MathUtils.lerp(0.027 + ankleY * .29, 0.024, toe);
+      const targetZ = sock ? 0.012 + (z - 0.014) * .57 : 0.017 + (z - 0.014) * .43;
+      position.setXYZ(i, x + (centre - x) * blend * (sock ? .32 : .69),
         THREE.MathUtils.lerp(y, targetY, blend), THREE.MathUtils.lerp(z, targetZ, blend));
       if (blend === 1) {
         joints.setXYZW(i, foot, 0, 0, 0);

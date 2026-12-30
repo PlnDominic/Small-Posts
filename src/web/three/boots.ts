@@ -113,8 +113,8 @@ type Point = [number, number, number];
 // and half the width of the ankle opening. The two sides meet over the toes.
 const profile = [
   [-62, 0, 78, 5, 0], [-56, 23, 106, 2, 0], [-44, 36, 124, 1, 0],
-  [-30, 43, 116, 0, 21], [-9, 46, 100, 0, 32], [15, 46, 95, 1, 35],
-  [36, 45, 100, 4, 31], [53, 44, 114, 6, 21], [63, 44, 122, 7, 0],
+  [-30, 43, 116, 0, 12], [-9, 46, 100, 0, 22], [15, 46, 95, 1, 25],
+  [36, 45, 100, 4, 20], [53, 44, 114, 6, 10], [63, 44, 122, 7, 0],
   [80, 45, 108, 6, 0], [102, 49, 88, 3, 0], [126, 54, 70, 1, 0],
   [157, 56, 53, 0, 0], [193, 50, 43, 3, 0],
   [215, 36, 36, 9, 0], [226, 19, 29, 15, 0], [230, 0, 24, 19, 0],
@@ -127,7 +127,12 @@ function makeGeometry(colour = '') {
   function strip(rows: Point[][], ink: string, reverse = false, levels?: number[]) {
     const start = xyz.length / 3, n = rows[0].length, colour = new THREE.Color(ink);
     rows.forEach((row, j) => row.forEach(([x, y, z], i) => {
-      xyz.push(x / 1000, (y - 76.1) / 1000, (z - 18.3) / 1000);
+      // Keep the plate and studs at ground level. Shorten the heel more
+      // than the toe so the collar wraps the ankle at the foot pivot.
+      const depth = z - 18.3;
+      const heel = 9 * THREE.MathUtils.smoothstep(y, 60, 116) * (1 - THREE.MathUtils.smoothstep(z, -40, 4));
+      xyz.push(x * .85 / 1000, (Math.min(y, 0) + Math.max(y, 0) * .82 - 76.1) / 1000,
+        (depth * (depth < 0 ? .65 : .93) + heel) / 1000);
       rgb.push(colour.r, colour.g, colour.b);
       if (levels) uv.push((z + 70) / 320, (20 + levels[i] * 2.8) / 320);
       else uv.push(.98, .5);

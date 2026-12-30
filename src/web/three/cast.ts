@@ -55,6 +55,20 @@ function geometry(p: Part, data: ArrayBuffer) {
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(data, p.skinIndex, p.verts * 4), 4));
   g.setAttribute('skinWeight', floats(p.skinWeight, 4));
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, p.index, p.tris * 3), 1));
+  // Fit both detail levels around the ankle. Move sole, upper and the
+  // enclosed skin together, fading the adjustment out up the shin.
+  if (['boots', 'sole', 'socks', 'skin'].includes(p.kind)) {
+    const points = g.getAttribute('position');
+    for (let i = 0; i < points.count; i++) {
+      const y = points.getY(i);
+      if (y >= .17) continue;
+      const x = points.getX(i), z = points.getZ(i);
+      const ankle = Math.sign(x) * .2246;
+      const fit = 1 - THREE.MathUtils.smoothstep(y, .123, .17);
+      points.setX(i, x - (x - ankle) * .14 * fit);
+      points.setZ(i, z - (z - .0183) * (z < .0183 ? .22 : .07) * fit);
+    }
+  }
   if (p.uv !== undefined) g.setAttribute('uv', floats(p.uv, 2));
   if (p.color !== undefined) g.setAttribute('color', floats(p.color, 3));
   if (p.fade !== undefined) { // hair too short to stand: how much of the skin it covers, point by point

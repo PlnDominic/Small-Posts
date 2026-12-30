@@ -190,6 +190,14 @@ it('supports the seven reference boot designs on both feet', () => {
     const r = p.bones.footR.getObjectByName('BootR') as THREE.Mesh;
     expect(l.geometry).toBe(r.geometry);
     expect(l.geometry.index!.count / 3).toBeLessThan(750);
+    l.geometry.computeBoundingBox();
+    const box = l.geometry.boundingBox!;
+    const size = box.getSize(new THREE.Vector3());
+    expect(size.x).toBeLessThan(.098);
+    expect(size.z).toBeGreaterThan(.24);
+    expect(size.z).toBeLessThan(.26);
+    expect(box.min.z).toBeGreaterThan(-.055); // heel behind ankle pivot
+    expect(box.min.y).toBeCloseTo(-.0951, 4); // studs still reach the ground
   }
 });
 
