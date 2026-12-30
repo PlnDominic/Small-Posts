@@ -206,7 +206,7 @@ describe('contact', () => {
     const victim = s.players[0], by = s.players[s.rules.teamSize];
     s.players.forEach((o, i) => { if (i !== 0 && i !== s.rules.teamSize) o.pos = v(70, 20 + i * 12); });
     victim.pos = v(38, 70); victim.face = v(0, -1); victim.vel = v(); victim.cooldown = 0; give(s, victim); s.active = 0; s.phase = 'play';
-    by.pos = v(38, 63.5); by.face = v(0, 1); by.lunge = 0.2; by.cooldown = 0; by.stun = 0;
+    by.pos = v(38, 63.5); by.face = v(0, 1); by.lunge = 0.2; by.slide = true; by.cooldown = 0; by.stun = 0;
     step(s, noControls(), 1 / 60);
     expect(victim.down).toBeGreaterThan(0.5);
     run(s, 1.2);
@@ -307,5 +307,94 @@ describe('match settings', () => {
     const y = goalY(1);
     expect(crossedGoal(v(44, y + 2), v(44, y - 2), 1, 9)).toBe(true);
     expect(crossedGoal(v(44, y + 2), v(44, y - 2), 1, 4.5)).toBe(false);
+  });
+});
+
+/** A lone runner: everyone else is off the pitch and on the floor. */
+const alone = (s: State, keep: number[]) => s.players.forEach((q, i) => { if (!keep.includes(i)) { q.pos = v(-500 - i * 20, -500); q.down = 99; } });
+
+describe('keeping the ball', () => {
+  for (const hz of [60, 30])
+    for (const sprint of [true, false])
+      for (const who of [0, 1, 2])
+        it(`never leaves it behind: player ${who}, ${sprint ? 'sprinting' : 'jogging'} and turning at ${hz} steps a second`, () => {
+          for (let k = 0; k < 40; k++) {
+            const r = seeded(k * 31 + 7), s = playing();
+            const p = s.players[who];
+            alone(s, [who]); p.pos = v(FIELD.w / 2, FIELD.h / 2); p.down = 0; give(s, p); s.active = who;
+            let a = r() * 6.28, next = 0.4;
+            for (let t = 0; t < 4; t += 1 / hz) {
+              if (t > next) { a += (r() < 0.5 ? -1 : 1) * (1 + r() * 2); next += 0.4; }
+              if (p.pos.x < 18) a = 0; if (p.pos.x > FIELD.w - 18) a = Math.PI; if (p.pos.y < 30) a = Math.PI / 2; if (p.pos.y > FIELD.h - 30) a = -Math.PI / 2;
+              step(s, { ...noControls(), move: v(Math.cos(a), Math.sin(a)), sprint }, 1 / hz);
+              alone(s, [who]);
+              expect(s.ball.owner).toBe(p);
+            }
+          }
+        });
+  it('takes in a loose ball it runs close past', () => {
+    const s = playing(), me = s.players[0];
+    alone(s, [0]); me.pos = v(38, 100); me.down = 0; me.cooldown = 0; s.active = 0;
+    Object.assign(s.ball, { owner: null, pos: v(45, 86), vel: v(), z: 0, vz: 0 });
+    for (let i = 0; i < 60 && !s.ball.owner; i++) { step(s, { ...noControls(), move: v(0, -1) }, 1 / 60); alone(s, [0]); }
+    expect(s.ball.owner).toBe(me);
+  });
+});
+
+describe('tackling', () => {
+  /** A carrier facing down the pitch and a tackler `gap` in front of them. */
+  const facing = (gap: number, hz = 60) => {
+    const s = playing(), me = s.players[0], them = s.players[s.rules.teamSize];
+    alone(s, [0, s.rules.teamSize]);
+    Object.assign(them, { pos: v(38, 70), down: 0, stun: 0, cooldown: 0, think: 99, aiMove: v() }); them.face = v(0, 1); give(s, them);
+    Object.assign(me, { pos: v(38, 70 + gap), down: 0, stun: 0, cooldown: 0 }); me.face = v(0.3, -0.95); s.active = 0;
+    const seen: string[] = [];
+    const go = (seconds: number, press = false) => {
+      for (let i = 0; i < seconds * hz; i++) { step(s, { ...noControls(), tackle: press && i === 0 }, 1 / hz); seen.push(...s.events); them.think = 99; }
+    };
+    return { s, me, them, go, seen };
+  };
+  for (const hz of [60, 30]) {
+    it(`pokes the ball away from close and runs on to it, at ${hz} steps a second`, () => {
+      const { s, me, go, seen } = facing(9, hz);
+      go(1 / hz, true);
+      expect([me.lunge > 0, me.slide]).toEqual([true, false]);
+      go(0.45);
+      expect(seen).toContain('tackle');
+      expect(s.ball.owner).toBe(me);
+    });
+    it(`slides in from further out, turned at the ball, at ${hz} steps a second`, () => {
+      const { me, go, seen } = facing(17, hz);
+      go(1 / hz, true);
+      expect(me.slide).toBe(true);
+      expect(me.face.y).toBeLessThan(-0.99);
+      go(0.4);
+      expect(seen).toContain('tackle');
+    });
+  }
+  it('knocks the ball loose first, not straight to the tackler', () => {
+    const { s, go, seen } = facing(9);
+    go(1 / 60, true);
+    while (!seen.includes('tackle')) go(1 / 60);
+    expect(s.ball.owner).toBeNull();
+  });
+  it('gets back into stride soon after a miss, and remembers a press made meanwhile', () => {
+    const s = playing(), me = s.players[0];
+    alone(s, [0]); Object.assign(me, { pos: v(38, 100), down: 0 }); s.active = 0;
+    Object.assign(s.ball, { owner: null, pos: v(70, 20), vel: v() });
+    const go = (steps: number, press = false) => { for (let i = 0; i < steps; i++) { step(s, { ...noControls(), tackle: press && i === 0 }, 1 / 60); alone(s, [0]); s.active = 0; } };
+    alone(s, [0]);
+    go(1, true);
+    expect(me.slide).toBe(true);
+    go(27);
+    expect(me.rise).toBeGreaterThan(0);
+    go(8, true); // pressed while still rising: kept, and done as soon as they are up
+    expect(me.lunge).toBeGreaterThan(0);
+  });
+  it('is still a foul through the back', () => {
+    const { s, me, them, go } = facing(8);
+    them.face = v(0, -1); give(s, them); me.face = v(0, -1);
+    go(0.3, true);
+    expect(s.phase).toBe('foul');
   });
 });

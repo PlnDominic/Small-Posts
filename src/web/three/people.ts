@@ -211,7 +211,8 @@ export interface Pose {
   run?: number; // 0 standing .. 1 sprinting
   speed?: number; // metres per second; if given it chooses between standing, walking and running
   kick?: number; // 0..1 through a kick, right leg
-  slide?: boolean; // lunging tackle
+  slide?: number; // 0..1 into a sliding tackle
+  poke?: number; // 0..1 into a standing poke with the right foot
   cheer?: boolean;
   sit?: boolean;
   carry?: boolean; // one hand up to a basin on the head
@@ -316,6 +317,15 @@ function drop(p: Person, s: 'L' | 'R') {
   return -(y + point.copy(p.bones[`foot${s}`].position).applyQuaternion(inverse).y);
 }
 
+const moved: Bone[] = ['thighL', 'thighR', 'shinL', 'shinR', 'armL', 'armR', 'chest'];
+const was = moved.map(() => new THREE.Quaternion());
+/** Apply a pose `k` of the way, from however they were moving. */
+function blended(p: Person, k: number, set: () => void) {
+  moved.forEach((n, i) => was[i].copy(p.bones[n].quaternion));
+  set();
+  moved.forEach((n, i) => p.bones[n].quaternion.slerpQuaternions(was[i], q.copy(p.bones[n].quaternion), Math.min(1, k)));
+}
+
 export function pose(p: Person, o: Pose) {
   const speed = o.speed ?? (o.run ?? 0) * 6, t = o.t ?? 0;
   const move = smooth(0.05, 1.2, speed), [jog, run] = gaits(speed);
@@ -350,9 +360,18 @@ export function pose(p: Person, o: Pose) {
   let hipY = ankle + reach + THREE.MathUtils.clamp(now[HIGH] - reach, 0, 0.1) * jog;
 
   if (o.slide) {
-    turn(p, 'thighR', -0.75); turn(p, 'shinR', 0.1); turn(p, 'thighL', 0.15); turn(p, 'shinL', 1.5);
-    turn(p, 'armL', 0.5, 0.9); turn(p, 'armR', 0.5, -0.9); turn(p, 'chest', 0.35);
-    hipY -= 0.42;
+    blended(p, o.slide, () => {
+      turn(p, 'thighR', -0.75); turn(p, 'shinR', 0.1); turn(p, 'thighL', 0.15); turn(p, 'shinL', 1.5);
+      turn(p, 'armL', 0.5, 0.9); turn(p, 'armR', 0.5, -0.9); turn(p, 'chest', 0.35);
+    });
+    hipY -= 0.42 * o.slide;
+  }
+  if (o.poke) {
+    blended(p, o.poke, () => {
+      turn(p, 'thighR', -0.95); turn(p, 'shinR', 0.12); turn(p, 'thighL', 0.1); turn(p, 'shinL', 0.55);
+      turn(p, 'armL', -0.2, 0.55); turn(p, 'armR', 0.4, -0.55); turn(p, 'chest', 0.12);
+    });
+    hipY -= 0.1 * o.poke;
   }
   if (o.stumble) {
     const out = Math.sign(p.bones.armL.position.x) || 1, k = Math.sin(Math.min(1, o.stumble) * Math.PI);

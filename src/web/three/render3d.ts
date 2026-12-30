@@ -98,6 +98,7 @@ export function buildScene(mirrors = true) {
     return g;
   });
   const kicking = players.map(() => 1); // 1 = not kicking
+  const sliding = players.map(() => 0), poking = players.map(() => 0); // how far into each tackle, eased
   const gait = players.map(() => 0), surge = players.map(() => 0), phase = players.map((_, i) => i), last = players.map(() => ({ x: 0, z: 0 }));
 
   const ball = new THREE.Group();
@@ -198,17 +199,21 @@ export function buildScene(mirrors = true) {
       const across = v > 1 ? (p.face.x * p.vel.y - p.face.y * p.vel.x) / v : 0;
       const falling = p.down > 0 ? clamp(1 - p.down / 1, 0.02, 0.99) : undefined;
       m.root.rotation.x = 0; m.root.position.y = 0;
+      // into a tackle fast, out of it more gently
+      const ease = (now: number, to: number) => (snap ? to : now + (to - now) * Math.min(1, dt * (to > now ? 18 : 8)));
+      sliding[i] = ease(sliding[i], lunging && p.slide ? 1 : 0);
+      poking[i] = ease(poking[i], lunging && !p.slide ? 1 : 0);
       pose(m, {
         stride: phase[i], speed: gait[i], t: clock + i,
         ready: s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
         back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
         arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
-        kick: kicking[i] < 1 ? kicking[i] : undefined, slide: lunging, fall: falling,
+        kick: kicking[i] < 1 ? kicking[i] : undefined, slide: sliding[i], poke: poking[i], fall: falling,
         stumble: p.stumble > 0 ? p.stumble / 0.5 : 0,
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
-      if (lunging) m.root.rotation.x = -0.75;
+      m.root.rotation.x += -0.75 * sliding[i];
     });
 
     // a shot off the woodwork: the man who hit it holds his head

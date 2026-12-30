@@ -163,3 +163,9 @@ nor players pass through the frame. Traditional mode still has no keeper.
 Twelve invented kits (src/web/kits.ts), none striped,: you choose yours and theirs (or a surprise each match). A kit
 that could be taken for yours, by day, at night or as a map dot, is never given to the other side.
 
+## Ball control and tackling (30 December 2026)
+The ball still rolls in touches, but the carrier stays with it: a turn brings a quicker touch and a ball
+getting behind or wide is drawn back into stride. It is only lost to an opponent. A tackle is a standing
+poke when the ball is close and a slide from further out, turned toward the ball; the ball comes loose
+where the foot meets it, a press made while busy is kept for 0.2 s, and a miss costs a short recovery.
+
