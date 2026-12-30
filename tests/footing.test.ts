@@ -30,3 +30,24 @@ it('brings the toe closer to a reachable ball', () => {
   footing()(p, 1, true, ball);
   expect(toe().distanceTo(ball)).toBeLessThan(before - .014);
 });
+
+import { ballReturn } from '../src/web/three/returnBall';
+import { createState } from '../src/game/sim';
+import { wx, wz } from '../src/web/three/kit';
+
+it('returns a gutter ball visually and restores the fan on a quick restart', () => {
+  const s = createState(), retrieve = ballReturn();
+  const fan = person({ shirt: '#fff', shorts: '#222', skin: '#75442a', far: true });
+  const home = fan.root.position.set(wx(-7), 0, wz(25)).clone();
+  s.phase = 'gutter'; s.timer = .2; s.kickoff = 1;
+  s.ball.pos = { x: -3, y: 26 };
+  const displayed = new Vector3(wx(-3), .13, wz(26));
+  expect(retrieve.update([fan], s, displayed, .016)).toBe(fan);
+  expect(displayed.x).toBeGreaterThan(wx(-3));
+  expect(displayed.y).toBeGreaterThan(.13);
+  expect(s.ball.pos.x).toBe(-3);
+  expect(fan.root.position.distanceTo(home)).toBeGreaterThan(.1);
+  s.phase = 'play';
+  for (let i = 0; i < 60; i++) retrieve.update([fan], s, displayed, 1/60);
+  expect(fan.root.position.equals(home)).toBe(true);
+});

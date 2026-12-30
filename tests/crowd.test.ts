@@ -34,3 +34,15 @@ describe('the crowd', () => {
     expect(shoot(FIELD.w - 3, 60).events).not.toContain('miss');
   });
 });
+
+it('cheers the player doing a skill even if the last passer was an opponent', () => {
+  const s = createState();
+  s.events = ['skill'];
+  s.ball.owner = s.players.find(p => p.team === 1)!;
+  s.lastPlayer = 0;
+  const skill = moodOf(s)!;
+  expect(reaction(skill, 1)).toBe('cheer');
+  expect(reaction(skill, 0)).toBeNull();
+  s.ball.owner = null;
+  expect(moodOf(s)?.by).toBe(0);
+});

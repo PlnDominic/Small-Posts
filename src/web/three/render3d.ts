@@ -1,3 +1,4 @@
+import { ballReturn } from './returnBall';
 import { footing } from './footing';
 import { exertion } from './exertion';
 import { sandBed } from './sand';
@@ -58,10 +59,12 @@ export function buildScene(mirrors = true) {
   groundPlane(scene);
   // the street is rebuilt when a new match, or a city park, asks for a different one
   let hood = new THREE.Group(), seed = 11, place = 'sand';
+  const retrieval = ballReturn();
   let { crowd, seller, lit } = street(hood as unknown as THREE.Scene, seed, place);
   scene.add(hood);
   function rebuild(nextSeed: number, nextPlace: string) {
     if (nextSeed === seed && nextPlace === place) return;
+    retrieval.reset();
     seed = nextSeed; place = nextPlace;
     hood.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     scene.remove(hood); hood = new THREE.Group();
@@ -224,7 +227,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { retrieval.reset(); moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -490,6 +493,7 @@ export function buildScene(mirrors = true) {
     if ((s.events.includes('post') || s.events.includes('miss')) && shooter >= 0) { missed = shooter; sad = clock + 1.3; shooter = -1; }
 
     const b = s.ball.pos;
+    const returning = retrieval.update(crowd, s, ball.position, dt);
     loose.update(ball.position, dt);
     const speed = Math.hypot(s.ball.vel.x, s.ball.vel.y);
     if (speed > 1) ball.rotateOnWorldAxis(new THREE.Vector3(s.ball.vel.y, 0, -s.ball.vel.x).normalize(), (speed * S * dt) / R);
@@ -509,11 +513,12 @@ export function buildScene(mirrors = true) {
 
 
     const felt = moodOf(s);
-    if (felt) { buzz = felt; cheerUntil = clock + (felt.kind === 'goal' ? 2.6 : 1.4); }
+    if (felt) { buzz = felt; cheerUntil = clock + (felt.kind === 'goal' ? 2.6 : felt.kind === 'skill' ? .8 : 1.4); }
     const excited = clock < cheerUntil;
     crowdFrame++;
     crowd.forEach((p, i) => {
-      if (!mirrors && !snap && (i + crowdFrame) % 2) return;
+      if (p === returning) return;
+      if (!mirrors && !snap && !excited && (i + crowdFrame) % 2) return;
       // at rest only every third onlooker fidgets, to spare slow phones
       if (!excited && (i % 3 !== 1) && !snap && clock > cheerUntil + 0.2) return;
       const sitting = !!p.root.userData.sitting;

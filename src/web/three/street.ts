@@ -283,11 +283,11 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
   const hairs = ['#140d09', '#140d09', '#2b2420', '#8d8880'];
   const still: THREE.Mesh[] = [];
   let count = 0;
-  const stand = (x: number, z: number, face: number) => {
+  const stand = (x: number, z: number, face: number, runner = false) => {
     const n = count, shape = n % 6 === 2 ? 'elder' : n % 4 === 1 ? 'woman' : 'player';
     const p = person({ shirt: colours[(n * 3) % colours.length], shorts: trousers[n % 5], socks: trousers[n % 5], skin: SKINS[n % SKINS.length], shoes: n % 2 ? '#3a2a1c' : '#e8e4da', hair: shape === 'elder' ? hairs[3] : hairs[n % 3], shape, far: true });
     p.root.position.set(x, 0, z); p.root.rotation.y = face + (rand() - 0.5) * 0.9; p.root.scale.set(1.1 + rand() * 0.16, 1.1 + rand() * 0.14, 1.1 + rand() * 0.16);
-    const sitting = n % 5 === 0;
+    const sitting = !runner && n % 5 === 0;
     pose(p, { sit: sitting, t: n * 2.3 });
     if (sitting) {
       // white plastic chair
@@ -298,13 +298,13 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
     }
     p.root.userData.sitting = sitting;
     // a few onlookers move; the rest are baked still, which costs a phone almost nothing
-    if (n % 4 === 1) { scene.add(p.root); crowd.push(p); } else still.push(freeze(p));
+    if (runner || (x > -HX && n % 4 === 1)) { scene.add(p.root); crowd.push(p); } else still.push(freeze(p));
     count++;
   };
   // in knots of two or three, as people stand, with gaps between
   for (let z = -HZ + 1.5; z < HZ - 1; z += 2.7 + rand() * 1.6) {
     const n = 1 + Math.floor(rand() * 3);
-    for (let i = 0; i < n; i++) stand(-HX - 1.55 - rand() * 0.8, z + i * 0.66, Math.PI / 2);
+    for (let i = 0; i < n; i++) stand(-HX - 1.55 - rand() * 0.8, z + i * 0.66, Math.PI / 2, i === 0);
   }
   for (let i = 0; i < 3; i++) {
     // back by the end walls, leaving the strip behind the goal line for the loose things
