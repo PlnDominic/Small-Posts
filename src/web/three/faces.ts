@@ -67,10 +67,13 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
   return (on, mood) => {
     if (on !== detailed) {
       head.geometry = on ? geometry(false) : field;
-      if (on) head.updateMorphTargets();
+      head.updateMorphTargets();
       detailed = on;
     }
-    if (on && mood) head.morphTargetInfluences!.splice(0, 4, mood.blink, mood.shout, mood.grin, mood.dismay);
+    if (mood) {
+      const weights = head.morphTargetInfluences!;
+      weights[0] = mood.blink; weights[1] = mood.shout; weights[2] = mood.grin; weights[3] = mood.dismay;
+    }
   };
 }
 

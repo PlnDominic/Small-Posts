@@ -142,18 +142,22 @@ export function buildScene(mirrors = true) {
   /** Replays, celebrations and the squad screen show the better heads; play does not. */
   function faces(s: State) {
     const close = closeUps && (showcase === null ? replaying || s.phase === 'goal' : squadOpen || showcase === 'lineup' || typeof showcase === 'number');
-    swap.forEach((f, i) => f?.(close, close ? mood(s, i) : undefined));
+    swap.forEach((f, i) => f?.(close, mood(s, i)));
   }
   /** Everyone blinks in his own time; after a goal the scorers shout and grin, the others fall long-faced. */
+  const strain = new Float32Array(PLAYERS), impact = new Float32Array(PLAYERS);
   function mood(s: State, i: number): Mood {
     const every = 2.6 + (i % 5) * 0.7, t = (clock + i * 1.3) % every;
-    const after = s.phase === 'goal' && !replaying, ours = Math.floor(i / MAX_SIDE) !== s.kickoff;
+    const playingNow = showcase === null;
+    const tired = playingNow ? strain[i] : 0, pain = playingNow ? impact[i] : 0;
+    const regret = playingNow && i === missed ? clamp((sad - clock) * 2, 0, 1) : 0;
+    const after = playingNow && s.phase === 'goal' && !replaying, ours = Math.floor(i / MAX_SIDE) !== s.kickoff;
     const beat = 0.5 + 0.5 * Math.sin(clock * 5 + i);
     return {
-      blink: t < 0.18 ? Math.sin((t / 0.18) * Math.PI) : 0,
-      shout: after && ours ? 0.45 + 0.55 * beat : 0,
+      blink: t < 0.18 ? Math.sin((t / 0.18) * Math.PI) : .38 * pain,
+      shout: after && ours ? 0.45 + 0.55 * beat : .35 * pain + tired * (.16 + .22 * beat),
       grin: squadOpen ? (looks[i].face === 3 ? .24 : 0) : after && ours ? 0.7 : 0,
-      dismay: after && !ours ? 0.9 : 0,
+      dismay: after && !ours ? 0.9 : Math.max(.8 * regret, .7 * pain, .26 * tired),
     };
   }
   let sides: [Kit, Kit] = [KITS[0], KITS[1]];
@@ -213,7 +217,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -392,6 +396,8 @@ export function buildScene(mirrors = true) {
       const falling = p.down > 0 ? clamp(1 - p.down / 1, 0.02, 0.99) : undefined;
       // going to ground marks the kit, once each time (a replay shows it, but does not add to it)
       const down = p.down > 0, sliding0 = p.slide && p.lunge > 0;
+      strain[i] = clamp(1 - p.energy, 0, 1);
+      impact[i] = down || p.stumble > 0 || p.stun > 0 ? 1 : lunging ? .55 : Math.max(0, impact[i] - dt * 3);
       if (!replaying && ((down && !touched[i]) || (sliding0 && !slid[i]))) {
         const key = `${p.team}:${playing[i]}`;
         stains.set(key, dirty(m, stains.get(key), sliding0 ? 'slide' : 'fall'));

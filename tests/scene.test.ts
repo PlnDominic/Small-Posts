@@ -230,7 +230,8 @@ it('uses a reduced match face and the same animated portrait on each return to t
     expect(detail.index!.count).toBeGreaterThan(field.index!.count);
     expect(detail.attributes.position.array.every(Number.isFinite)).toBe(true);
     expect(portrait.morphTargetInfluences).toEqual([.5, 0, .2, 0]);
-    show(false);
+    show(false, { ...mood, dismay: .7 });
+    expect(portrait.morphTargetInfluences).toEqual([.5, 0, .2, .7]);
     expect(portrait.geometry).toBe(field);
     show(true, mood);
     expect(portrait.geometry).toBe(detail);
