@@ -71,7 +71,7 @@ def bake(person, size):
         fbo.clear(0, 0, 0, 0)
         p = P['bake']
         put(p, uBake=1.0, uPart=0.0, uShell=0.0, uPlace=(0, 0, 0, 0), uViewProj=np.eye(4), uLightViewProj=np.eye(4), uMap=which,
-            uTone=hexc(lk['tone']), uLipTone=hexc(lk['lip']), uMarks=lk['marks'], uSeed=lk['seed'], uEyeL=pm['eyes'][0]['c'], uLip=pm['lip'], uNose=pm['nose'])
+            uTone=hexc(lk['tone']), uLipTone=hexc(lk['lip']), uMarks=lk['marks'], uSeed=lk['seed'], uEyeL=pm['eyes'][0]['c'], uLip=pm['lip'], uNose=pm['nose'], uCut=lk['cut'])
         person.va(p).render()
         maps.append(tex)
     data, albedo = maps
@@ -146,8 +146,10 @@ def render(job):
             put(p, uPart=part); person.va(p, ib).render()
         p = P['hair']
         put(p, **u, uPart=3.0, uHair=lk['cut'], uFade=lk['fade'], uCurl=lk['curl'], uHairColor=hexc(lk['hair']))
+        ctx.enable(moderngl.BLEND); ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
         for i in range(1, Q['shells'] + 1):
             put(p, uShell=i / Q['shells']); person.va(p).render()
+        ctx.disable(moderngl.BLEND)
         if person.strands:
             put(P['strand'], **u, uHairColor=hexc(lk['hair']))
             person.va(P['strand'], 'strands', person.strands[0]).render()

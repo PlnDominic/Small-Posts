@@ -22,9 +22,9 @@ void main() {
   // beards and brows are thinner than the scalp, and every edge breaks up
   float onFace = step(scalp, max(face, brow));
   float longest = max(uHair.y, max(uHair.z, uHair.w));
-  float thin = mix(0.84, brow > face ? 0.45 : clamp(0.14 + longest * 45.0, 0.0, 0.6), onFace);
-  float edge = cover + (vnoise(vRest * 420.0) - 0.5) * 0.45 + (vnoise(vRest * 1300.0) - 0.5) * 0.3;
-  if (here > smoothstep(0.2, 0.92, edge) * thin || uShell > reach * 1.35) discard;
+  float thin = mix(0.9, brow > face ? 0.85 : clamp(0.4 + longest * 60.0, 0.0, 0.85), onFace);
+  float edge = cover + (vnoise(vRest * 420.0) - 0.5) * 0.18 + (vnoise(vRest * 1300.0) - 0.5) * 0.12;
+  if (here > smoothstep(0.05, 0.8, edge) * thin || uShell > reach * 1.35) discard;
   vec3 N = normalize(vNormal), V = normalize(uCam - vWorld), L = uSunDir;
   float wave = 1.0 + uCurl.y * 0.9 * sin(length(vRest.xz - vec2(0.0, -0.02)) * 620.0 + vnoise(vRest * 60.0) * 3.0);
   vec3 col = linear(uHairColor) * (0.75 + 0.5 * hash13(cell + 5.0)) * wave;
@@ -33,5 +33,6 @@ void main() {
   float wrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
   vec3 hdr = col * (uSunColor * wrap * sh + mix(uGround, uSky, N.y * 0.5 + 0.5) * vAo + uFill1Color * max(dot(N, uFill1Dir), 0.0) + uFill2Color * max(dot(N, uFill2Dir), 0.0)) * depth;
   hdr += (uSunColor * ggx(N, V, L, 0.5, 0.012) * sh + uFill1Color * ggx(N, V, uFill1Dir, 0.5, 0.012)) * depth * wave * 0.6;
-  fragColor = vec4(finish(hdr), 1.0);
+  // drawn see-through toward its edges, so a hairline fades and does not break into dots
+  fragColor = vec4(finish(hdr), smoothstep(0.05, 0.75, edge) * mix(1.0, 0.82, onFace));
 }

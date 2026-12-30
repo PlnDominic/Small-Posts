@@ -207,7 +207,7 @@ export function street(scene: THREE.Scene, seed = 11, city = false): Street {
   scene.add(box(0.5, 0.04, HZ * 2 + 3, '#3a3326', -HX - 0.65, 0.02, 0, false));
   for (const x of [-HX - 0.38, -HX - 0.92]) scene.add(box(0.1, 0.1, HZ * 2 + 3, '#a49a88', x, 0.05, 0));
   // patches of another colour of paint along the wall, one every few paces
-  shuffled(['#4f8b84', '#c9764a', '#e8dfc4', '#7d9a5c', '#d8a93a', '#7a6fa8', '#c2545f'], rand).slice(0, 5).forEach((c, i) => scene.add(block(0.05, 1.9, 3.4 + rand() * 1.6, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3 + jig(1))));
+  shuffled(['#4f8b84', '#c9764a', '#7d9a5c', '#d8a93a', '#7a6fa8', '#c2545f'], rand).slice(0, 5).forEach((c, i) => scene.add(block(0.05, 1.9, 3.4 + rand() * 1.6, plaster(c), FAR + 0.23, 0.95, -HZ + 5 + i * 9.3 + jig(1))));
 
   const signs: [string, string, string, string][] = [
     ['MAAME’S KITCHEN', 'Waakye · Beans · Gari', '#efe0b0', '#8f2a1d'],

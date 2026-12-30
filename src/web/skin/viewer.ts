@@ -205,7 +205,7 @@ async function start() {
       g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
       const p = P.bake;
       g.useProgram(p.p);
-      for (const [n, v] of Object.entries({ uBake: 1, uPart: 0, uShell: 0, uPlace: [0, 0, 0, 0], uViewProj: identity, uLightViewProj: identity, uMap: which, uTone: hex(lk.tone), uLipTone: hex(lk.lip), uMarks: lk.marks, uSeed: lk.seed, uEyeL: person.eyes[0].c, uLip: person.lip, uNose: person.nose })) p.set(n, v);
+      for (const [n, v] of Object.entries({ uBake: 1, uPart: 0, uShell: 0, uPlace: [0, 0, 0, 0], uViewProj: identity, uLightViewProj: identity, uMap: which, uTone: hex(lk.tone), uLipTone: hex(lk.lip), uMarks: lk.marks, uSeed: lk.seed, uEyeL: person.eyes[0].c, uLip: person.lip, uNose: person.nose, uCut: lk.cut })) p.set(n, v);
       draw(p, mesh(person, lod), top(lod).body);
       draw(p, mesh(person, lod), top(lod).eyes);
       g.deleteFramebuffer(f);
@@ -309,7 +309,9 @@ async function start() {
       use(P.skin, { uShell: 0, uAlbedo: 0, uData: 1, uSss: [s.radius, s.intensity, s.transmission, s.specular], uSssColor: s.colour, uThickness: s.thickness, uSweat: pane.sweat, uTime: state.time, uKit1: hex(kit[0]), uKit2: hex(kit[1]), uKit3: hex(kit[2]), uKit4: hex(kit[3]), uIris: hex(lk.iris) });
       for (const [part, d] of [[0, t.body], [1, t.eyes], [2, t.lashes]] as const) { P.skin.set('uPart', part); draw(P.skin, m, d); }
       use(P.hair, { uPart: 3, uHair: lk.cut, uFade: lk.fade, uCurl: lk.curl, uHairColor: hex(lk.hair) });
+      gl!.enable(gl!.BLEND); gl!.blendFuncSeparate(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA, gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
       for (let i = 1; i <= shells; i++) { P.hair.set('uShell', i / shells); draw(P.hair, m, t.hair); }
+      gl!.disable(gl!.BLEND);
       const l = locks(a.person);
       if (l) { use(P.strand, { uHairColor: hex(lk.hair) }); draw(P.strand, l.attrs, l.draw); }
     }

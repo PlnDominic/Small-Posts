@@ -6,6 +6,7 @@ uniform vec3 uTone;        // base skin colour, sRGB
 uniform vec3 uLipTone;
 uniform vec4 uMarks;       // freckles, stubble, scar, lines (age)
 uniform float uSeed;
+uniform vec4 uCut;         // length of the hair on the scalp, moustache, goatee and beard; 0 is shaved
 uniform vec3 uEyeL;
 uniform vec3 uLip;
 uniform vec3 uNose;
@@ -16,7 +17,7 @@ float segment(vec3 p, vec3 a, vec3 b) { vec3 ab = b - a; return length(p - a - a
 void main() {
   vec3 p = vRest, q = p + uSeed;
   vec3 pm = vec3(abs(p.x), p.y, p.z);
-  float lips = smoothstep(0.5, 0.75, vM0.x), nose = vM0.y, cheek = vM0.z, forehead = vM0.w;
+  float lips = smoothstep(0.35, 0.9, vM0.x), nose = vM0.y, cheek = vM0.z, forehead = vM0.w;
   float ear = vM1.x, bag = vM1.y, brow = vM1.z, scalp = vM1.w;
   float beard = max(vM2.x, max(vM2.y, vM2.z)), neck = vM2.w;
 
@@ -32,16 +33,22 @@ void main() {
   float lipLine = smoothstep(0.0012, 0.0, abs(p.y - uLip.y)) * smoothstep(0.03, 0.022, abs(p.x)) * step(uLip.z - 0.02, p.z);
   float ridge = vnoise(vec3(p.x * 1500.0, p.y * 260.0, p.z * 600.0));
   float lower = smoothstep(0.001, -0.003, p.y - uLip.y);
-  vec3 lip = mix(uLipTone * 0.84, uLipTone * vec3(1.02, 1.0, 1.0), lower) * (0.9 + 0.2 * ridge);
-  col = mix(col, lip, lips * 0.8);
-  col *= 1.0 - lipLine * 0.45;
+  // lips sit close to the colour of the face, a little darker above than below
+  vec3 lipBase = mix(uTone, uLipTone, 0.6);
+  vec3 lip = mix(lipBase * 0.86, lipBase * vec3(1.02, 1.0, 1.0), lower) * (0.93 + 0.14 * ridge);
+  col = mix(col, lip, lips * 0.75);
+  col *= 1.0 - lipLine * 0.4;
+  // the fold of the upper lid
+  float fromEye = pm.x - uEyeL.x;
+  float fold_ = smoothstep(0.0022, 0.0, abs(p.y - (uEyeL.y + 0.0112 - 14.0 * fromEye * fromEye))) * smoothstep(0.021, 0.013, abs(fromEye)) * step(uEyeL.z, p.z);
+  col *= 1.0 - fold_ * 0.22;
 
   // pores: small pits, closer set on the nose and inner cheeks
   vec2 pore = cells(q * 720.0);
   float pit = smoothstep(0.42, 0.12, pore.x) * step(0.35, pore.y) * (1.0 - lips) * (0.5 + 0.9 * max(nose, cheek) + 0.3 * forehead);
   col *= 1.0 - pit * 0.10;
   float height = 0.5 - pit * 0.22 + (vnoise(q * 1600.0) - 0.5) * 0.12 + (fbm(q * 240.0) - 0.5) * 0.18;
-  height += (ridge - 0.5) * 0.5 * lips - lipLine * 0.4;
+  height += (ridge - 0.5) * 0.5 * lips - lipLine * 0.4 - fold_ * 0.45;
 
   // the fine lines a face folds along
   float lines = uMarks.w;
@@ -65,22 +72,25 @@ void main() {
 
   // brows and stubble as separate short hairs
   float stroke = smoothstep(0.45, 0.75, vnoise(vec3((abs(p.x) - p.y * 1.6) * 1300.0, p.y * 420.0, p.z * 420.0)));
-  float browHair = smoothstep(0.35, 0.9, brow + (vnoise(q * 700.0) - 0.5) * 0.4) * (0.35 + 0.65 * stroke) * (1.0 - scar);
-  col = mix(col, vec3(0.055, 0.040, 0.034), browHair * 0.75);
+  float browHair = smoothstep(0.15, 0.95, brow + (vnoise(q * 700.0) - 0.5) * 0.18) * (0.65 + 0.35 * stroke) * (1.0 - scar);
+  col = mix(col, vec3(0.055, 0.040, 0.034), browHair * 0.6);
   float dots = smoothstep(0.55, 0.8, vnoise(q * 1350.0));
   float stubble = beard * uMarks.y;
   col = mix(col, col * vec3(0.55, 0.53, 0.55), stubble * (0.3 + 0.7 * dots));
-  col = mix(col, vec3(0.045, 0.034, 0.030), smoothstep(0.3, 0.75, scalp + (vnoise(q * 300.0) - 0.5) * 0.4) * (0.7 + 0.3 * vnoise(q * 900.0)));
+  // a soft shadow of colour under any grown hair, so its edges fade into the skin
+  float grown = max(vM2.x * step(0.00001, uCut.y), max(vM2.y * step(0.00001, uCut.z), vM2.z * step(0.00001, uCut.w))) * (1.0 - lips);
+  col = mix(col, vec3(0.05, 0.038, 0.032), smoothstep(0.1, 0.95, grown) * 0.6);
+  col = mix(col, vec3(0.045, 0.034, 0.030), smoothstep(0.15, 0.95, scalp + (vnoise(q * 300.0) - 0.5) * 0.15) * (0.7 + 0.3 * vnoise(q * 900.0)));
 
-  float rough = 0.55;
-  rough = mix(rough, 0.51, forehead);
-  rough = mix(rough, 0.45, smoothstep(0.1, 0.7, nose));
-  rough = mix(rough, 0.52, cheek * 0.6);
-  rough = mix(rough, 0.42, lips);
-  rough = mix(rough, 0.62, neck);
+  float rough = 0.66;
+  rough = mix(rough, 0.63, forehead);
+  rough = mix(rough, 0.56, smoothstep(0.1, 0.7, nose));
+  rough = mix(rough, 0.65, cheek * 0.6);
+  rough = mix(rough, 0.5, lips);
+  rough = mix(rough, 0.68, neck);
   rough += (fbm(q * 160.0) - 0.5) * 0.14 + pit * 0.12;
 
-  float spec = 1.0 - pit * 0.55 - stubble * 0.3 + lips * 0.15;
+  float spec = 0.72 - pit * 0.4 - stubble * 0.25 + lips * 0.12;
   float thick = 1.0;
   thick = mix(thick, 0.12, ear);
   thick = mix(thick, 0.4, smoothstep(0.25, 0.8, nose) * smoothstep(0.004, 0.012, abs(p.x)));

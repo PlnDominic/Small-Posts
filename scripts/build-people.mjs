@@ -102,6 +102,28 @@ function build(name, targets, female, budget) {
   const eyes = [joint('eye.L'), joint('eye.R')];
   const floor = Math.min(...groups.body.flat().map((i) => pos[i][1]));
   const top = Math.max(...groups.body.flat().map((i) => pos[i][1]));
+  // a boot over each foot: slices from heel to toe pushed out to one rounded outline, so no toes show
+  for (const foot of [13, 16]) {
+    const ids = [...new Set(groups.body.flat())].filter((v) => [...influence[v]].sort((a, b) => b[1] - a[1])[0]?.[0] === foot && pos[v][1] < floor + 0.95);
+    const back = Math.min(...ids.map((v) => pos[v][2])), front = Math.max(...ids.map((v) => pos[v][2])), N = 8;
+    const slices = Array.from({ length: N }, () => []);
+    for (const v of ids) slices[Math.min(N - 1, Math.floor(((pos[v][2] - back) / (front - back)) * N))].push(v);
+    const outline = slices.map((_, i) => {
+      const near = [...(slices[i - 1] ?? []), ...slices[i], ...(slices[i + 1] ?? [])];
+      const xs = near.map((v) => pos[v][0]), ys = near.map((v) => pos[v][1]);
+      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, w: (Math.max(...xs) - Math.min(...xs)) / 2, top: Math.max(...ys) - floor };
+    });
+    const ease = (t) => Math.min(1, Math.max(0, t)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, t)));
+    for (const v of ids) {
+      const u = ((pos[v][2] - back) / (front - back)) * (N - 1), i = Math.min(N - 2, Math.floor(u)), f = u - i;
+      const mix = (k) => outline[i][k] * (1 - f) + outline[i + 1][k] * f;
+      const toe = ease((u / (N - 1) - 0.72) / 0.28), w = mix('w') * (0.94 - 0.4 * toe * toe), high = Math.max(0.3, mix('top')) * (0.94 - 0.2 * toe);
+      const cy = high * 0.42, dx = (pos[v][0] - mix('x')) / w, dy = (pos[v][1] - floor - cy) / (high - cy), d = Math.hypot(dx, dy) || 1;
+      const keep = ease((pos[v][1] - floor - 0.6) / 0.35); // the ankle keeps its own shape
+      const bx = mix('x') + (dx / d) * w, by = floor + Math.max(0, cy + (dy / d) * (dy > 0 ? high - cy : cy * 1.25));
+      pos[v] = [bx * (1 - keep) + pos[v][0] * keep, by * (1 - keep) + pos[v][1] * keep, pos[v][2] - 0.08 * toe * toe];
+    }
+  }
   const head = joints[4];
   const tris = [];
   for (const f of groups.body) for (let i = 2; i < f.length; i++) tris.push([f[0], f[i - 1], f[i]]);

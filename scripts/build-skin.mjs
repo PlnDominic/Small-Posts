@@ -42,13 +42,29 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const both = (n, a) => [[n.replace('?', 'l'), a], [n.replace('?', 'r'), a]];
 const base = (muscle, weight) => [['macrodetails/african-male-young', 1], ['macrodetails/universal-male-young-maxmuscle-averageweight', muscle], ['macrodetails/universal-male-young-averagemuscle-maxweight', weight]];
 const PEOPLE = [
-  { id: 'kwame', shape: [...base(0.65, 0.05), ['head/head-square', 0.8], ['chin/chin-width-incr', 0.7], ['chin/chin-bones-incr', 0.6], ['nose/nose-width2-incr', 0.5], ['nose/nose-flaring-incr', 0.4], ['forehead/forehead-scale-vert-incr', 0.2], ...both('cheek/?-cheek-bones-incr', 0.4), ['neck/neck-scale-horiz-incr', 0.5]] },
-  { id: 'yaw', shape: [...base(0.45, 0), ['head/head-oval', 0.9], ['nose/nose-width1-decr', 0.5], ['nose/nose-scale-vert-incr', 0.5], ['chin/chin-height-incr', 0.3], ['mouth/mouth-lowerlip-volume-incr', 0.3], ['mouth/mouth-scale-horiz-decr', 0.3], ['chin/chin-width-decr', 0.4], ...both('ears/?-ear-scale-incr', 0.5), ['neck/neck-scale-vert-incr', 0.4]] },
-  { id: 'kofi', shape: [...base(0.35, 0.45), ['head/head-round', 1], ['head/head-fat-incr', 0.5], ...both('cheek/?-cheek-volume-incr', 0.35), ['nose/nose-width3-incr', 0.6], ['nose/nose-scale-vert-decr', 0.4], ['mouth/mouth-scale-horiz-incr', 0.5], ['mouth/mouth-upperlip-volume-incr', 0.5], ['chin/chin-height-decr', 0.4], ['forehead/forehead-scale-vert-decr', 0.3]] },
-  { id: 'ebo', strands: { length: 0.034, radius: 0.0036, spacing: 0.0095, droop: 0.12, ridge: 0.28, plies: 2 }, shape: [...base(0.3, 0), ['head/head-rectangular', 0.85], ['head/head-scale-vert-incr', 0.35], ['forehead/forehead-scale-vert-incr', 0.55], ['nose/nose-hump-incr', 0.45], ['nose/nose-scale-depth-incr', 0.4], ['nose/nose-width1-decr', 0.3], ['chin/chin-prominent-incr', 0.4], ...both('cheek/?-cheek-volume-decr', 0.5), ...both('ears/?-ear-wing-incr', 0.5)] },
-  { id: 'kojo', strands: { length: 0.11, radius: 0.0043, spacing: 0.012, droop: 0.42, ridge: 0.12, plies: 3 }, shape: [...base(0.55, 0), ['head/head-diamond', 0.75], ['head/head-invertedtriangular', 0.35], ...both('cheek/?-cheek-bones-incr', 0.9), ...both('cheek/?-cheek-volume-decr', 0.4), ['chin/chin-prognathism-incr', 0.3], ['nose/nose-base-down', 0.3], ['nose/nose-width2-incr', 0.3], ['mouth/mouth-lowerlip-volume-incr', 0.6], ['mouth/mouth-upperlip-volume-incr', 0.35], ['eyebrows/eyebrows-trans-down', 0.4]].map(([f, a]) => [f, a]) },
+  { id: 'kwame', shape: [...base(0.65, 0.05), ['head/head-square', 0.8], ['chin/chin-width-incr', 0.7], ['chin/chin-bones-incr', 0.6], ['nose/nose-width2-incr', 0.5], ['nose/nose-flaring-incr', 0.4], ...both('cheek/?-cheek-bones-incr', 0.4), ['neck/neck-scale-horiz-incr', 0.5]] },
+  { id: 'yaw', shape: [...base(0.45, 0), ['head/head-oval', 0.9], ['nose/nose-width1-decr', 0.5], ['nose/nose-scale-vert-incr', 0.5], ['chin/chin-height-incr', 0.3], ['chin/chin-width-decr', 0.4], ...both('ears/?-ear-scale-incr', 0.5), ['neck/neck-scale-vert-incr', 0.4]] },
+  { id: 'kofi', shape: [...base(0.35, 0.45), ['head/head-round', 1], ['head/head-fat-incr', 0.5], ...both('cheek/?-cheek-volume-incr', 0.35), ['nose/nose-width3-incr', 0.6], ['nose/nose-scale-vert-decr', 0.4], ['chin/chin-height-decr', 0.4]] },
+  { id: 'ebo', strands: { length: 0.034, radius: 0.0036, spacing: 0.0095, droop: 0.12, ridge: 0.28, plies: 2 }, shape: [...base(0.3, 0), ['head/head-rectangular', 0.85], ['nose/nose-hump-incr', 0.45], ['nose/nose-scale-depth-incr', 0.4], ['nose/nose-width1-decr', 0.3], ['chin/chin-prominent-incr', 0.4], ...both('cheek/?-cheek-volume-decr', 0.5), ...both('ears/?-ear-wing-incr', 0.5)] },
+  { id: 'kojo', strands: { length: 0.11, radius: 0.0043, spacing: 0.012, droop: 0.42, ridge: 0.12, plies: 3 }, shape: [...base(0.55, 0), ['head/head-diamond', 0.75], ['head/head-invertedtriangular', 0.35], ...both('cheek/?-cheek-bones-incr', 0.9), ...both('cheek/?-cheek-volume-decr', 0.4), ['nose/nose-base-down', 0.3], ['nose/nose-width2-incr', 0.3], ['eyebrows/eyebrows-trans-down', 0.4]].map(([f, a]) => [f, a]) },
 ];
-for (const p of PEOPLE) p.shape.push(['mouth/mouth-scale-depth-decr', 0.45], ['mouth/mouth-lowerlip-volume-decr', 0.15]);
+// MakeHuman's starting face reads far too full in the mouth, tall in the forehead and sleepy in the eyes.
+// Each player gets his own amounts, so that no two mouths or pairs of eyes match.
+const FIT = {
+  //       mouth: back, wider, thinner, upper, lower | head: forehead, height | eyes: open, size, apart
+  kwame: { mouth: [0.3, 0.45, 0.2, 0.35, 0.55], head: [0.55, 0.3], eyes: [0.65, 0.1, 0] },
+  yaw: { mouth: [0.35, 0.45, 0.25, 0.3, 0.3], head: [0.6, 0.45], eyes: [0.9, 0.25, -0.2] },
+  kofi: { mouth: [0.25, 0.3, 0.1, 0.2, 0.4], head: [0.4, 0.15], eyes: [0.5, 0, 0.25] },
+  ebo: { mouth: [0.35, 0.5, 0.2, 0.25, 0.35], head: [0.75, 0.55], eyes: [0.75, -0.05, 0.1] },
+  kojo: { mouth: [0.4, 0.4, 0.2, 0.35, 0.65], head: [0.5, 0.3], eyes: [0.8, 0.2, -0.1] },
+};
+for (const p of PEOPLE) {
+  const { mouth: [back, wide, thin, upper, lower], head: [brow, tall], eyes: [open, size, apart] } = FIT[p.id];
+  p.shape.push(['mouth/mouth-scale-depth-decr', 0.45], ['mouth/mouth-trans-backward', back], ['mouth/mouth-scale-horiz-incr', wide + 0.4], ['mouth/mouth-upperlip-width-incr', wide], ['mouth/mouth-lowerlip-width-incr', wide + 0.2], ['mouth/mouth-cupidsbow-incr', 0.8], ['mouth/mouth-scale-vert-decr', thin],
+    ['mouth/mouth-upperlip-volume-decr', upper], ['mouth/mouth-lowerlip-volume-decr', lower], ['forehead/forehead-scale-vert-decr', brow], ['head/head-scale-vert-decr', tall],
+    ...both('eyes/?-eye-height2-incr', open), ...both('eyes/?-eye-height1-incr', open * 0.5), ...both('eyes/?-eye-height3-incr', open * 0.4),
+    ...both(size < 0 ? 'eyes/?-eye-scale-decr' : 'eyes/?-eye-scale-incr', Math.abs(size)), ...both(apart < 0 ? 'eyes/?-eye-trans-in' : 'eyes/?-eye-trans-out', Math.abs(apart)));
+}
 for (const p of PEOPLE) p.shape = p.shape.filter(([f]) => { const ok = fs.existsSync(path.join(data, 'targets', f + '.target')); if (!ok) console.log('missing target', f); return ok; });
 
 const joint = (pos, bone, end = 'head') => {
@@ -141,7 +157,7 @@ const masks = verts.map((_, i) => {
   ) * (1 - ear) : 0;
   const below = p[1] - lipMid[1], depth = p[2] - noseTip[2];
   const jaw = headish ? smooth(0.06, -0.1, below + 0.5 * smooth(0.25, 0.75, x) * -1) * smooth(-0.95, -0.7, below) * smooth(-1.75, -1.35, depth) * (1 - lips) : 0;
-  const mustache = headish ? smooth(0.04, 0.1, below) * smooth(noseTip[1] - lipMid[1] - 0.05, noseTip[1] - lipMid[1] - 0.12, below) * smooth(0.36, 0.26, x) * smooth(-0.75, -0.5, depth) * (1 - lips) : 0;
+  const mustache = headish ? smooth(0.04, 0.1, below) * smooth(noseTip[1] - lipMid[1] - 0.05, noseTip[1] - lipMid[1] - 0.12, below) * smooth(0.36, 0.26, x) * smooth(-0.75, -0.5, depth) * (1 - smooth(0.55, 0.85, Math.max(R.upper[i], R.lower[i]))) : 0;
   const goatee = headish ? smooth(-0.08, -0.16, below) * smooth(-0.85, -0.65, below) * smooth(0.34, 0.24, x) * smooth(-0.9, -0.6, depth) * (1 - lips) : 0;
   const neck = under(bone, 'neck01') && !under(bone, 'head') ? 1 : 0;
   // kit: 0.5 is the hem, so the edge stays a clean line however the triangles fall
@@ -303,6 +319,52 @@ function strands(mesh, normal, f0, o, seed) {
   return out;
 }
 
+/**
+ * A boot over each foot: every slice from heel to toe is pushed out to one rounded outline with a
+ * flat sole, so the toes and the gaps between them are gone.
+ */
+function boots(pos) {
+  const ground = Math.min(...groups.body.flat().map((c) => pos[c[0]][1]));
+  for (const side of [1, -1]) {
+    const ids = pos.map((_, v) => v).filter((v) => masks[v][15] > 0.5 && pos[v][0] * side > 0 && pos[v][1] < ground + 0.95);
+    if (!ids.length) continue;
+    const range = (k) => [Math.min(...ids.map((v) => pos[v][k])), Math.max(...ids.map((v) => pos[v][k]))];
+    const [back, front] = range(2), N = 12, slices = Array.from({ length: N }, () => []);
+    const at = (v) => Math.min(N - 1, Math.floor(((pos[v][2] - back) / (front - back)) * N));
+    for (const v of ids) slices[at(v)].push(v);
+    const shape = slices.map((list, i) => {
+      const near = [...list, ...(slices[i - 1] ?? []), ...(slices[i + 1] ?? [])];
+      const xs = near.map((v) => pos[v][0]), ys = near.map((v) => pos[v][1]);
+      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, w: (Math.max(...xs) - Math.min(...xs)) / 2, top: Math.max(...ys) - ground };
+    });
+    for (const v of ids) {
+      const u = clamp((pos[v][2] - back) / (front - back)) * (N - 1), i = Math.min(N - 2, Math.floor(u)), f = u - i;
+      const mix = (k) => shape[i][k] * (1 - f) + shape[i + 1][k] * f;
+      const toe = smooth(0.72, 1, u / (N - 1)), w = mix('w') * (0.92 - 0.45 * toe * toe), top = Math.max(0.3, mix('top')) * (0.92 - 0.2 * toe);
+      const cy = top * 0.42, dx = (pos[v][0] - mix('x')) / w, dy = (pos[v][1] - ground - cy) / (top - cy);
+      const d = Math.hypot(dx, dy) || 1, keep = smooth(0.6, 0.95, pos[v][1] - ground); // the ankle keeps its own shape
+      const bx = mix('x') + (dx / d) * w, by = ground + Math.max(0, cy + (dy / d) * (dy > 0 ? top - cy : cy * 1.25));
+      pos[v] = [bx * (1 - keep) + pos[v][0] * keep, by * (1 - keep) + pos[v][1] * keep, pos[v][2] - 0.1 * toe * toe];
+    }
+  }
+}
+
+/**
+ * MakeHuman's own shapes move a lip by a few millimetres at most, which is not enough here. So the
+ * lips are pressed toward the line between them, by each player's own amounts, and eased back.
+ */
+function lipHeight(pos, [, , , upper, lower]) {
+  const weight = R.upper.map((w, i) => Math.max(w, R.lower[i]));
+  const core = pos.map((_, v) => v).filter((v) => weight[v] > 0.6);
+  const mid = core.reduce((s, v) => s + pos[v][1] / core.length, 0);
+  for (let v = 0; v < weight.length; v++) {
+    const w = smooth(0.04, 0.55, weight[v]);
+    if (!w || Math.abs(pos[v][1] - mid) > 0.3) continue;
+    const below = pos[v][1] < mid, k = below ? 0.2 + lower * 0.25 : 0.16 + upper * 0.3;
+    pos[v] = [pos[v][0], mid + (pos[v][1] - mid) * (1 - k * w), pos[v][2] - (below ? 0.035 : 0.02) * w];
+  }
+}
+
 // ---- write ----
 const chunks = [];
 let at = 0;
@@ -333,6 +395,8 @@ for (const [index, person] of PEOPLE.entries()) {
       ids.forEach((v, i) => (shaped[v] = moved[i]));
     }
   }
+  lipHeight(shaped, FIT[person.id].mouth);
+  boots(shaped);
   const hi = subdivide(shaped, masks, loFaces);
   const out = { id: person.id };
   for (const [name, mesh, fs_] of [['lo', { pos: shaped, extra: masks }, loFaces], ['hi', hi, hi.faces]]) {

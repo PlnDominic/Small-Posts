@@ -31,3 +31,12 @@ About 60 sharp photos around the head (three heights) in flat light, plus front,
 three-quarter references with a neutral face; written consent stating use in a public game and the
 right to withdraw. Then photogrammetry, retopology onto this mesh so the UVs match, texture
 projection, and baking of normal, occlusion, height and colour with lighting removed.
+
+## Face pass (30th December 2026)
+
+- Mouths: MakeHuman's shapes move a lip only a few millimetres, so `lipHeight` in `scripts/build-skin.mjs` presses the lips to a natural height, per player. Lip colour sits closer to the face.
+- Eyes opened, with a painted lid crease; foreheads and heads shortened; each player has his own amounts (`FIT`).
+- Hair: edges are drawn see-through instead of breaking into dots, brows and moustaches are solid and meet in the middle.
+- Dry skin is less shiny, so sweat makes the difference.
+- Boots over every foot, in the test scene (`boots`) and in the game's figures (`scripts/build-people.mjs`).
+- Still short of photo real: the same limits as above apply. Compare with `review/skin/faces-before-after.jpg` in the project folder.
