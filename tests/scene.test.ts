@@ -181,7 +181,7 @@ it('gives Kudom the Tetteh preset and every roster member a different face', () 
   expect(AVATARS[avatarIndex(squad[0])].title).toBe('Tetteh');
   expect(squad.map(c => AVATARS[avatarIndex(c)].title)).toEqual([
     'Tetteh', 'Kweku', 'Nii', 'Kobby', 'Kofi', 'Mensah',
-    'Ben', 'Anokye', 'Suncity', 'Richie', 'Cyrus', 'Damptey',
+    'Ben', 'Anokye', 'Suncity', 'Richie', 'Kojo', 'Damptey',
   ]);
   expect(new Set(squad.map(avatarIndex)).size).toBe(12);
   expect(squad.map(c => c.name)).toEqual(Array.from({ length: 12 }, (_, i) => defaults(i).name));

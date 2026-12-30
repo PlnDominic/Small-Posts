@@ -22,7 +22,7 @@ export const PLAYERS = SQUAD * 2;
 /** Where a player's starting look is kept. */
 export const lookIndex = (team: number, who: number) => team * SQUAD + who;
 // Assign by roster identity so a transfer or substitution never changes the look.
-const rosterAvatar = [2, 0, 13, 3, 16, 1, 6, 10, 8, 9, 7, 11];
+const rosterAvatar = [2, 0, 13, 3, 16, 1, 6, 10, 8, 9, 12, 11];
 export function defaults(i: number): Custom {
   const { build, hair, face, skin, boots } = AVATARS[rosterAvatar[i]];
   return { name: NAMES[i], number: [10, 7, 4, 8, 3, 12, 9, 11, 5, 6, 2, 14][i],
@@ -87,21 +87,25 @@ function previousLook(i: number) {
   };
 }
 
-const KEY = 'small-poles-squad-12-v3';
+const KEY = 'small-poles-squad-12-v4';
 export function loadSquad(): Custom[] {
-  let saved: unknown[] = [], version = 3;
+  let saved: unknown[] = [], version = 4;
   try {
-    const current = localStorage.getItem(KEY);
-    const prior = current ?? localStorage.getItem('small-poles-squad-12-v2');
-    version = current !== null ? 3 : prior !== null ? 2 : 1;
-    const x = JSON.parse(prior ?? localStorage.getItem('small-poles-squad-12') ?? '[]');
-    if (Array.isArray(x)) saved = x;
+    for (const key of [KEY, 'small-poles-squad-12-v3', 'small-poles-squad-12-v2', 'small-poles-squad-12']) {
+      const data = localStorage.getItem(key);
+      if (data !== null) {
+        const x = JSON.parse(data);
+        if (Array.isArray(x)) saved = x;
+        break;
+      }
+      version--;
+    }
   } catch { /* no storage here */ }
   return Array.from({ length: PLAYERS }, (_, i) => {
     const raw = saved[i];
-    if (version === 3 || !raw || typeof raw !== 'object') return clean(raw, i);
-    // The previous roster cycled through the first five presets.
-    const old = version === 2 ? AVATARS[i % 5] : previousLook(i);
+    if (version === 4 || (version === 3 && i !== 10) || !raw || typeof raw !== 'object') return clean(raw, i);
+    // Anokye wore Cyrus in v3. The v2 roster cycled through the first five presets.
+    const old = version === 3 ? AVATARS[7] : version === 2 ? AVATARS[i % 5] : previousLook(i);
     const player = clean({ ...old, ...raw }, i);
     const unchanged = (['build', 'hair', 'face', 'skin', 'boots'] as const).every(key => player[key] === old[key]);
     if (!unchanged) return player;

@@ -58,3 +58,19 @@ it('replaces repeated v2 defaults while retaining custom looks and kit edits', (
     expect(avatarIndex(loadSquad()[0])).toBe(0);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('updates Anokye to Kojo once and respects later preset choices', () => {
+  const old = Array.from({ length: PLAYERS }, (_, i) => defaults(i));
+  Object.assign(old[10], AVATARS[7], { jersey: 14, number: 22 });
+  const store = new Map([['small-poles-squad-12-v3', JSON.stringify(old)]]);
+  vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: store.set.bind(store) });
+  try {
+    const players = loadSquad();
+    expect(players[10]).toMatchObject({ name: 'Anokye', jersey: 14, number: 22 });
+    expect(AVATARS[avatarIndex(players[10])].title).toBe('Kojo');
+    expect(players[7]).toEqual(old[7]);
+    Object.assign(players[10], AVATARS[7]);
+    saveSquad(players);
+    expect(avatarIndex(loadSquad()[10])).toBe(7);
+  } finally { vi.unstubAllGlobals(); }
+});
