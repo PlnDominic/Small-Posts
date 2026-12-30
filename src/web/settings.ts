@@ -47,6 +47,7 @@ export const OPTIONS = {
   crowd: o('Crowd and drum', 'The murmur and hand drum while you play.', onOff),
   music: o('Menu music', 'A highlife tune on the menus, made for this game.', onOff),
   // controls
+  assist: o('Play', 'Assisted aims passes and shots and keeps the ball close. Manual is all your own thumbs.', [[1, 'Assisted'], [0, 'Manual']], 'choices'),
   buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),
   reports: o('Crash reports', 'If the game breaks, send what broke. No name, nothing about you.', onOff),
   side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']], 'choices'),
@@ -58,7 +59,7 @@ export const SECTIONS = {
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   display: ['theme', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'music', 'crowd'],
-  controls: ['buttons', 'side', 'reports'],
+  controls: ['assist', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 
 // what each ready-made set of rules chooses (as positions in the lists above)
@@ -70,7 +71,7 @@ const PRESETS: Partial<Record<Key, number>>[] = [
 const SAVED = 'small-poles-settings';
 const pick = Object.fromEntries(Object.keys(OPTIONS).map((k) => [k, 0])) as Record<Key, number>;
 for (const k of Object.keys(pick) as Key[]) pick[k] = OPTIONS[k].start;
-pick.level = 1; // the area boys
+pick.level = 0; // small boys to begin with
 
 /** Anything odd that is read back is ignored. */
 export function load() {
@@ -80,6 +81,8 @@ export function load() {
       const n = saved?.[k];
       if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < OPTIONS[k].list.length) pick[k] = n as number;
     }
+    // the opponents everyone started with were too strong: a choice saved before assisted play came starts again
+    if (saved.level === 1 && saved.assist === undefined) pick.level = 0;
     // choices made before the sliders
     if (saved.loud === undefined && (saved.sound === 1 || saved.volume === 2)) pick.loud = 0;
     else if (saved.loud === undefined && saved.volume === 1) pick.loud = 5;

@@ -93,6 +93,8 @@ function wear() {
 }
 function apply() {
   theme();
+  // changed from the pause screen: it counts at once (an online guest only draws the host's match)
+  if (net?.role !== 'guest') state.rules = { ...state.rules, assist: num('assist') === 1 };
   dressSides();
   view?.setBall(num('ball'));
   view?.setZoom(num('camera'));
@@ -117,7 +119,7 @@ const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
     ...rules, goalsToWin: num('goals'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'), poles: num('poles'),
-    keeper, noKeeper: !keeper, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
+    keeper, noKeeper: !keeper, assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
 

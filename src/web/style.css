@@ -55,11 +55,11 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; }
 #pad { width: 138px; height: 138px; display: grid; place-items: center; touch-action: none; pointer-events: auto; }
 #ring { width: 128px; height: 128px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(16,26,51,.22); display: grid; place-items: center; pointer-events: none; }
 #knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.82); border: 6px solid rgba(79,157,255,.8); }
-.actions { position: relative; width: 156px; height: 156px; pointer-events: auto; flex: none; }
-.actions button { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); background: rgba(16,26,51,.34); font-weight: 800; font-size: 13px; text-shadow: 0 1px 3px #000; touch-action: none; }
-#shoot { right: 0; top: 14px; width: 84px; height: 84px; }
-#pass { right: 34px; bottom: 0; width: 66px; height: 66px; }
-#through { left: 0; top: 50px; width: 66px; height: 66px; }
+.actions { position: relative; width: 190px; height: 186px; pointer-events: auto; flex: none; }
+.actions button { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); background: rgba(16,26,51,.34); font-weight: 800; font-size: 15px; text-shadow: 0 1px 3px #000; touch-action: none; }
+#shoot { right: 0; top: 10px; width: 100px; height: 100px; }
+#pass { right: 50px; bottom: 0; width: 80px; height: 80px; }
+#through { left: 0; top: 48px; width: 80px; height: 80px; }
 #through.off { opacity: .35; }
 /* a held kick: the button glows and a ring outside it fills; the bar sits above the thumb */
 .actions button { --charge: 0; --glow: #ffc21a; }
@@ -110,10 +110,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
   #map { max-width: 92px; opacity: .85; }
   #controls { padding: 0 14px 8px; }
   #pad { width: 124px; height: 124px; } #ring { width: 116px; height: 116px; }
-  .actions { width: 140px; height: 140px; }
-  #shoot { width: 76px; height: 76px; top: 12px; }
-  #pass { width: 60px; height: 60px; right: 30px; }
-  #through { width: 60px; height: 60px; top: 44px; }
+  .actions { width: 176px; height: 170px; }
+  #shoot { width: 96px; height: 96px; top: 10px; }
+  #pass { width: 76px; height: 76px; right: 48px; bottom: -4px; }
+  #through { width: 76px; height: 76px; top: 40px; }
   #banner { top: 26%; }
 }
 

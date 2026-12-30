@@ -13,6 +13,7 @@ export const rules = {
   penalty: 0, // 0: free kick only; else how far out a penalty is taken (15 feet is 15.2)
   keeper: false, // on: the back player of each side may stand in goal and dive
   gutter: true, // ball in the gutter: other side kicks it back in
+  assist: false, // passes, control and shots helped along for people (the game turns it on unless you choose Manual)
   halfTime: true, // a break when half the time is gone, to rest and change players
 };
 export type Rules = typeof rules;
