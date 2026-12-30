@@ -285,3 +285,8 @@ players use all of them.
 Game modes, two tiles. With a keeper: from the spot, you shoot and then you keep (hold the stick up or
 down and press Dive). Open goal: no keeper, from far out, where the strike has to be weighted near half
 power. Five kicks each, then one each until it is settled.
+
+## League season
+
+Game modes. You and the seven cup sides each meet once, seven matches, three points for a win (no
+draws: next goal wins at dark). The table and fixtures are kept on the phone.

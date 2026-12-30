@@ -20,6 +20,7 @@ import { createInput } from './input';
 import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
 import { music, footsteps, groundOf } from './music';
+import { newLeague, record as recordDay, table, opponent as leagueRival, over as seasonOver, day as matchDay, readLeague, DAYS, type League } from '../game/league';
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { load, cycle, reset, value, num, label, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
@@ -61,10 +62,17 @@ let cup: Cup | null = null, cupMatch = false;
 const CUP = 'small-poles-cup';
 try { cup = readCup(JSON.parse(localStorage.getItem(CUP) ?? 'null')); } catch { /* none saved */ }
 const keepCup = () => { try { localStorage.setItem(CUP, JSON.stringify(cup)); } catch { /* kept for this visit only */ } };
-const teamName = (team: number) => (team === 1 && cupMatch && opponent(cup!) !== null ? SIDES[opponent(cup!)!]!.name : kits[team].name).toUpperCase();
+// the league season, kept the same way
+let league: League | null = null, leagueMatch = false;
+const LEAGUE = 'small-poles-league';
+try { league = readLeague(JSON.parse(localStorage.getItem(LEAGUE) ?? 'null')); } catch { /* none saved */ }
+const keepLeague = () => { try { localStorage.setItem(LEAGUE, JSON.stringify(league)); } catch { /* kept for this visit only */ } };
+/** The invented side you are up against in a cup or league match. */
+const rivalSide = () => (cupMatch ? opponent(cup!) : leagueMatch ? leagueRival(league!) : null);
+const teamName = (team: number) => { const n = team === 1 ? rivalSide() : null; return (n !== null ? SIDES[n]!.name : kits[team]!.name).toUpperCase(); };
 function dressSides() {
   const mine = KITS[num('kit')];
-  const side = cupMatch ? SIDES[opponent(cup!)!] : null;
+  const n = rivalSide(), side = n !== null ? SIDES[n] : null;
   kits = [mine, theirKit(mine, side ? side.kit : num('rival'), surprise)];
   wear();
 }
@@ -120,7 +128,7 @@ const STEP = 1 / 60;
 function lineUp() {
   lesson = null; practice = null; shootout = null; $('game').classList.remove('pens'); view?.setPenalty(null);
   opened = false; talkUntil = 0; hush();
-  if (cupMatch) { cupMatch = false; dressSides(); }
+  if (cupMatch || leagueMatch) { cupMatch = leagueMatch = false; dressSides(); }
   $('rematch').textContent = 'Rematch';
   state = createState(value('level') as Difficulty, Math.random, rulesNow());
   running = false; paused = false; picking = false; replay = null; history = []; pending = [];
@@ -231,6 +239,43 @@ function showDrills() {
 }
 $('coach-ball').addEventListener('click', () => { if (practice) newBall(practice); });
 
+// ---- the league season ----
+const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
+const place = (l: League) => table(l).findIndex((r) => r.side === YOU) + 1;
+function showLeague() {
+  league ??= newLeague(Math.random);
+  keepLeague();
+  const l = league, rows = table(l), next = leagueRival(l);
+  $('table').querySelector('tbody')!.replaceChildren(...rows.map((r, i) => {
+    const tr = document.createElement('tr');
+    for (const text of [i + 1, sideName(r.side), r.played, r.won, r.lost, `${r.for}-${r.against}`, r.points])
+      tr.append(Object.assign(document.createElement('td'), { textContent: String(text) }));
+    if (r.side === YOU) tr.className = 'you';
+    return tr;
+  }));
+  $('league-line').textContent = seasonOver(l)
+    ? rows[0]!.side === YOU ? 'Champions! The league is yours.' : `${sideName(rows[0]!.side)} won the league. You finished ${nth(place(l))}.`
+    : `Match ${matchDay(l) + 1} of ${DAYS}: you meet ${sideName(next!)}.`;
+  $('league-play').hidden = next === null;
+}
+$('league-open').addEventListener('click', () => { showLeague(); menu.open('league'); });
+$('league-new').addEventListener('click', () => { league = newLeague(Math.random); showLeague(); });
+$('league-play').addEventListener('click', () => startLeague());
+function startLeague() {
+  if (!league || leagueRival(league) === null) return;
+  start(false, false, false, true);
+}
+function endLeague() {
+  const [a, b] = state.score, lost = teamName(1);
+  league = recordDay(league!, a, b, Math.random, state.rules.goalsToWin);
+  keepLeague();
+  const top = table(league)[0]!.side;
+  $('result').textContent = seasonOver(league) ? (top === YOU ? 'Champions' : 'Season over') : a > b ? 'Three points' : 'You lose';
+  $('final').textContent = `${kits[0].name.toUpperCase()} ${a} - ${b} ${lost}`;
+  $('custom').textContent = seasonOver(league) ? (top === YOU ? 'The league is yours.' : `You finished ${nth(place(league))}. ${sideName(top)} won it.`) : `You are ${nth(place(league))} after ${matchDay(league)} of ${DAYS}.`;
+  $('rematch').textContent = 'The table';
+}
+
 // ---- the community cup ----
 const sideName = (n: number) => (n === YOU ? 'Your side' : SIDES[n]!.name);
 function showCup() {
@@ -284,15 +329,16 @@ function endCup() {
 
 /** `again` is a rematch or a restart: the same street, with everything stood up again. */
 let streetSeed = 11;
-function start(again = false, teach = !learnt(), forCup = false) {
+function start(again = false, teach = !learnt(), forCup = false, forLeague = false) {
   unlockAudio();
   if (num('talk') && num('voice') === 1) wakeVoice();
   surprise = Math.random();
   lineUp();
-  cupMatch = forCup;
+  cupMatch = forCup; leagueMatch = forLeague;
   dressSides();
   if (cupMatch) state = createState(levelFor(cup!, value('level') as Difficulty), Math.random, rulesNow());
   if (cupMatch) previous = current = capture(state);
+  if (leagueMatch) { state = createState(value('level') as Difficulty, Math.random, rulesNow()); previous = current = capture(state); }
   lesson = teach ? newLesson() : null;
   if (lesson) { // two a side, no end to it, and nothing that stops play
     state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), goalsToWin: 99, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
@@ -321,9 +367,10 @@ $('rematch').addEventListener('click', () => {
   if (shootout) startShootout(shootout.keeper);
   else if (practice) startPractice(practice.id);
   else if (cupMatch) { lineUp(); menu.go('home'); menu.open('modes'); showCup(); menu.open('cup'); }
+  else if (leagueMatch) { lineUp(); menu.go('home'); menu.open('modes'); showLeague(); menu.open('league'); }
   else start(true);
 });
-$('restart').addEventListener('click', () => (shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : start(true, !!lesson)));
+$('restart').addEventListener('click', () => (shootout ? startShootout(shootout.keeper) : practice ? startPractice(practice.id) : cupMatch ? startCup() : leagueMatch ? startLeague() : start(true, !!lesson)));
 $('lesson').addEventListener('click', () => start(false, true));
 $('coach-skip').addEventListener('click', () => { remember(); start(true, false); });
 $('resume').addEventListener('click', resume);
@@ -588,6 +635,7 @@ function end() {
   $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
   if (cupMatch) endCup();
+  if (leagueMatch) endLeague();
   menu.go('full');
 }
 

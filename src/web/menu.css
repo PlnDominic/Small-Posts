@@ -199,7 +199,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .tiles.modes .tile { min-height: 52px; white-space: normal; }
 .tiles.modes .tile small { max-width: 13em; }
 /* these fill the width, so the backdrop stays solid across it */
-#menu[data-on="modes"], #menu[data-on="subs"], #menu[data-on="cup"], #menu[data-on="online"] { background: rgba(var(--scrim),.92); }
+#menu[data-on="modes"], #menu[data-on="subs"], #menu[data-on="cup"], #menu[data-on="league"], #menu[data-on="online"] { background: rgba(var(--scrim),.92); }
 
 /* the community cup's draw */
 #cup-line { font-weight: 800; color: var(--accent); margin-bottom: 6px; }
@@ -211,6 +211,16 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #bracket p span.you { color: var(--accent); }
 #bracket p span.out { opacity: .5; }
 #bracket p.next { border-left-color: var(--gold); background: rgba(245,184,28,.2); }
+
+/* the league table */
+#league-line { font-weight: 800; color: var(--accent); margin-bottom: 6px; }
+#table { width: min(100%, 560px); border-collapse: collapse; font-size: 13px; font-weight: 700; }
+#table th { font-family: var(--face); font-size: 12px; text-transform: uppercase; color: var(--sub); text-align: right; padding: 2px 6px; }
+#table td { text-align: right; padding: 3px 6px; border-top: 1px solid rgba(var(--tint),.14); }
+#table th:nth-child(2), #table td:nth-child(2) { text-align: left; width: 100%; }
+#table td { white-space: nowrap; }
+#table tr.you { color: var(--accent); background: rgba(245,184,28,.2); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* playing a friend */
 .online-row { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
