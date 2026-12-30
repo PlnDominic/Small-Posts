@@ -189,3 +189,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .sub b { min-width: 9.5em; text-align: right; font-style: italic; }
 .sub.changed { border-left-color: var(--gold); background: rgba(245,184,28,.18); }
 [data-screen="subs"] { background: rgba(var(--scrim),.9); }
+#subs-rows { display: flex; flex-direction: column; gap: 4px; }
+.sub .pick span { flex: 1; white-space: nowrap; }
+.sub i { margin-left: 0; }
+.sub b { white-space: nowrap; }
