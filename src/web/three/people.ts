@@ -435,14 +435,18 @@ export function pose(p: Person, o: Pose) {
     // down fast, lie a moment, push up again; the whole body tips from the root
     const down = o.fall < 0.25 ? o.fall / 0.25 : o.fall < 0.55 ? 1 : 1 - (o.fall - 0.55) / 0.45;
     const out = Math.sign(p.bones.armL.position.x) || 1;
-    turn(p, 'armL', -2.9 * down, out * 0.45 * down); turn(p, 'armR', -2.8 * down, -out * 0.45 * down);
-    bend(p, 'foreL', 'armL', -0.25); bend(p, 'foreR', 'armR', -0.25);
-    turn(p, 'thighL', -0.2 * down); turn(p, 'thighR', -0.9 * down * (o.fall > 0.55 ? 1 : 0.3));
-    turn(p, 'shinL', 0.4 * down); turn(p, 'shinR', 1.5 * down * (o.fall > 0.55 ? 1 : 0.4));
+    // arms out along the ground past his head; any less than a full reach and the hands prop him up
+    turn(p, 'armL', -2.9 * down, out * 0.55 * down); turn(p, 'armR', -2.8 * down, -out * 0.55 * down);
+    bend(p, 'foreL', 'armL', -0.12); bend(p, 'foreR', 'armR', -0.12);
+    // legs lie straight while he is down (a bent knee would prop the rest of him up), and draw up as he rises
+    const rise = o.fall > 0.55 ? down : 0;
+    turn(p, 'thighL', -0.2 * rise); turn(p, 'thighR', -0.9 * rise);
+    turn(p, 'shinL', 0.4 * rise + 0.06 * down); turn(p, 'shinR', 1.5 * rise + 0.14 * down);
     if (o.fall < 0.55) { turn(p, 'footL', 1.1 * down); turn(p, 'footR', 1.1 * down); } // toes pointed, not dug in
+    turn(p, 'chest', -0.45 * down); turn(p, 'neck', -0.4 * down); turn(p, 'head', -0.4 * down); // back arched, chin off the ground
     // tips over about the feet, so the whole length of him lands on the ground and none of it under
     hipY = p.hips;
-    p.root.rotation.x = down * 1.48;
+    p.root.rotation.x = down * 1.55;
     p.root.position.y = down * 0.11;
   }
   if (o.despair) {

@@ -65,7 +65,7 @@ export function shirtNumber(person: Person, n: number, ink: string, back: { y: n
     c.fillStyle = ink; c.fillText(String(n), 64, 68);
   });
   if (!tex) return null;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: tex, color: '#a9a9a9', transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }));
   plane.rotation.y = Math.PI;
   const bone = person.bones.chest, at = person.chestAt;
   plane.position.set(0, back.y - at.y, back.z - at.z - 0.012);

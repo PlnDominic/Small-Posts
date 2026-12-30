@@ -68,16 +68,44 @@ function farHouse(x: number, y: number, z: number, rand: Rand) {
   return g;
 }
 
-/** A green hill, lumpy with tree crowns. */
+const GREENS = ['#37541f', '#2b461b', '#476628', '#52702c', '#213a17'];
+/** Many leafy crowns at once, one draw for each green. Lumpy, so no two read as the same ball. */
+function canopy(scene: THREE.Scene, n: number, at: (i: number) => [number, number, number, number], rand: Rand) {
+  const leaf = new THREE.IcosahedronGeometry(1, 1), p = leaf.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { // the same bump for every copy of a corner, so no gaps open
+    const k = 1 + 0.28 * Math.sin(p.getX(i) * 9 + p.getY(i) * 13 + p.getZ(i) * 7);
+    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+  }
+  leaf.computeVertexNormals();
+  const each = GREENS.map((c) => new THREE.InstancedMesh(leaf, mat(c), n)), used = GREENS.map(() => 0), m = new THREE.Matrix4(), turn = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, r] = at(i), g = Math.floor(rand() * GREENS.length);
+    turn.setFromEuler(e.set(rand() * 6, rand() * 6, rand() * 6));
+    m.compose(new THREE.Vector3(x, y, z), turn, new THREE.Vector3(r, r * (0.7 + rand() * 0.4), r));
+    each[g]!.setMatrixAt(used[g]!++, m);
+  }
+  each.forEach((mesh, i) => { mesh.count = used[i]!; scene.add(mesh); });
+}
+
+/** A forested hill: crowns packed over the whole face that looks at the pitch. */
 function hill(scene: THREE.Scene, x: number, z: number, wide: number, high: number, tint: string, rand: Rand) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat(tint));
   dome.scale.set(wide * 0.45, high, wide); dome.position.set(x, -0.2, z); scene.add(dome);
-  for (let i = 0; i < 70; i++) {
-    const a = (rand() - 0.5) * Math.PI, up = rand() * 1.2, r = 0.5 + rand() * 0.8;
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat(pick(['#3c5a24', '#2f4a1e', '#4a6b2a'], rand)));
-    crown.position.set(x + Math.cos(a) * Math.cos(up) * wide * 0.45, -0.2 + Math.sin(up) * high, z + Math.sin(a) * Math.cos(up) * wide);
-    scene.add(crown);
-  }
+  canopy(scene, Math.round(wide * 32), () => {
+    const a = (rand() - 0.5) * Math.PI * 1.15, up = Math.asin(rand()), r = 0.55 + rand() * 0.65;
+    return [x + Math.cos(a) * Math.cos(up) * wide * 0.45, -0.2 + Math.sin(up) * high, z + Math.sin(a) * Math.cos(up) * wide, r];
+  }, rand);
+}
+
+/** The edge of the forest behind the last houses: green floor, undergrowth, trunks and two heights of crowns. */
+function forestEdge(scene: THREE.Scene, rand: Rand) {
+  const long = HZ * 2 + 50;
+  scene.add(box(34, 0.1, long, '#35481f', FAR - 26, 0.01, 0, false));
+  const spread = (i: number, n: number) => -long / 2 + ((i + rand()) * long) / n;
+  canopy(scene, 190, (i) => [FAR - 10.5 - rand() * 2, 0.3 + rand() * 0.5, spread(i, 190), 0.6 + rand() * 0.7], rand);
+  canopy(scene, 150, (i) => [FAR - 12.5 - rand() * 3, 1.4 + rand() * 1.4, spread(i, 150), 0.9 + rand() * 0.9], rand);
+  canopy(scene, 110, (i) => [FAR - 16 - rand() * 4, 2.6 + rand() * 2.2, spread(i, 110), 1.2 + rand()], rand);
+  for (let i = 0; i < 40; i++) scene.add(cyl(0.1, 0.16, 3.4, '#8b7f6c', FAR - 12 - rand() * 3, 1.7, spread(i, 40), 6));
 }
 
 /** Cocoa beans drying on a raised mat. */
@@ -186,6 +214,34 @@ export function backdrop(scene: THREE.Scene, town: Town, rand: Rand, lit: THREE.
     };
     gridded(FAR - 5, -2.5 + jig(1), 9, 4);
     gridded(FAR - 5.5, 10 + jig(1), 6.5, 3);
+    // what sits on and hangs off Accra walls: black water tanks, air conditioners, balconies
+    const tank = (x: number, y: number, z: number) => {
+      for (const dx of [-0.45, 0.45]) for (const dz of [-0.45, 0.45]) scene.add(box(0.08, 0.7, 0.08, '#5a5f66', x + dx, y + 0.35, z + dz, false));
+      scene.add(box(1.15, 0.08, 1.15, '#5a5f66', x, y + 0.72, z), cyl(0.55, 0.55, 1.1, '#17181a', x, y + 1.31, z, 14), cyl(0.2, 0.5, 0.2, '#17181a', x, y + 1.96, z, 14));
+      for (const h of [1, 1.45]) scene.add(cyl(0.57, 0.57, 0.06, '#2c2e31', x, y + h, z, 14));
+    };
+    for (const [x, z, floors, wide] of [[FAR - 5, -2.5, 4, 9], [FAR - 5.5, 10, 3, 6.5]] as const) {
+      const top = floors * 1.45 + 0.3;
+      tank(x + 0.6, top, z - wide / 2 + 1); tank(x + 0.6, top, z + wide / 2 - 1.1);
+      for (let f = 1; f < floors; f++) {
+        for (let dz = -wide / 2 + 1.4; dz < wide / 2 - 0.6; dz += 2.1) if (rand() > 0.35) scene.add(box(0.3, 0.36, 0.6, '#cfd2d4', x + 1.82, f * 1.45 + 0.12, z + dz), box(0.02, 0.24, 0.34, '#4a4f55', x + 1.98, f * 1.45 + 0.12, z + dz - 0.08, false));
+        if (f % 2 === 0) { // a balcony rail the length of the floor, washing on it
+          scene.add(box(0.8, 0.1, wide, '#d9d6cd', x + 1.9, f * 1.45 + 0.04, z), box(0.05, 0.05, wide, '#7a3a22', x + 2.26, f * 1.45 + 0.62, z, false));
+          for (let dz = -wide / 2; dz <= wide / 2; dz += 0.3) scene.add(box(0.03, 0.56, 0.03, '#7a3a22', x + 2.26, f * 1.45 + 0.34, z + dz, false));
+          for (let i = 0; i < 4; i++) scene.add(box(0.04, 0.4, 0.45, pick(['#c9302c', '#e0b021', '#2b5fb0', '#1f7a42'], rand), x + 2.3, f * 1.45 + 0.42, z - wide / 2 + 0.8 + rand() * (wide - 1.6), false));
+        }
+      }
+    }
+    // depth: two more rows of the city behind, paler with distance, with their own tanks and masts
+    for (const [back, tints, tall] of [[14, ['#d8cdbb', '#c9b39a', '#dcd9d0', '#b7c4c6'], 6.5], [23, ['#b9c2c8', '#c6c4bd', '#aebcc6'], 10]] as const) {
+      for (let z = -HZ - 18; z < HZ + 18; z += 3.6 + rand() * 2.4) {
+        const h = tall * (0.55 + rand() * 0.6), w = 2.4 + rand() * 1.8, x = FAR - back - rand() * 3;
+        scene.add(box(2.6, h, w, pick([...tints], rand), x, h / 2, z, false), box(2.8, 0.18, w + 0.2, '#8f7466', x, h + 0.09, z, false));
+        for (let y = 1.2; y < h - 0.5; y += 1.15) scene.add(box(0.05, 0.45, w - 0.5, '#66767f', x + 1.33, y, z, false));
+        if (rand() > 0.55) tank(x + 0.3, h + 0.18, z);
+        else if (rand() > 0.6) scene.add(box(0.06, 2.4, 0.06, '#8a8f95', x, h + 1.3, z, false), box(0.5, 0.05, 0.05, '#8a8f95', x, h + 2.2, z, false));
+      }
+    }
     ends((x, z, i) => house(x, z, 5, ['#e9e7e1', '#d8c8a0', '#c9a58a', '#b9d2ca'][i]!, 0, i));
     trees(6, 1.4, 1.4, 5.5, palm);
     scene.add(minibus(FAR - 1.7, -9 + jig(2), '#e8e8e4'), minibus(FAR - 1.7, 14 + jig(1), '#c8ccd0'));
@@ -210,6 +266,7 @@ export function backdrop(scene: THREE.Scene, town: Town, rand: Rand, lit: THREE.
     hill(scene, FAR - 30, -16, 18, 9.5, '#35501f', rand);
     hill(scene, FAR - 34, 12, 22, 12, '#2d4520', rand);
     hill(scene, FAR - 22, 34, 14, 6.5, '#3f5c26', rand);
+    forestEdge(scene, rand);
     const winding = headframe(FAR - 3.2, -2.6, 0); winding.scale.setScalar(0.66); scene.add(winding);
     for (let i = 0; i < 5; i++) if (i !== 2) scene.add(house(FAR - 5 - jig(1), -HZ + 2 + i * 9.4 + jig(1), 5 + rand(), ['#e8dcc0', '#d9b98a', '#e8dcc0', '#c9d0c0', '#d9b98a'][i]!, Math.PI / 2, i));
     ends((x, z, i) => house(x, z, 5, ['#e8dcc0', '#d9b98a', '#c9d0c0', '#e8dcc0'][i]!, 0, i + 1));

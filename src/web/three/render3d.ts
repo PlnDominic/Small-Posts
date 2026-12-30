@@ -280,7 +280,12 @@ export function buildScene(mirrors = true) {
       m.root.rotation.x += -0.75 * sliding[i];
       // on the ground means on it: seat, knees and feet come down to the dirt
       if (sliding[i] > 0.02) aground(m, Math.min(1, sliding[i] * 1.3));
-      else if (falling !== undefined) aground(m, falling < 0.25 ? falling / 0.25 : falling < 0.55 ? 1 : 1 - (falling - 0.55) / 0.45);
+      else if (falling !== undefined) {
+        const down = falling < 0.25 ? falling / 0.25 : falling < 0.55 ? 1 : 1 - (falling - 0.55) / 0.45;
+        m.root.rotation.z *= 1 - down; // no lean left over from the turn he was making
+        level(m, down * down); // only near the ground: standing, ankles and chest are not meant to be level
+        aground(m, down);
+      }
     });
 
     // first touch: a ball that was travelling has just come under someone's control
@@ -347,7 +352,10 @@ export function buildScene(mirrors = true) {
     floor.roughness = floor.userData.dry - wet * 0.62;
     rain(dt, wet, look);
     banks(dt, wet * 0.3, fog.color);
-    lit.forEach((m) => (m.emissiveIntensity = 0.06 + Math.max(night ? 0.55 : late, wet * 0.4) * 1.1));
+    lit.forEach((m) => {
+      m.emissiveIntensity = 0.06 + Math.max(night ? 0.55 : late, wet * 0.4) * 1.1;
+      if (m.userData.lamp) m.visible = night || late > 0.6; // by day a bare globe looks like a floating ball
+    });
     beams.opacity = 0;
     puff(s, dt);
     ground([...s.players.map((p) => ({ x: wx(p.pos.x), z: wz(p.pos.y), r: 0.7 })), { x: ball.position.x, z: ball.position.z, r: 0.18 }]);
@@ -393,12 +401,23 @@ export function buildScene(mirrors = true) {
   const scorerOf = (s: State) => { const who = s.players[s.scorer]!; return players[who.team * MAX_SIDE + who.slot]!; };
   /** Lying, sliding or turning over, keep hands, feet, knees and head on top of the ground, not in it. */
   const point = new THREE.Vector3();
-  const THICK = { pelvis: 0.12, shinL: 0.06, shinR: 0.06, footL: 0.045, footR: 0.045 } as const; // bone to skin
+  const THICK = { pelvis: 0.12, chest: 0.13, head: 0.1, handL: 0.03, handR: 0.03, shinL: 0.06, shinR: 0.06, footL: 0.045, footR: 0.045 } as const; // bone to skin
   function aground(man: Person, k: number) {
     man.root.updateMatrixWorld(true);
     let low = Infinity;
     for (const [b, r] of Object.entries(THICK)) low = Math.min(low, man.bones[b as keyof typeof THICK].getWorldPosition(point).y - r);
     man.root.position.y -= low * k;
+  }
+  /**
+   * Lying on his front, the run he fell out of still shapes him (hips back, legs trailing), so tip him
+   * until ankles and chest are level. `k` is how far down he is.
+   */
+  const ankles = new THREE.Vector3(), breast = new THREE.Vector3();
+  function level(man: Person, k: number) {
+    man.root.updateMatrixWorld(true);
+    man.bones.footL.getWorldPosition(ankles).add(man.bones.footR.getWorldPosition(point)).multiplyScalar(0.5);
+    man.bones.chest.getWorldPosition(breast);
+    man.root.rotation.x += Math.atan2(breast.y - ankles.y, Math.hypot(breast.x - ankles.x, breast.z - ankles.z)) * k;
   }
   /** Turning over, only make sure nothing goes through the ground. */
   function keepAbove(man: Person) {

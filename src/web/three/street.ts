@@ -144,7 +144,7 @@ export interface Street { crowd: Person[]; seller: Person; lit: THREE.MeshStanda
 function bake(scene: THREE.Scene) {
   scene.updateMatrixWorld(true);
   const groups = new Map<string, { material: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
-  const done = scene.children.filter((o) => !(o instanceof THREE.Light)); // lights stay
+  const done = scene.children.filter((o) => !(o instanceof THREE.Light || o instanceof THREE.InstancedMesh)); // lights and many-copy meshes stay
   for (const root of done)
     root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
@@ -272,6 +272,7 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
   // bare bulbs over the shop fronts, for when dark comes
   const bulb = new THREE.MeshStandardMaterial({ color: '#fff3cf', emissive: '#ffd27a', emissiveIntensity: 0.2 });
   for (let i = -2; i <= 2; i++) { const b = ball3(0.14, '#fff3cf', FAR + 0.3, 2.5, i * 8); b.material = bulb; scene.add(b); }
+  bulb.userData.lamp = true;
   lit.push(bulb);
   bake(scene);
 
