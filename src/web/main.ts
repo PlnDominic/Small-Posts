@@ -251,7 +251,7 @@ function hud() {
   const t = Math.ceil(state.time);
   $('clock').textContent = state.suddenDeath ? 'NEXT GOAL' : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
   $('target').textContent = state.rules.goalsToWin === 1 ? 'GOLDEN' : `TO ${state.rules.goalsToWin}`;
-  const haveBall = state.ball.owner === state.players[state.active];
+  const haveBall = !!pinned || state.ball.owner === state.players[state.active];
   $('shoot').textContent = haveBall ? 'Shoot' : 'Tackle';
   $('pass').textContent = haveBall ? 'Pass' : 'Switch';
   $('through').textContent = 'Through';
