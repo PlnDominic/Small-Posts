@@ -14,7 +14,7 @@ export const CORNER_GOALS: { at: Vec; in: Vec }[] = [
 export const LIVES = 3;
 /** Each player's own colour, on their bib and in front of their goal. */
 export const CORNER_COLOURS = ['#f7e11a', '#35c4f5', '#ff4fa3', '#3fd65a'];
-export const HALF = 5; // narrow: a street goal between two sticks or stones
+export const HALF = 4.2; // narrow: a street goal between two sticks or stones
 const LINE = 6; // how far out a keeper stands to guard
 const GUARD = 0.5; // and how briskly they shuffle across the mouth
 const RUN = 23;

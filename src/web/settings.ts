@@ -30,7 +30,8 @@ export const OPTIONS = {
   rival: o('Their kit', 'A kit that looks like yours is never worn against you.', [[-1, 'Surprise me'], ...KITS.map((k, i) => [i, k.name] as const)]),
   // rules
   preset: o('Rules', 'A ready-made set, or your own.', [['street', 'Traditional'], ['formal', 'Small-sided'], ['own', 'Your own']]),
-  width: o('Goal width', 'The gap between the two posts.', [[5.6, 'Normal'], [7.8, 'Wide'], [4.2, 'Narrow']]),
+  // a new name, so a phone that saved the old choice starts on narrow poles
+  goalWidth: o('Goal width', 'The gap between the two posts.', [[5.6, 'Normal'], [7.8, 'Wide'], [4.2, 'Narrow']], undefined, 2),
   keeper: o('Goal', 'Traditional small poles has no keeper.', [[0, 'No keeper'], [1, 'Keeper in goal']]),
   fouls: o('Fouls', 'A tackle from behind gives a free kick.', onOff),
   penalty: o('Foul near goal', 'What a foul close to goal gives.', [[0, 'Free kick only'], [15.2, '15 feet']]),
@@ -65,7 +66,7 @@ export type Key = keyof typeof OPTIONS;
 export const SECTIONS = {
   match: ['level', 'win', 'length', 'players', 'pitch', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'bibs', 'rival'],
   corners: ['poles'],
-  rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
+  rules: ['preset', 'goalWidth', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   tactics: ['formation', 'defence', 'attack'],
   display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'crowd', 'music'],
@@ -74,8 +75,8 @@ export const SECTIONS = {
 
 // what each ready-made set of rules chooses (as positions in the lists above)
 const PRESETS: Partial<Record<Key, number>>[] = [
-  { width: 0, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0 },
-  { width: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0 },
+  { goalWidth: 2, keeper: 0, fouls: 0, penalty: 0, goalkick: 0, gutter: 0 },
+  { goalWidth: 1, keeper: 1, fouls: 0, penalty: 1, goalkick: 0, gutter: 0 },
 ];
 
 const SAVED = 'small-poles-settings';

@@ -137,7 +137,7 @@ function apply() {
 const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
-    ...rules, goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), pitch: num('pitch') < 0 ? pitchFor(num('players')) : num('pitch'), goalHalf: num('width'), poles: num('poles'),
+    ...rules, goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), pitch: num('pitch') < 0 ? pitchFor(num('players')) : num('pitch'), goalHalf: num('goalWidth'), poles: num('poles'),
     keeper, noKeeper: !keeper, formation: num('formation'), defence: num('defence'), attack: num('attack'), assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
