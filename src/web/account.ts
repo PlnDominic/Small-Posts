@@ -76,6 +76,7 @@ export function createAccount(host: Host) {
     $('auth-switch').textContent = next === 'signup' ? 'I have an account: log in' : 'New here: sign up';
     $('auth-switch').hidden = next === 'reset';
     $('auth-forgot').hidden = next !== 'login';
+    $('auth-why').hidden = next !== 'signup';
     back().hidden = locked();
     $('account-signout').textContent = 'Sign out'; $('account-delete').textContent = 'Delete my account';
     say(message);

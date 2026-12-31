@@ -269,6 +269,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .account label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 800; color: var(--sub); }
 .account input { font: 600 16px system-ui, sans-serif; padding: 9px 10px; border: 2px solid rgba(var(--tint),.35); background: transparent; color: var(--text); user-select: text; }
 .account .go { margin: 4px 0 0; align-self: flex-start; }
+.account .why { font-size: 12px; line-height: 1.45; color: var(--sub); margin: 2px 0 0; }
 .account p { margin: 6px 0; }
 .account a { color: var(--accent); }
 #auth-status, #account-sync { font-weight: 700; min-height: 1.4em; }

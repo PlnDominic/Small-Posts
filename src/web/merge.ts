@@ -8,6 +8,10 @@ export const stable = (v: unknown): string => JSON.stringify(v, (_, x) =>
   x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x) ?? '';
 export const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 
+type Daily = { day: number; streak: number } | undefined;
+/** The streak met most recently, whichever phone it was met on. */
+const later = (a: Daily, b: Daily) => (!b || (a && (a.day - b.day || a.streak - b.streak) >= 0) ? a : b);
+
 const career = (v: unknown) => (v as { career?: { matches?: number; xp?: number } } | null | undefined)?.career;
 const further = (a: unknown, b: unknown) => {
   const x = career(a), y = career(b);
@@ -36,6 +40,10 @@ export function merge(local: Save, cloud: Save, synced: Save | null): { next: Sa
     else if (s !== undefined && same(c, s)) out = l;
     else if (p === 'career') out = further(l, c) > 0 ? l : c;
     else out = synced ? l : c;
+    if (p === 'settings' && l && c) {
+      const daily = later((l as { daily?: Daily }).daily, (c as { daily?: Daily }).daily);
+      if (daily) out = { ...(out as object), daily };
+    }
     if (out === undefined) continue;
     next[p] = out;
     if (!same(out, l)) changed = true;

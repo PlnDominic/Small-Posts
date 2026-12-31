@@ -15,7 +15,7 @@ export const connect = async (): Promise<SupabaseClient> => (await import('@supa
 // ---- what the game keeps on the phone ----
 const AT = {
   settings: 'small-poles-settings', lesson: 'small-poles-lesson', players: 'small-poles-squad-12-v4', team: 'small-poles-team',
-  career: 'small-poles-career', cup: 'small-poles-cup', league: 'small-poles-league', practice: 'small-poles-practice',
+  career: 'small-poles-career', cup: 'small-poles-cup', league: 'small-poles-league', practice: 'small-poles-practice', daily: 'small-poles-daily',
 };
 const OLDER = ['small-poles-squad-12-v3', 'small-poles-squad-12-v2', 'small-poles-squad-12'];
 const DRILLS = ['free', 'shots', 'dribble', 'passes'];
@@ -29,11 +29,14 @@ const object = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) 
 export function readLocal(): Save {
   const out: Save = {};
   const settings = object(get(AT.settings)), lesson = get(AT.lesson) !== undefined;
-  if (settings || lesson) out.settings = { settings: settings ?? {}, lesson };
+  // the daily streak rides in the settings row, so the database needs no new column
+  const daily = object(get(AT.daily));
+  if (settings || lesson || daily) out.settings = { settings: settings ?? {}, lesson, ...(daily ? { daily } : {}) };
   const players = get(AT.players), team = get(AT.team);
   if (Array.isArray(players) || Array.isArray(team)) out.squad = { players: Array.isArray(players) ? players : [], team: Array.isArray(team) ? team : [0, 1, 2, 3, 4, 5] };
   const career = object(get(AT.career));
   if (object(career?.career)) out.career = { career: career!.career, look: object(career!.look) ?? {} };
+  else if (career?.career === null) out.career = null; // started over: the old one must not come back
   for (const k of ['cup', 'league'] as const) { const v = get(AT[k]); if (v !== undefined) out[k] = v; }
   const practice = object(get(AT.practice));
   if (practice) out.practice = Object.fromEntries(Object.entries(practice).filter(([k, v]) => DRILLS.includes(k) && Number.isInteger(v)));
@@ -41,11 +44,12 @@ export function readLocal(): Save {
 }
 
 export function writeLocal(save: Save) {
-  const s = save.settings as { settings: object; lesson: boolean } | undefined;
-  if (s) { put(AT.settings, s.settings); if (s.lesson) put(AT.lesson, 1); }
+  const s = save.settings as { settings: object; lesson: boolean; daily?: object } | undefined;
+  if (s) { put(AT.settings, s.settings); if (s.lesson) put(AT.lesson, 1); if (s.daily) put(AT.daily, s.daily); }
   const q = save.squad as { players: unknown[]; team: number[] } | undefined;
   if (q) { if (q.players.length) put(AT.players, q.players); put(AT.team, q.team); }
-  for (const k of ['career', 'cup', 'league', 'practice'] as const) if (save[k] !== undefined) put(AT[k], save[k]);
+  if (save.career) put(AT.career, save.career); // never write nothing over the player they have designed
+  for (const k of ['cup', 'league', 'practice'] as const) if (save[k] !== undefined) put(AT[k], save[k]);
 }
 
 /** Take this player's progress off the phone, once it is safe online or they have deleted it. */
@@ -58,7 +62,10 @@ export async function fetchSave(db: SupabaseClient, user: string): Promise<Save>
   const mine = (table: string) => db.from(table).select('*').eq('user_id', user);
   const [settings, squad, career, comps, bests] = (await Promise.all(['game_settings', 'squads', 'careers', 'competitions', 'practice_bests'].map(mine))).map((r) => must(r).data as Record<string, any>[]);
   const out: Save = {};
-  if (settings![0]) out.settings = { settings: settings![0].settings, lesson: settings![0].lesson_done };
+  if (settings![0]) {
+    const { daily, ...rest } = settings![0].settings;
+    out.settings = { settings: rest, lesson: settings![0].lesson_done, ...(daily ? { daily } : {}) };
+  }
   if (squad![0]) out.squad = { players: squad![0].players, team: squad![0].team };
   const c = career![0];
   if (c) out.career = {
@@ -78,8 +85,9 @@ export async function pushPart(db: SupabaseClient, user: string, part: Part, val
     else await save('competitions', { user_id: user, kind: part, state: v }, 'user_id,kind');
     return;
   }
+  if (part === 'career' && value === null) { must(await db.from('careers').delete().eq('user_id', user)); return; }
   if (!v) return;
-  if (part === 'settings') await save('game_settings', { user_id: user, settings: v.settings, lesson_done: !!v.lesson });
+  if (part === 'settings') await save('game_settings', { user_id: user, settings: v.daily ? { ...v.settings, daily: v.daily } : v.settings, lesson_done: !!v.lesson });
   else if (part === 'squad') await save('squads', { user_id: user, players: v.players, team: v.team });
   else if (part === 'career') {
     const { stage, days, xp, up, matches, wins, goals } = v.career;
