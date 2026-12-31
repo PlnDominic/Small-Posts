@@ -500,7 +500,7 @@ export function buildScene(mirrors = true) {
       pose(m, {
         // a cushioned or hard first touch, or a ball taken out of the air
         trap: p.act === 9 || p.act === 10 ? done : trapping[i] < 1 && kicking[i] >= 1 ? trapping[i] : undefined, high: aloft[i] && p.act !== 9 && p.act !== 10,
-        stride: phase[i], speed: gait[i], t: attention && !p.hold ? i : clock + i,
+        stance: i, stride: phase[i], speed: gait[i], t: attention && !p.hold ? i : clock + i,
         ready: attention && !p.hold ? 0 : s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
         back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
         arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
@@ -781,7 +781,7 @@ export function buildScene(mirrors = true) {
     players.forEach((m) => (m.root.visible = six.includes(m)));
     tag.visible = marker.visible = other.visible = rings.visible = false;
     six.forEach((p, k) => {
-      pose(p, { t: clock + k * 1.9 });
+      pose(p, { t: clock + k * 1.9, stance: k });
       p.root.position.set(k % 2 ? -0.18 : 0, 0, (k - 2.5) * 0.86); p.root.rotation.set(0, Math.PI / 2, 0);
     });
     ball.position.set(0.55, R, -1.5);

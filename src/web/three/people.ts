@@ -501,6 +501,7 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
 
 export interface Pose {
   stride?: number; // phase of the run cycle, radians
+  stance?: number; // which of a few ways of standing still is his
   run?: number; // 0 standing .. 1 sprinting
   speed?: number; // metres per second; if given it chooses between standing, walking and running
   kick?: number; // 0..1 through a kick, right leg
@@ -693,6 +694,16 @@ export function pose(p: Person, o: Pose) {
   nudge(p, 'spine', (0.05 * run * (o.lean ?? 1)) * (1 - (o.back ?? 0) * 1.4) + aside * 0.08 + breathe + low * 0.18 + surge * (surge > 0 ? 0.18 : 0.24));
   if (p.bones.footL.children.length) nudge(p, 'head', -.06);
   nudge(p, 'head', -low * 0.1 + (o.dribble ? 0.22 : 0)); // eyes on the ball
+
+  // nobody stands like the next man: arms held out, one knee eased, chin up or down
+  const stance = (o.stance ?? 0) % 4, rest = (1 - move) * (1 - low);
+  if (stance && rest > 0) {
+    const side = stance === 2 ? 'R' : 'L', way = Math.sign(p.bones.thighL.position.x || 1);
+    nudge(p, `thigh${side}`, -0.12 * rest); nudge(p, `shin${side}`, 0.24 * rest);
+    nudge(p, 'armL', 0, way * [0, 0.2, 0.06, 0.13][stance]! * rest);
+    nudge(p, 'armR', 0, -way * [0, 0.08, 0.18, 0.13][stance]! * rest);
+    nudge(p, 'head', [0, -0.09, 0.1, 0.03][stance]! * rest);
+  }
 
   // the lower foot stays on the ground; a runner also leaves it briefly
   const reach = Math.max(drop(p, 'L'), drop(p, 'R'));

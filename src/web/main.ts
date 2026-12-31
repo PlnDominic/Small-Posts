@@ -1,7 +1,7 @@
 import { createState, step, noControls, invite, substitute, secondHalf, pitchFor, bench, aerial, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/online';
-import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
+import { canLink, hostLink, joinLink, findLink, type Link, type Handlers } from './link';
 import { DRILLS, SHOTS, drill, newPractice, newBall, prepare as ready, check as tally, type Drill, type Practice } from '../game/practice';
 import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game/lesson';
 import { rules, TIMED, difficulty, type Difficulty, type Rules } from '../game/rules';
@@ -115,6 +115,7 @@ function apply() {
   dressSides();
   view?.setBall(num('ball'));
   view?.setZoom(num('zoom'));
+  $('game').classList.toggle('simple', !!num('simple'));
   view?.setWeather(value('weather') as Weather);
   const home = careerMatch ? career.stage() : null;
   // a street game is never on the turf, and everyone wears their own shirt
@@ -1014,6 +1015,7 @@ function noteGoal() {
 // The host runs the match as usual, with the friend's controls for the other side; the guest only
 // sends controls and draws what arrives.
 let net: { role: 'host' | 'guest'; link: Link } | null = null, dropLink: (() => void) | null = null;
+let stranger = false; // met through Find a player, not by a friend's code
 let friend = noControls(), outbox: GameEvent[] = [], ticks = 0, gotAt = 0;
 declare const __VERSION__: string;
 declare const __MATCH__: string; // what two phones must share to play, see vite.config.ts
@@ -1056,7 +1058,8 @@ function joinMatch(raw: unknown) {
   lineUp();
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
   wear();
-  NAMES.forEach((t, i) => t.splice(0, t.length, ...setup.names[i]!));
+  // a stranger's squad names are not shown: anything could be typed there
+  if (!stranger) NAMES.forEach((t, i) => t.splice(0, t.length, ...setup.names[i]!));
   view?.setPark((offers('park', setup.park) ? setup.park : 'sand') as Park, setup.night);
   view?.setWeather((offers('weather', setup.weather) ? setup.weather : 'Clear') as Weather);
   state = createState(setup.level, Math.random, setup.rules);
@@ -1093,7 +1096,7 @@ const handlers = (role: 'host' | 'guest'): Handlers => ({
   lost: (why) => {
     leaveOnline();
     running = false; lineUp(); apply(); menu.go('home'); menu.open('modes'); menu.open('online');
-    $('online-status').textContent = why;
+    $('online-status').textContent = stranger ? why.replace(/Your friend/g, 'The other player') : why;
   },
 });
 $('online-open').hidden = !canLink();
@@ -1107,8 +1110,13 @@ $('online-invite').addEventListener('click', async () => {
     if ((e as Error).name !== 'AbortError') $('online-status').textContent = 'Could not share. Tell your friend the code instead.';
   }
 });
+$('online-find').addEventListener('click', () => {
+  leaveOnline(); unlockAudio(); stranger = true;
+  $('online-status').textContent = 'Looking for a player. Stay on this screen...';
+  dropLink = findLink(match, { ...handlers('host'), code: () => {} }, handlers('guest'));
+});
 $('online-host').addEventListener('click', () => {
-  leaveOnline(); unlockAudio();
+  leaveOnline(); unlockAudio(); stranger = false;
   $('online-status').textContent = 'Making a code...';
   dropLink = hostLink(handlers('host'));
 });
@@ -1116,7 +1124,7 @@ $('online-join').addEventListener('submit', (e) => {
   e.preventDefault();
   const code = $<HTMLInputElement>('online-entry').value.trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) { $('online-status').textContent = 'A code has six letters and numbers.'; return; }
-  leaveOnline(); unlockAudio();
+  leaveOnline(); unlockAudio(); stranger = false;
   $('online-status').textContent = 'Joining...';
   dropLink = joinLink(code, handlers('guest'));
 });

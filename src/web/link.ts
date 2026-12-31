@@ -17,6 +17,7 @@ export interface Handlers { open(link: Link): void; message(data: unknown): void
 export const canLink = () => location.protocol === 'https:' && location.hostname.endsWith('.vercel.app') && typeof RTCPeerConnection !== 'undefined';
 const APART = 'The two phones could not reach each other: some mobile networks block a direct link. Join the same Wi-Fi, or turn on one phone\'s hotspot and connect the other to it, then make a new code.';
 
+const NOBODY = 'No one else is looking right now. Try again in a while.';
 const post = async (body: object) => {
   const res = await fetch('/api/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: res.status, data: res.status === 200 ? await res.json() : null };
@@ -30,7 +31,8 @@ const gathered = (pc: RTCPeerConnection) => new Promise<string>((done) => {
 });
 
 /** Returns a function that gives up the line. */
-function open(as: 'host' | 'guest', code: string, on: Handlers) {
+// `pool` is set when playing a stranger: only the relay is used, so neither sees the other's address
+function open(as: 'host' | 'guest', code: string, on: Handlers, pool?: string) {
   let pc!: RTCPeerConnection; // made once we know which helper servers to use
   let over = false, timer = 0, heard = 0, beat = 0;
   const close = () => { over = true; clearTimeout(timer); clearInterval(heard); clearInterval(beat); pc?.close(); };
@@ -59,14 +61,14 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
   const host = async () => {
     use(pc.createDataChannel('match'));
     await pc.setLocalDescription(await pc.createOffer());
-    const made = await post({ offer: await gathered(pc) });
+    const made = await post({ offer: await gathered(pc), open: pool });
     if (!made.data) return fail(made.status === 429 ? 'Too many tries. Wait a little and try again.' : 'Could not make a code. Try again later.');
     if (over) return;
     on.code?.(made.data.code);
     let looks = 0;
     const look = async () => {
       if (over) return;
-      if (++looks > 40) return fail('Nobody joined. Make a new code when your friend is ready.');
+      if (++looks > 40) return fail(pool === undefined ? 'Nobody joined. Make a new code when your friend is ready.' : NOBODY);
       const res = await fetch(`/api/room?code=${made.data.code}&want=answer`).catch(() => null);
       if (over) return;
       if (res?.ok) {
@@ -84,17 +86,37 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
     await pc.setLocalDescription(await pc.createAnswer());
     const sent = await post({ code, answer: await gathered(pc) });
     if (sent.status !== 204) return fail(sent.status === 409 ? 'Someone else has already joined that match.' : 'Could not join. Ask your friend for a new code.');
-    timer = window.setTimeout(() => fail(APART), 90_000);
+    // a stranger who has already gone is given up on quickly
+    timer = window.setTimeout(() => fail(APART), pool === undefined ? 90_000 : 25_000);
   };
   const start = async () => {
     const iceServers = await servers();
     if (over) return;
-    pc = new RTCPeerConnection({ iceServers });
+    if (pool !== undefined && !iceServers.some((s) => [s.urls].flat().some((u) => u.startsWith('turn')))) return fail('Online opponents are not switched on yet.');
+    pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: pool === undefined ? 'all' : 'relay' });
     pc.onconnectionstatechange = () => { if (joined && pc.connectionState === 'failed') fail(APART); };
     await (as === 'host' ? host() : guest());
   };
   start().catch(() => fail('The internet dropped. Try again.'));
   return close;
+}
+/** Meet whoever is waiting for this version of the game, or wait to be met. */
+export function findLink(version: string, host: Handlers, guest: Handlers) {
+  let gone = false, drop = () => {};
+  const wait = () => { if (!gone) drop = open('host', '', host, version); };
+  (async () => {
+    const res = await fetch(`/api/room?want=match&v=${encodeURIComponent(version)}`);
+    if (gone) return;
+    if (!res.ok) return wait();
+    let met = false;
+    drop = open('guest', (await res.json()).code, {
+      ...guest,
+      open: (link) => { met = true; guest.open(link); },
+      // the one we found had left: wait here for the next
+      lost: (why) => (met ? guest.lost(why) : wait()),
+    }, version);
+  })().catch(() => host.lost('The internet dropped. Try again.'));
+  return () => { gone = true; drop(); };
 }
 export const hostLink = (on: Handlers) => open('host', '', on);
 export const joinLink = (code: string, on: Handlers) => open('guest', code, on);

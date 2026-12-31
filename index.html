@@ -183,7 +183,7 @@
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Game modes</h2></header>
       <div class="body">
         <p class="kicker-line">Compete</p>
-        <nav class="tiles modes"><button type="button" class="tile" id="corners-tile" data-open="corners">Four corners<small>Everyone guards their own poles</small></button><button type="button" class="tile" id="stay-open">Stay for you<small>Hit someone, catch the rebound</small></button><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button><button type="button" class="tile" id="league-open">League season<small id="league-note">Seven matches, one table</small></button><button type="button" class="tile" id="pens-keeper">Penalties<small>Five each, with a keeper</small></button><button type="button" class="tile" id="online-open" hidden>Play a friend<small>Two phones, online</small></button><button type="button" class="tile" id="duo">Two players<small>One phone, sideways</small></button></nav>
+        <nav class="tiles modes"><button type="button" class="tile" id="corners-tile" data-open="corners">Four corners<small>Everyone guards their own poles</small></button><button type="button" class="tile" id="stay-open">Stay for you<small>Hit someone, catch the rebound</small></button><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button><button type="button" class="tile" id="league-open">League season<small id="league-note">Seven matches, one table</small></button><button type="button" class="tile" id="pens-keeper">Penalties<small>Five each, with a keeper</small></button><button type="button" class="tile" id="online-open" hidden>Play online<small>A stranger, or a friend with a code</small></button><button type="button" class="tile" id="duo">Two players<small>One phone, sideways</small></button></nav>
         <p class="kicker-line">Practice</p>
         <nav class="tiles modes" id="drills"></nav>
       </div>
@@ -228,14 +228,15 @@
     </div>
 
     <div class="screen" data-screen="online" hidden>
-      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Play a friend</h2></header>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Play online</h2></header>
       <div class="body">
-        <p class="kicker-line">You host: your ground, kit and rules</p>
+        <div class="online-row"><button type="button" id="online-find" class="go">Find a player</button></div>
+        <p class="kicker-line">Or host a friend: your ground, kit and rules</p>
         <div class="online-row"><button type="button" id="online-host" class="go">Make a code</button><output id="online-code" aria-label="Your code"></output><button type="button" id="online-invite" class="go" hidden>Invite a friend</button></div>
         <p class="kicker-line">Or join your friend</p>
         <form class="online-row" id="online-join"><input id="online-entry" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Friend's code" placeholder="CODE"><button type="submit" class="go">Join</button></form>
         <p id="online-status" role="status"></p>
-        <p class="kicker-line">The two phones talk directly, so each can see the other's internet address. Play with people you know.</p>
+        <p class="kicker-line">With a code the two phones talk directly, so each can see the other's internet address: only share it with people you know. Find a player keeps your address hidden.</p>
       </div>
     </div>
 

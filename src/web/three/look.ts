@@ -36,10 +36,11 @@ export const BEARDS = ['As the face', 'Clean shaven', 'Stubble', 'Goatee', 'Full
 export const EXTRAS = ['None', 'Headband', 'Wristbands', 'Captain armband', 'Ankle tape', 'Headband and wristbands'] as const;
 export const BUILDS = ['Original', 'Lean', 'Powerful', 'Tall', 'Compact', 'Balanced', 'Stocky'] as const;
 export function proportions(c: Custom) {
-  const sizes = [[1, 1], [0.93, 1], [1.09, 1], [0.99, 1.045], [1.03, 0.96], [1, 1], [1.12, 0.97]];
+  // [broad, tall]: far enough apart to tell who is who across the pitch
+  const sizes = [[1, 1], [0.9, 1.01], [1.14, 0.99], [0.96, 1.08], [1.04, 0.93], [1, 1.02], [1.17, 0.95]];
   if (c.build) return sizes[c.build];
-  return [[0.97, 1.06, 0.94, 1.02, 1][(c.number + c.skin) % 5],
-    [1.02, 0.96, 1.05, 0.98, 0.94][(c.number + c.face) % 5]];
+  return [[0.93, 1.12, 0.9, 1.05, 1][(c.number + c.skin) % 5],
+    [1.04, 0.94, 1.08, 0.98, 0.92][(c.number + c.face) % 5]];
 }
 
 // A preset only changes appearance. The roster and match ratings stay with the slot.

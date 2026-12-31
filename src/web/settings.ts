@@ -60,6 +60,7 @@ export const OPTIONS = {
   music: o('Music', 'Highlife songs on the menus and as a game starts, made for this game.', onOff),
   // controls
   assist: o('Play', 'Assisted aims passes and shots and keeps the ball close. Manual is all your own thumbs.', [[1, 'Assisted'], [0, 'Manual']], 'choices'),
+  simple: o('Buttons shown', 'Fewer is easier. All adds Through and Shield.', [[1, 'Shoot and Pass'], [0, 'All']], 'choices'),
   buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),
   reports: o('Crash reports', 'If the game breaks, send what broke. No name, nothing about you.', onOff),
   side: o('Stick side', 'Put the stick under the thumb you like.', [[0, 'Left'], [1, 'Right']], 'choices'),
@@ -73,7 +74,7 @@ export const SECTIONS = {
   tactics: ['formation', 'defence', 'attack'],
   display: ['theme', 'angle', 'zoom', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'crowd', 'music'],
-  controls: ['assist', 'buttons', 'side', 'reports'],
+  controls: ['assist', 'simple', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
 
 // what each ready-made set of rules chooses (as positions in the lists above)
