@@ -16,7 +16,7 @@ import { STREET, STREETWEAR, BIBS } from '../kits';
 import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, MAX_SIDE, SQUAD, PLAYERS, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint, fitPitch } from './kit';
-import { person, pose, dirty, stride, setDetail, type Person } from './people';
+import { person, pose, dirty, stride, setDetail, gazeAt, watchFor, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street, groundPlane } from './street';
 import { props } from './props';
@@ -268,6 +268,7 @@ export function buildScene(mirrors = true) {
     return g;
   });
   const kicking = players.map(() => 1); // 1 = not kicking
+  const gaze = players.map(() => 0); // how far each has turned to watch the ball
   const palm = new THREE.Vector3();
   const trapping = players.map(() => 1), aloft = players.map(() => false); // 1 = not taking a ball
   let held = -1, flying = 0, height = 0, since = 0, goalsSeen = 0;
@@ -518,6 +519,12 @@ export function buildScene(mirrors = true) {
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
+      // eyes on the ball: heads and shoulders follow it, the closer and lower it is the further down they look
+      const busyBody = p.act > 0 || falling !== undefined || sliding[i] > 0.05 || s.phase !== 'play' || (attention && !p.hold);
+      const away = Math.hypot(ball.position.x - x, ball.position.z - z);
+      const want = busyBody ? 0 : gazeAt(Math.atan2(ball.position.x - x, ball.position.z - z) - m.root.rotation.y);
+      gaze[i] += (want - gaze[i]) * (snap ? 1 : Math.min(1, dt * 7));
+      watchFor(m, gaze[i], busyBody || away < 0.1 ? 0 : clamp((1.6 - ball.position.y) / (away + 2), 0, 0.3));
       const gust = Math.sin(clock * 2.4 + x * .38 + z * .14) * (.65 + .35 * Math.cos(turn));
       kitEffects[i].ripple(snap ? 0 : dt, gust, surge[i], hit);
       m.root.rotation.x += -0.75 * sliding[i];

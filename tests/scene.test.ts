@@ -265,3 +265,16 @@ it('keeps the neckline and waistband closed as the shirt moves', () => {
     }
   }
 });
+
+it('turns heads and shoulders toward the ball, not to behind them', async () => {
+  const { gazeAt, watchFor } = await import('../src/web/three/people');
+  expect(gazeAt(0.5)).toBeCloseTo(0.5);
+  expect(gazeAt(2)).toBeCloseTo(1.15);
+  expect(gazeAt(3)).toBe(0);
+  const p = person({ shirt: '#000', shorts: '#000', skin: '#000' });
+  const ahead = () => { p.root.updateMatrixWorld(true); return new THREE.Vector3(0, 0, 1).applyQuaternion(p.bones.head.getWorldQuaternion(new THREE.Quaternion())); };
+  pose(p, {}); const before = ahead();
+  pose(p, {}); watchFor(p, 1); const after = ahead();
+  expect(Math.atan2(after.x, after.z) - Math.atan2(before.x, before.z)).toBeCloseTo(1, 0);
+  expect(after.x).toBeGreaterThan(before.x + 0.5); // the side the ball is on
+});

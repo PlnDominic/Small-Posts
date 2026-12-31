@@ -645,6 +645,19 @@ function blended(p: Person, k: number, set: () => void) {
   moved.forEach((n, i) => p.bones[n].quaternion.slerpQuaternions(was[i], q.copy(p.bones[n].quaternion), Math.min(1, k)));
 }
 
+/** How far round a man turns his head and shoulders to keep his eye on something `angle` off the way he faces. */
+export const gazeAt = (angle: number) => {
+  const a = Math.atan2(Math.sin(angle), Math.cos(angle));
+  return Math.abs(a) > 2.5 ? 0 : THREE.MathUtils.clamp(a, -1.15, 1.15); // behind him: eyes front
+};
+const round = new THREE.Quaternion();
+/** Turn head (and a little of the shoulders) on top of the pose. Call after `pose`, which starts them afresh. */
+export function watchFor(p: Person, turned: number, down = 0) {
+  p.bones.chest.quaternion.premultiply(round.setFromAxisAngle(Y, turned * 0.3));
+  p.bones.head.quaternion.premultiply(round.setFromAxisAngle(Y, turned * 0.7));
+  if (down) p.bones.head.quaternion.multiply(round.setFromAxisAngle(X, down));
+}
+
 export function pose(p: Person, o: Pose) {
   const cloth = (p.root.children[0] as THREE.SkinnedMesh).morphTargetInfluences;
   if (cloth) {
