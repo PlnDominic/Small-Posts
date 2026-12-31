@@ -116,6 +116,13 @@ describe('the account screen', () => {
     menu.open.mockClear(); await home(account); // Escape, or a reload
     expect(menu.open).toHaveBeenCalledWith('account');
   });
+  it('asks again as soon as the game is reopened, before anything is pressed', async () => {
+    localStorage.setItem('small-poles-guest', JSON.stringify({ matches: 1 }));
+    on = 'home';
+    const { menu } = setUp();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(menu.open).toHaveBeenCalledWith('account');
+  });
   it('does not lock a player who is offline, or one who is signed in', async () => {
     const { menu, account } = setUp();
     await finish(account);

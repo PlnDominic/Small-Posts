@@ -228,6 +228,8 @@ export function createAccount(host: Host) {
       show(read(SESSION) ? 'in' : 'login', failed ? 'That email link has expired or was already used. Log in, or ask for a new one.' : note!);
       host.menu.open('account');
     });
+    // the menu is already up by now, so a reload would otherwise slip past sign up
+    setTimeout(() => { if (host.menu.on() === 'home') gate(); });
   }
   return { shown, submit };
 }
