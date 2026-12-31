@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { HX, HZ, GW, GD } from './kit';
 
 // A fixed-size bed of sand, 40 samples per metre around the playable area.
 // R stores compaction, G loose sand at the rim, BA the surface slope.
-const W = 1024, H = 1920, density = 40;
+const W = 1024, H = 1920;
 export function sandBed(material: THREE.MeshStandardMaterial) {
+  // 40 samples a metre on the middle pitch; a bigger one spreads the same bed a little thinner
+  const density = 40 / Math.max(1, (HX * 2 + 2.8) / 25.6, (HZ * 2 + 3) / 48);
   const data = new Uint8Array(W * H * 4);
   const map = new THREE.DataTexture(data, W, H);
   map.name = 'Boot impressions';
@@ -14,14 +17,14 @@ export function sandBed(material: THREE.MeshStandardMaterial) {
   let resident = false;
   map.onUpdate = () => { resident = true; };
   const hook = material.onBeforeCompile;
-  material.customProgramCacheKey = () => 'sand-relief';
+  material.customProgramCacheKey = () => `sand-relief-${GW}-${GD}`;
   material.onBeforeCompile = (shader, renderer) => {
     hook.call(material, shader, renderer);
     shader.uniforms.tracks = { value: map };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D tracks;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec2 trackUV = (vMapUv - .5) * vec2(52.,72.) * ${density}. / vec2(${W}.,${H}.) + .5;
+        vec2 trackUV = (vMapUv - .5) * vec2(${GW.toFixed(3)},${GD.toFixed(3)}) * ${density.toFixed(3)} / vec2(${W}.,${H}.) + .5;
         vec4 bed = texture2D(tracks, trackUV);
         float relief = bed.r - .45 * bed.g;
         diffuseColor.rgb *= 1. - .62 * relief;`)

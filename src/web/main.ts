@@ -1,4 +1,4 @@
-import { createState, step, noControls, invite, substitute, secondHalf, bench, aerial, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
+import { createState, step, noControls, invite, substitute, secondHalf, pitchFor, bench, aerial, type State, type GameEvent, type Controls, LOFT_AT } from '../game/sim';
 import { SIDES, YOU, ROUNDS, newCup, round, champion, alive, opponent, levelFor, record, readCup, type Cup } from '../game/tournament';
 import { pack, unpack, cleanControls, hold, used, readSetup } from '../game/online';
 import { canLink, hostLink, joinLink, type Link, type Handlers } from './link';
@@ -137,7 +137,7 @@ function apply() {
 const rulesNow = (): Rules => {
   const keeper = num('keeper') === 1;
   return {
-    ...rules, goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), goalHalf: num('width'), poles: num('poles'),
+    ...rules, goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), pitch: num('pitch') < 0 ? pitchFor(num('players')) : num('pitch'), goalHalf: num('width'), poles: num('poles'),
     keeper, noKeeper: !keeper, formation: num('formation'), defence: num('defence'), attack: num('attack'), assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
@@ -285,7 +285,7 @@ function startShootout(keeper: boolean) {
   lineUp();
   shootout = newShootout(keeper); over = 0;
   const size = keeper ? 2 : 1;
-  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), teamSize: size, away: size, halfTime: false, keeper, noKeeper: !keeper, goalHalf: 5.6 });
+  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), teamSize: size, away: size, pitch: 1, halfTime: false, keeper, noKeeper: !keeper, goalHalf: 5.6 });
   shootoutStep(shootout, state, noControls(), 0);
   previous = current = capture(state);
   view?.newMatch(streetSeed);
@@ -391,7 +391,7 @@ function startPractice(id: Drill) {
   lineUp();
   const d = drill(id);
   practice = newPractice(id); over = 0;
-  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), teamSize: d.size, away: d.away, goalsToWin: 999, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
+  state = createState(value('level') as Difficulty, Math.random, { ...rulesNow(), teamSize: d.size, away: d.away, pitch: 1, goalsToWin: 999, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
   state.timer = 0;
   previous = current = capture(state);
   view?.newMatch(streetSeed);
@@ -545,7 +545,7 @@ function start(again = false, teach = !learnt(), forCup = false, forLeague = fal
   if (leagueMatch) { state = createState(value('level') as Difficulty, Math.random, rulesNow()); previous = current = capture(state); }
   lesson = teach ? newLesson() : null;
   if (lesson) { // two a side, no end to it, and nothing that stops play
-    state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), goalsToWin: 99, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
+    state = createState('small', Math.random, { ...rulesNow(), teamSize: Math.max(2, Math.min(3, num('players'))), pitch: 1, goalsToWin: 99, halfTime: false, fouls: false, goalKick: false, gutter: false, keeper: false, noKeeper: true });
     state.timer = 0;
     previous = current = capture(state);
   }

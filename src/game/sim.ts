@@ -6,7 +6,11 @@ import { think } from './ai';
 import { squads, boost } from './squad';
 import type { Arena } from './street';
 
-export const FIELD = { w: 76, h: 150 };
+/** Pitch sizes, smallest first. `rules.pitch` picks one; more players a side want a bigger one. */
+export const PITCHES = [{ w: 64, h: 126 }, { w: 76, h: 150 }, { w: 90, h: 178 }, { w: 102, h: 202 }] as const;
+export const pitchFor = (teamSize: number) => (teamSize <= 2 ? 0 : teamSize === 3 ? 1 : teamSize === 4 ? 2 : 3);
+/** The pitch in play. One match at a time: `createState` sets it from the rules. */
+export const FIELD: { w: number; h: number } = { ...PITCHES[1] };
 // The goal is a small pipe frame with a net. In pitch units (0.3 m): posts `half` either side of the
 // middle, a crossbar at `height`, short bars running `top` back and legs sloping out to `depth`.
 export const GOAL = { half: 5.6, inset: 12, postR: 0.3, height: 5, top: 1.3, depth: 3.8 };
@@ -96,6 +100,7 @@ export interface State {
 }
 
 export function createState(level: Difficulty = 'normal', rand: () => number = Math.random, rules: Rules = defaultRules): State {
+  Object.assign(FIELD, PITCHES[rules.pitch] ?? PITCHES[1]);
   const players: Player[] = [];
   for (const team of [0, 1] as Team[])
     for (let slot = 0; slot < (team === 1 ? rules.away ?? rules.teamSize : rules.teamSize); slot++)
@@ -123,7 +128,8 @@ export function setKickoff(s: State, team: Team) {
     const shape = p.team === 0 ? s.rules.formation : 0;
     const back = n > 1 && (p.slot === n - 1 || (shape === 2 && n > 3 && p.slot === n - 2));
     const depth = taker ? FIELD.h / 2 - GOAL.inset - BOOT_LEAD : back ? (shape === 1 ? 30 : 16) : shape === 1 ? 48 + (p.slot % 2) * 6 : shape === 2 ? 30 + (p.slot % 2) * 8 : 36 + (p.slot % 2) * 10;
-    p.pos = v(x, own + dir * depth);
+    // the depths were set out on the middle pitch: keep them in proportion on the others
+    p.pos = v(x, own + dir * (taker ? depth : depth * (FIELD.h - GOAL.inset * 2) / (PITCHES[1].h - GOAL.inset * 2)));
     p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0; p.down = 0; p.stumble = 0; p.touch = 0; p.rise = 0; p.act = 0; p.actT = 0; p.wait = 0; p.shield = 0; p.guard = 0; p.open = 0; p.heavy = 0;
   }
   s.runs = [0, 0];

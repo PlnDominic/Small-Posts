@@ -2,14 +2,13 @@
 import * as THREE from 'three';
 import { FIELD, GOAL } from '../../game/sim';
 import { rules } from '../../game/rules';
-import { S, wz, box, cyl, ball3, mat, paint } from './kit';
+import { S, wz, box, cyl, ball3, mat, paint, HX, HZ, GW, GD } from './kit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { person, pose, freeze, SKINS, type Person } from './people';
 import { ground, plaster, rust, type Line } from './textures';
 import { tree, palm } from './plants';
 import { backdrop, isTown, BOARDS } from './places';
 
-const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S; // half the pitch in metres
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 /** Put a list in an order of its own for this street. */
 const shuffled = <T,>(list: T[], rand: () => number) => list.map((v) => [rand(), v] as const).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
@@ -23,8 +22,7 @@ export function pitchLines(): Line[] {
 }
 
 export function groundPlane(scene: THREE.Scene) {
-  const W = 52, D = 72;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ground(W, D, HX + 1.2, pitchLines()));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(GW, GD), ground(GW, GD, HX + 1.2, pitchLines()));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.name = 'ground';
   scene.add(floor);
 }
@@ -189,7 +187,7 @@ export function tower(x: number, z: number, wide: number, high: number, turn: nu
  */
 export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
   const town = isTown(place) ? place : null, open = town === 'village';
-  const rand = seeded(seed);
+  const rand = seeded(seed), long_ = HZ / 22.5; // rows of things spread out along a longer pitch
   for (let i = 0; i < 4; i++) rand();
   const jig = (by: number) => (rand() - 0.5) * 2 * by;
   const kindAt = Math.floor(rand() * 6);
@@ -241,17 +239,17 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
     const paints = shuffled(['#d79a5c', '#b9d2ca', '#e6d29c', '#c9745e', '#aebd94', '#d8cdb4', '#8fb3c9', '#e2a9a0'], rand);
     const paintAt = (i: number) => paints[i % paints.length];
     for (let i = 0; i < 8; i++) {
-      const z = -HZ + 1 + i * 6.4 + jig(0.5);
+      const z = -HZ + 1 + i * 6.4 * long_ + jig(0.5);
       scene.add(house(FAR - 3.6 - (i % 2) * 1.4 - rand() * 0.5, z, 4.8 + rand() * 1.4, paintAt(i), Math.PI / 2, i + kindAt));
     }
-    for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2) - jig(0.8), -HZ + 4 + i * 9 + jig(1), 5.5 + rand() * 1.6, paintAt(i + 3), Math.PI / 2, i + 1 + kindAt));
+    for (let i = 0; i < 6; i++) scene.add(house(FAR - 11 - (i % 2) - jig(0.8), -HZ + 4 + i * 9 * long_ + jig(1), 5.5 + rand() * 1.6, paintAt(i + 3), Math.PI / 2, i + 1 + kindAt));
     for (let i = 0; i < 4; i++) {
       scene.add(house((i - 1.6) * 7 + jig(0.6), -HZ - 6 - (i % 2) - rand(), 5 + rand() * 1.4, paintAt(i), 0, i + kindAt));
       scene.add(house((i - 1.6) * 7 + jig(0.6), HZ + 6 + (i % 2) + rand(), 5 + rand() * 1.4, paintAt(i + 2), Math.PI, i + 2 + kindAt));
     }
     const planted = seed * 7;
-    for (let i = 0; i < 7; i++) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 + rand() * 4, 4.2 + rand() * 2.4, planted + 100 + i));
-    for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 + jig(3), 5.6 + rand() * 3, planted + 200 + i));
+    for (let i = 0; i < 7; i++) scene.add(tree(FAR - 1.3 - rand() * 7, -HZ - 2 + i * 8.3 * long_ + rand() * 4, 4.2 + rand() * 2.4, planted + 100 + i));
+    for (let i = 0; i < 5; i++) scene.add(palm(FAR - 2 - rand() * 9, -HZ + 3 + i * 10.5 * long_ + jig(3), 5.6 + rand() * 3, planted + 200 + i));
     for (const [x, z] of [[-9, -HZ - 3], [7, -HZ - 9], [-8, HZ + 3.5], [8, HZ + 9]]) scene.add(tree(x + jig(1), z + jig(0.6), 4.6 + rand() * 1.8, planted + 300 + Math.round(x + z)));
     scene.add(laundry(FAR - 0.9, 7.5 + jig(3), Math.PI / 2, 3.5), laundry(FAR - 0.9, -10 + jig(3), Math.PI / 2, 3.4), kiosk(FAR - 1.2, -2.5 + jig(2.5), Math.PI / 2));
     power(scene, FAR - 0.7, -HZ, HZ);
@@ -262,7 +260,7 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
   // buckets, gallons, tyres and benches against the wall
   const mix = Math.floor(rand() * 4);
   for (let i = 0; i < 14; i++) {
-    const z = -HZ + 2 + i * 3.2 + rand() * 1.5, x = FAR + 0.5 + rand() * 0.15, what = (i + mix + (rand() < 0.25 ? 1 : 0)) % 4;
+    const z = -HZ + 2 + i * 3.2 * long_ + rand() * 1.5, x = FAR + 0.5 + rand() * 0.15, what = (i + mix + (rand() < 0.25 ? 1 : 0)) % 4;
     if (what === 0) scene.add(cyl(0.2, 0.16, 0.36, '#1f5fa8', x, 0.18, z, 12));
     else if (what === 1) scene.add(box(0.28, 0.45, 0.2, '#e6b800', x, 0.23, z), box(0.08, 0.08, 0.1, '#b08c00', x, 0.49, z));
     else if (what === 2) { const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.12, 8, 18), mat('#1a1a1a')); tyre.position.set(x - 0.1, 0.45, z); tyre.rotation.y = Math.PI / 2; tyre.castShadow = true; scene.add(tyre); }

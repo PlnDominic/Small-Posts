@@ -2,13 +2,11 @@
 // ball knocks them as it reaches the edge, and a hard shot breaks what can break. They never go
 // onto the pitch and never change what the match does.
 import * as THREE from 'three';
-import { FIELD } from '../../game/sim';
-import { S, box, mat } from './kit';
+import { box, mat, HX, HZ } from './kit';
 import { body, corners, rims, simulate, wake, asleep, type Body } from './physics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { brokenPot, wholePot, brokenPane, POT_HEIGHT, type Shard } from './shatter';
 
-const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S;
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const KNOCK = 2.5, BREAK = 9; // metres per second
 

@@ -3,14 +3,12 @@
 // descriptions of a mining and cocoa town in forest hills, as no photograph of it was found.
 // Every shop, board and building here is made up.
 import * as THREE from 'three';
-import { FIELD } from '../../game/sim';
-import { S, box, cyl, ball3, mat } from './kit';
+import { box, cyl, ball3, mat, HX, HZ } from './kit';
 import { plaster, rust } from './textures';
 import { tree, palm } from './plants';
 import { block, corrugated, house, kiosk, laundry, motorbike, power, sign, tower } from './street';
 
-const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S;
-export const FAR = -HX - 3;
+export let FAR = -HX - 3;
 
 export type Town = 'accra' | 'kumasi' | 'bibiani' | 'village' | 'market';
 export const isTown = (p: string): p is Town => ['accra', 'kumasi', 'bibiani', 'village', 'market'].includes(p);
@@ -181,6 +179,7 @@ function firewood(x: number, z: number, rand: Rand) {
 
 /** Everything behind the far wall (and past both ends) for one town. */
 export function backdrop(scene: THREE.Scene, town: Town, rand: Rand, lit: THREE.MeshStandardMaterial[]) {
+  FAR = -HX - 3;
   const jig = (by: number) => (rand() - 0.5) * 2 * by;
   const seed = Math.floor(rand() * 1000);
   const trees = (n: number, from: number, deep: number, high: number, fn: typeof tree = tree) => {

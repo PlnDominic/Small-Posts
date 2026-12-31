@@ -9,12 +9,13 @@ import { CORNER_COLOURS } from '../../game/corners';
 import { setDust } from './dirt';
 import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
 import { STREET, STREETWEAR, BIBS } from '../kits';
 import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, MAX_SIDE, SQUAD, PLAYERS, type Custom } from './look';
 import { clamp } from '../../game/vec';
-import { S, wx, wz, ball3, paint } from './kit';
+import { S, wx, wz, ball3, paint, fitPitch } from './kit';
 import { person, pose, dirty, stride, setDetail, type Person } from './people';
 import { rainfall, rainAt, type Weather } from './weather';
 import { street, groundPlane } from './street';
@@ -58,7 +59,11 @@ export function buildScene(mirrors = true) {
   const sky = new THREE.HemisphereLight('#c5d8f5', '#a5845c', FILL);
   scene.add(sun, sky);
 
-  groundPlane(scene);
+  // Everything laid out to the size of the pitch goes in one group, so it can be laid again.
+  fitPitch();
+  let laid = `${FIELD.w}x${FIELD.h}`, bed = new THREE.Group();
+  scene.add(bed);
+  groundPlane(bed as unknown as THREE.Scene);
   // the street is rebuilt when a new match, or a city park, asks for a different one
   let hood = new THREE.Group(), seed = 11, place = 'sand';
   const retrieval = ballReturn();
@@ -74,21 +79,21 @@ export function buildScene(mirrors = true) {
     scene.add(hood);
     changed = true;
   }
-  const loose = props(scene);
-  const litter = clutter(scene);
-  const reflectors = water(scene, mirrors);
+  let loose = props(bed as unknown as THREE.Scene);
+  let litter = clutter(bed as unknown as THREE.Scene);
+  const reflectors = water(bed as unknown as THREE.Scene, mirrors);
   const beams = sunbeams(scene);
   beams.visible = false; // only dusty air makes them, and it washed the picture out
   const puff = dust(scene);
   const rain = rainfall(scene, mirrors ? 1100 : 450);
-  const banks = haze(scene, mirrors ? 14 : 8);
+  let banks = haze(bed as unknown as THREE.Scene, mirrors ? 14 : 8);
   let weather: Weather = 'Changing';
   const setWeather = (w: Weather) => { weather = w; };
-  const pitch = scene.getObjectByName('ground') as THREE.Mesh;
-  const sand = sandBed(pitch.material as THREE.MeshStandardMaterial);
+  let pitch = bed.getObjectByName('ground') as THREE.Mesh;
+  let sand = sandBed(pitch.material as THREE.MeshStandardMaterial);
   const planted = new Uint8Array(MAX_SIDE * 4);
   let surface: Park = 'sand';
-  const setGround = parks(scene);
+  let setGround = parks(bed as unknown as THREE.Scene);
   setDust('sand');
   let night = false;
   const setPark = (park: Park, dark: boolean) => {
@@ -245,7 +250,7 @@ export function buildScene(mirrors = true) {
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { retrieval.reset(); moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { layPitch(); retrieval.reset(); moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -392,8 +397,34 @@ export function buildScene(mirrors = true) {
     setShowcase(showcase);
   }
 
+  /** A match on a different pitch: lay the ground, the park and the street out again to fit it. */
+  function layPitch() {
+    if (laid === `${FIELD.w}x${FIELD.h}`) return;
+    laid = `${FIELD.w}x${FIELD.h}`;
+    fitPitch();
+    retrieval.reset();
+    const mirrored = reflectors[0]?.visible ?? true;
+    bed.traverse((o) => { if (o instanceof Reflector) o.dispose(); if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+    scene.remove(bed); bed = new THREE.Group(); scene.add(bed);
+    const on = bed as unknown as THREE.Scene;
+    groundPlane(on);
+    loose = props(on);
+    litter = clutter(on);
+    reflectors.splice(0, reflectors.length, ...water(on, mirrors));
+    reflectors.forEach((r) => (r.visible = mirrored));
+    banks = haze(on, mirrors ? 14 : 8);
+    pitch = bed.getObjectByName('ground') as THREE.Mesh;
+    sand = sandBed(pitch.material as THREE.MeshStandardMaterial);
+    setGround = parks(on);
+    seed += 1; rebuild(seed - 1, place); // the same street, set out round the new pitch
+    goals.forEach((g, t) => g.group.position.set(0, 0, wz(goalY(t as 0 | 1))));
+    setPark(surface, night);
+    marked = true; playground = undefined;
+  }
+
   /** Move everything to match the game. `dt` is seconds since the last frame. */
   function update(s: State, dt: number, snap = false) {
+    layPitch();
     clock += dt;
     contacts.length = 0;
     ball.position.set(wx(s.ball.pos.x), R + s.ball.z * S, wz(s.ball.pos.y));

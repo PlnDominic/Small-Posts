@@ -31,7 +31,7 @@ export interface Corners {
 }
 
 export function newCorners(level: Difficulty, rand: () => number, names: (p: Player) => string): [Corners, State] {
-  const s = createState(level, rand, { ...rules, teamSize: 1, away: 3, halfTime: false, keeper: false, goalHalf: HALF } as Rules);
+  const s = createState(level, rand, { ...rules, teamSize: 1, away: 3, halfTime: false, keeper: false, goalHalf: HALF, pitch: 1 } as Rules);
   s.arena = { kind: 'corners', open: [true, true, true, true], things: [] };
   s.active = 0; // the clock is not used: time stays as at kick-off
   const g: Corners = { lives: [LIVES, LIVES, LIVES, LIVES], pause: 1.4, winner: null, done: false, think: [0, 0, 0, 0], hold: [0, 0, 0, 0], mark: [2, 3, 0, 1], first: 1, names: s.players.map(names) };

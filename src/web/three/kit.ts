@@ -3,6 +3,12 @@ import * as THREE from 'three';
 import { FIELD } from '../../game/sim';
 
 export const S = 0.3; // one game unit in metres
+/** Half the pitch, and the ground laid round it, in metres. `fitPitch` brings them up to date. */
+export let HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S, GW = 52, GD = 72;
+export function fitPitch() {
+  HX = (FIELD.w / 2) * S; HZ = (FIELD.h / 2) * S;
+  GW = 52 + (FIELD.w - 76) * S; GD = 72 + (FIELD.h - 150) * S;
+}
 export const wx = (x: number) => (x - FIELD.w / 2) * S;
 export const wz = (y: number) => (y - FIELD.h / 2) * S;
 

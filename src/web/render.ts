@@ -5,11 +5,11 @@ import type { Arena } from '../game/street';
 import { clamp } from '../game/vec';
 import type { Kit } from './kits';
 
-export const VIEW = { x: -9, y: -5, w: 114, h: 160 };
+const view = () => ({ x: -9, y: -5, w: FIELD.w + 38, h: FIELD.h + 10 });
 const SKIN = ['#6b3f24', '#8a5433', '#4f2e1a', '#7a4a2c'];
 
 // Fixed scatter of pebbles so the ground does not flicker.
-const pebbles = Array.from({ length: 170 }, (_, i) => ({ x: (i * 61.8) % FIELD.w, y: (i * 97.3 + (i % 7) * 11) % FIELD.h, r: 0.25 + (i % 5) * 0.11 }));
+const pebbles = () => Array.from({ length: 170 }, (_, i) => ({ x: (i * 61.8) % FIELD.w, y: (i * 97.3 + (i % 7) * 11) % FIELD.h, r: 0.25 + (i % 5) * 0.11 }));
 
 function circle(c: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string) {
   c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill();
@@ -19,9 +19,10 @@ function rect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 }
 
 function ground(c: CanvasRenderingContext2D, s: State) {
+  const VIEW = view();
   rect(c, VIEW.x, VIEW.y, VIEW.w, VIEW.h, '#8f4a2b');
   rect(c, 0, 0, FIELD.w, FIELD.h, '#c26a3a'); // laterite
-  for (const p of pebbles) circle(c, p.x, p.y, p.r, p.r > 0.5 ? '#a9572f' : '#d98a57');
+  for (const p of pebbles()) circle(c, p.x, p.y, p.r, p.r > 0.5 ? '#a9572f' : '#d98a57');
   // chalkless "lines": the worn path kids make
   c.strokeStyle = 'rgba(255,230,200,.18)'; c.lineWidth = 0.8;
   c.beginPath(); c.arc(FIELD.w / 2, FIELD.h / 2, 14, 0, Math.PI * 2); c.stroke();
@@ -115,7 +116,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) 
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
   if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) { canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); }
-  const scale = Math.min(cw / VIEW.w, ch / VIEW.h);
+  const VIEW = view(), scale = Math.min(cw / VIEW.w, ch / VIEW.h);
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
   c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ((cw - VIEW.w * scale) / 2 - VIEW.x * scale), dpr * ((ch - VIEW.h * scale) / 2 - VIEW.y * scale));
 

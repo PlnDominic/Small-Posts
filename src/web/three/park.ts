@@ -1,15 +1,13 @@
 // The choice of park and time of day. The neighbourhood stays; the ground, the fence,
 // the lamps and the light change with it.
 import * as THREE from 'three';
-import { FIELD } from '../../game/sim';
-import { S, box, cyl, mat, paint } from './kit';
+import { box, cyl, mat, paint, HX, HZ, GW, GD } from './kit';
 import { ground } from './textures';
 import { pitchLines } from './street';
 
 export const PARKS = [['sand', 'Community park'], ['clay', 'School park'], ['astro', 'Astro turf'], ['accra', 'Accra'], ['kumasi', 'Kumasi'], ['bibiani', 'Enchi'], ['village', 'Village'], ['market', 'Market']] as const;
 export type Park = (typeof PARKS)[number][0];
 
-const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S;
 
 export function parks(scene: THREE.Scene) {
   const floor = scene.getObjectByName('ground') as THREE.Mesh;
@@ -55,7 +53,7 @@ export function parks(scene: THREE.Scene) {
   function apply(park: Park, night: boolean, unmarked = false) {
     const from = unmarked ? plain : floors;
     let m = from.get(park);
-    if (!m) from.set(park, (m = ground(52, 72, HX + 1.2, unmarked ? [] : pitchLines(), 768, park)));
+    if (!m) from.set(park, (m = ground(GW, GD, HX + 1.2, unmarked ? [] : pitchLines(), 768, park)));
     if (park === 'astro') m.userData.lineDim.value = night ? .54 : 0;
     floor.material = m;
     cage.visible = park === 'astro';

@@ -38,7 +38,7 @@ export interface Stay {
 }
 
 export function newStay(level: Difficulty, rand: () => number, names: (p: Player) => string): [Stay, State] {
-  const s = createState(level, rand, { ...rules, teamSize: 4, away: 4, halfTime: false, keeper: false } as Rules);
+  const s = createState(level, rand, { ...rules, teamSize: 4, away: 4, halfTime: false, keeper: false, pitch: 1 } as Rules);
   const spots: Vec[] = [v(36, 74), v(16, 38), v(64, 40), v(12, 80), v(64, 86), v(22, 98), v(46, 108), v(40, 34)];
   s.players.forEach((p, i) => { p.pos = { ...spots[i]! }; p.vel = v(); p.face = norm(sub(v(36, 74), p.pos)); if (!len(p.face)) p.face = v(0, -1); });
   s.phase = 'play'; s.active = 0; // the clock is not used: time stays as at kick-off

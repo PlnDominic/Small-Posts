@@ -9,6 +9,7 @@ export const rules = {
   noKeeper: true, // nobody may camp in their own goal mouth
   noKeeperRadius: 10,
   goalHalf: 5.6, // half the width of the goal
+  pitch: 1, // which of the pitch sizes: 0 small, 1 medium, 2 big, 3 very big
   poles: 0, // what the goals are made of: 0 pipes and net, 1 bamboo sticks, 2 stones, 3 sandals, 4 old tyres, 5 bricks
   fouls: true,
   goalKick: true, // an attacker putting it past the goal line gives the defenders a kick

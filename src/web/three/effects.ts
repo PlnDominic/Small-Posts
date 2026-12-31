@@ -1,11 +1,9 @@
 // Instanced clutter, puddle reflection, sunbeams and dust.
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { FIELD } from '../../game/sim';
-import { S, paint } from './kit';
+import { paint, HX, HZ } from './kit';
 import { tuft } from './plants';
 
-const HX = (FIELD.w / 2) * S, HZ = (FIELD.h / 2) * S;
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 /** Procedural instancing: thousands of small things for a handful of draw calls. */

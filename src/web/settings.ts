@@ -18,6 +18,7 @@ export const OPTIONS = {
   win: o('Winner', 'Most goals when the time is up, or end early at a goal target.', [[TIMED, 'Most goals'], [3, 'First to 3'], [5, 'First to 5'], [2, 'First to 2'], [1, 'Golden goal']]),
   length: o('Match time', 'When time is up, more goals wins. Level? Next goal wins.', [[150, '2 min 30'], [240, '4 min'], [90, '1 min 30'], [360, '6 min']]),
   players: o('Players', 'How many on each side.', [[3, '3 a side'], [4, '4 a side'], [5, '5 a side'], [1, '1 a side'], [2, '2 a side']]),
+  pitch: o('Pitch size', 'Auto gives more players more room.', [[-1, 'Auto'], [0, 'Small'], [1, 'Medium'], [2, 'Big'], [3, 'Very big']]),
   park: o('Place', 'Three parks and five towns.', PARKS),
   poles: o('Poles', 'What the goals are made of.', [[0, 'Pipes and net'], [1, 'Bamboo sticks'], [2, 'Stones'], [3, 'Sandals'], [4, 'Old tyres'], [5, 'Bricks']]),
   wear: o('Clothes', 'Each player’s own jersey, one kit a side, or street clothes.', [[2, 'Own jerseys'], [0, 'Team kits'], [1, 'Street clothes']]),
@@ -62,7 +63,7 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'win', 'length', 'players', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'bibs', 'rival'],
+  match: ['level', 'win', 'length', 'players', 'pitch', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'bibs', 'rival'],
   corners: ['poles'],
   rules: ['preset', 'width', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   tactics: ['formation', 'defence', 'attack'],
