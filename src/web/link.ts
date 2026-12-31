@@ -1,30 +1,39 @@
 // The direct line between two phones (WebRTC). /api/room only introduces them; the match itself
-// does not pass through our server. There is no relay, so some mobile networks will not connect.
-const ICE: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
+// does not pass through our server. /api/turn says which helper servers to use: without a relay
+// among them, some mobile networks will not connect.
+const STUN: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+const servers = async (): Promise<RTCIceServer[]> => {
+  try {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000);
+    const res = await fetch('/api/turn', { signal: stop.signal }).finally(() => clearTimeout(timer));
+    const list = res.ok ? (await res.json()).iceServers : null;
+    return Array.isArray(list) && list.length ? list : STUN;
+  } catch { return STUN; }
+};
 
 export interface Link { send(message: object): void; close(): void }
 export interface Handlers { open(link: Link): void; message(data: unknown): void; lost(why: string): void; code?(code: string): void }
 
 export const canLink = () => location.protocol === 'https:' && location.hostname.endsWith('.vercel.app') && typeof RTCPeerConnection !== 'undefined';
-const APART = 'The two phones could not reach each other. Some mobile networks block a direct link: try the same Wi-Fi.';
+const APART = 'The two phones could not reach each other: some mobile networks block a direct link. Join the same Wi-Fi, or turn on one phone\'s hotspot and connect the other to it, then make a new code.';
 
 const post = async (body: object) => {
   const res = await fetch('/api/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: res.status, data: res.status === 200 ? await res.json() : null };
 };
-/** The offer or answer with its addresses in it, or what has been found after three seconds. */
+/** The offer or answer with its addresses in it, or what has been found after five seconds. */
 const gathered = (pc: RTCPeerConnection) => new Promise<string>((done) => {
   const end = () => done(pc.localDescription!.sdp);
   if (pc.iceGatheringState === 'complete') return end();
   pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && end());
-  setTimeout(end, 3000);
+  setTimeout(end, 5000);
 });
 
 /** Returns a function that gives up the line. */
 function open(as: 'host' | 'guest', code: string, on: Handlers) {
-  const pc = new RTCPeerConnection(ICE);
+  let pc!: RTCPeerConnection; // made once we know which helper servers to use
   let over = false, timer = 0, heard = 0, beat = 0;
-  const close = () => { over = true; clearTimeout(timer); clearInterval(heard); clearInterval(beat); pc.close(); };
+  const close = () => { over = true; clearTimeout(timer); clearInterval(heard); clearInterval(beat); pc?.close(); };
   const fail = (why: string) => { if (!over) { close(); on.lost(why); } };
   const use = (dc: RTCDataChannel) => {
     let last = Date.now();
@@ -46,7 +55,6 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
   };
   // a first failure is not the end: the other phone may only be away in Messages. The timers below decide.
   let joined = false;
-  pc.onconnectionstatechange = () => { if (joined && pc.connectionState === 'failed') fail(APART); };
 
   const host = async () => {
     use(pc.createDataChannel('match'));
@@ -78,7 +86,14 @@ function open(as: 'host' | 'guest', code: string, on: Handlers) {
     if (sent.status !== 204) return fail(sent.status === 409 ? 'Someone else has already joined that match.' : 'Could not join. Ask your friend for a new code.');
     timer = window.setTimeout(() => fail(APART), 90_000);
   };
-  (as === 'host' ? host() : guest()).catch(() => fail('The internet dropped. Try again.'));
+  const start = async () => {
+    const iceServers = await servers();
+    if (over) return;
+    pc = new RTCPeerConnection({ iceServers });
+    pc.onconnectionstatechange = () => { if (joined && pc.connectionState === 'failed') fail(APART); };
+    await (as === 'host' ? host() : guest());
+  };
+  start().catch(() => fail('The internet dropped. Try again.'));
   return close;
 }
 export const hostLink = (on: Handlers) => open('host', '', on);
