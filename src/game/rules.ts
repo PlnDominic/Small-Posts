@@ -19,7 +19,7 @@ export const rules = {
   assist: false, // passes, control and shots helped along for people (the game turns it on unless you choose Manual)
   halfTime: true, // a break when half the time is gone, to rest and change players
   // your side's tactics
-  formation: 0, // 0 balanced, 1 all forward, 2 stay back, 3 wide
+  formation: 0, // which of FORMATIONS for this many a side
   defence: 0, // 0 balanced, 1 high press, 2 sit back
   attack: 0, // 0 balanced, 1 short passing, 2 long balls, 3 down the wings
 };
@@ -32,3 +32,24 @@ export const difficulty: Record<Difficulty, { label: string; speed: number; thin
   senior: { label: 'Big men', speed: 1.04, think: 0.19, aim: 0.09, tackle: 1.5, block: 4.5, double: true, wait: 2.8 },
   expert: { label: 'Legends', speed: 1.05, think: 0.11, aim: 0.035, tackle: 1.65, block: 8, double: true, wait: 1.8 },
 };
+
+/** The shapes on offer for each number a side, counted from the back. The first is what the computer plays. */
+export const FORMATIONS: Record<number, readonly string[]> = {
+  1: ['1'],
+  2: ['1-1', '2-0', '0-2'],
+  3: ['1-1-1', '1-2', '2-1'],
+  4: ['1-2-1', '2-2', '3-1', '1-3'],
+  5: ['2-1-2', '2-2-1', '1-3-1', '3-2'],
+};
+/** A player's place in the shape. Slot 0 is the furthest forward, the last slot the deepest. */
+export function place(size: number, formation: number, slot: number) {
+  const list = FORMATIONS[size] ?? FORMATIONS[5]!;
+  const rows = list[formation % list.length]!.split('-').map(Number); // back first
+  let left = size - 1 - slot, row = 0;
+  while (row < rows.length - 1 && left >= rows[row]!) left -= rows[row++]!;
+  return {
+    back: rows.length > 1 && row === 0, front: rows.length > 1 && row === rows.length - 1,
+    depth: rows.length > 1 ? row / (rows.length - 1) : 0.6, // 0 the back line, 1 the front
+    across: (left + 0.5) / rows[row]!,
+  };
+}

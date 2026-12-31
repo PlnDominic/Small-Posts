@@ -114,7 +114,7 @@ function apply() {
   if (net?.role !== 'guest') state.rules = { ...state.rules, assist: num('assist') === 1, formation: num('formation'), defence: num('defence'), attack: num('attack') };
   dressSides();
   view?.setBall(num('ball'));
-  view?.setZoom(num('camera'));
+  view?.setZoom(num('zoom'));
   view?.setWeather(value('weather') as Weather);
   const home = careerMatch ? career.stage() : null;
   // a street game is never on the turf, and everyone wears their own shirt
@@ -411,7 +411,7 @@ function endPractice(p: Practice) {
   $('rematch').textContent = 'Again';
   menu.go('full');
 }
-for (const [id, keeper] of [['pens-keeper', true], ['pens-open', false]] as const) $(id).addEventListener('click', () => startShootout(keeper));
+$('pens-keeper').addEventListener('click', () => startShootout(true));
 function showDrills() {
   $('drills').replaceChildren(...DRILLS.map((d) => {
     const b = document.createElement('button');
@@ -565,7 +565,9 @@ function pause() {
   menu.go('pause');
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
-for (const id of ['play', 'kickoff']) $(id).addEventListener('click', () => start());
+$('kickoff').addEventListener('click', () => start());
+// Play now opens the match setup first; a first visit goes straight to the short lesson
+$('play').addEventListener('click', () => { if (learnt()) menu.open('setup'); else start(); });
 $('rematch').addEventListener('click', () => {
   if (net) { if (net.role === 'host') hostMatch(); return; }
   if (duo) startDuo();

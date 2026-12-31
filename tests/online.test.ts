@@ -23,6 +23,7 @@ describe('playing a friend', () => {
     invite(s); s.phase = 'play'; s.kickoff = 1;
     const i = s.friend!.active, p = s.players[i]!;
     p.pos = { x: FIELD.w / 2, y: FIELD.h - 40 }; p.face = { x: 0, y: 1 };
+    for (const o of s.players) if (o.team === 0) o.pos = { x: 5, y: 40 }; // the back now stands in the middle: out of the way
     s.ball.owner = p; s.ball.pos = { x: p.pos.x, y: p.pos.y + 2 }; s.ball.lastTouch = 1;
     step(s, noControls(), 1 / 60, { ...noControls(), shoot: 0.8, move: { x: 0, y: 1 } });
     run(s, 0.3);

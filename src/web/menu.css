@@ -1,5 +1,5 @@
 /* The screens outside the match: slanted tiles, big condensed capitals, the pitch behind. */
-#menu { --scrim: 0,0,0; --tint: 255,255,255; --text: #f6f3ea; --on-text: #000; --sub: #b4b4b4; --accent: #f5b81c; --track: rgba(255,255,255,.18); color: var(--text); color-scheme: dark; --lean: 14px; --face: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', system-ui, sans-serif;
+#menu { --scrim: 0,0,0; --tint: 255,255,255; --text: #f6f3ea; --on-text: #000; --sub: #b4b4b4; --accent: #aaff18; --track: rgba(255,255,255,.18); color: var(--text); color-scheme: dark; --lean: 14px; --face: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', system-ui, sans-serif;
   position: absolute; inset: 0; z-index: 3; overflow: hidden; text-align: left;
   background: linear-gradient(100deg, rgba(var(--scrim),.95) 0%, rgba(var(--scrim),.85) 42%, rgba(var(--scrim),.28) 68%, rgba(var(--scrim),.05) 100%); }
 #menu[data-on="settings"], #menu[data-on="setup"] { background: linear-gradient(100deg, rgba(var(--scrim),.96) 0%, rgba(var(--scrim),.9) 66%, rgba(var(--scrim),.3) 100%); }
@@ -10,7 +10,7 @@
 #menu h1 { font-size: clamp(38px, 12cqh, 64px); line-height: .95; font-weight: 900; font-style: italic; letter-spacing: -.01em; }
 #menu h1 em { font-style: inherit; } #menu h1 span { color: var(--accent); }
 /* light: cream panels and navy lettering; gold stays for what is chosen */
-#menu[data-theme="light"] { --scrim: 246,243,234; --tint: 16,26,51; --text: #101a33; --on-text: #f6f3ea; --sub: #434d6b; --accent: #7a5200; color-scheme: light; }
+#menu[data-theme="light"] { --scrim: 246,243,234; --tint: 16,26,51; --text: #101a33; --on-text: #f6f3ea; --sub: #434d6b; --accent: #3f6600; color-scheme: light; }
 .kicker-line { font-size: 13px; color: var(--sub); font-weight: 700; letter-spacing: .04em; }
 .big { font-size: clamp(34px, 11cqh, 56px); line-height: 1; font-style: italic; font-weight: 900; color: var(--accent); }
 
@@ -22,7 +22,7 @@
 .tile.main { background: var(--gold); color: var(--navy); min-height: 56px; font-size: 25px; }
 .tile.main small { color: var(--navy); }
 .tile:active { transform: translateX(8px); }
-@media (hover: hover) { .tile:hover { transform: translateX(8px); background: rgba(var(--tint),.2); } .tile.main:hover { background: #ffd04d; } }
+@media (hover: hover) { .tile:hover { transform: translateX(8px); background: rgba(var(--tint),.2); } .tile.main:hover { background: #c4ff5e; } }
 .credits { margin-top: auto; display: flex; flex-direction: column; font-size: 11px; color: var(--sub); }
 #menu a { color: var(--accent); }
 
@@ -36,8 +36,8 @@ header h2 { font-size: 24px; font-style: italic; font-weight: 900; }
 .screen > .body { flex: 1; min-height: 0; overflow: auto; }
 .rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 5px; align-content: start; width: min(100%, 640px); animation: slide .24s ease-out both; }
 .row { display: flex; align-items: stretch; min-height: 42px; background: rgba(var(--tint),.08); border-left: 4px solid transparent; transition: background .12s, border-color .12s; }
-.row:focus-within, .row:active { background: rgba(245,184,28,.22); border-left-color: var(--gold); }
-@media (hover: hover) { .row:hover { background: rgba(245,184,28,.22); border-left-color: var(--gold); } }
+.row:focus-within, .row:active { background: rgba(170,255,24,.22); border-left-color: var(--gold); }
+@media (hover: hover) { .row:hover { background: rgba(170,255,24,.22); border-left-color: var(--gold); } }
 .row > span { display: flex; align-items: center; padding-left: 10px; font-weight: 700; }
 .pick { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 10px; background: none; text-align: left; font-family: var(--face); text-transform: uppercase; }
 .pick span { font-weight: 700; color: var(--sub); font-size: 14px; }
@@ -193,7 +193,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 .sub .pick { min-height: 40px; }
 .sub i { flex: none; width: 56px; height: 7px; margin-left: auto; transform: skewX(-20deg); background: linear-gradient(90deg, var(--gold) calc(var(--v) * 1%), rgba(var(--tint),.18) 0); }
 .sub b { min-width: 9.5em; text-align: right; font-style: italic; }
-.sub.changed { border-left-color: var(--gold); background: rgba(245,184,28,.18); }
+.sub.changed { border-left-color: var(--gold); background: rgba(170,255,24,.18); }
 [data-screen="subs"] { background: rgba(var(--scrim),.9); }
 #subs-rows { display: flex; flex-direction: column; gap: 4px; }
 .sub .pick span { flex: 1; white-space: nowrap; }
@@ -216,7 +216,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #bracket p span { display: flex; justify-content: space-between; gap: 6px; line-height: 1.35; }
 #bracket p span.you { color: var(--accent); }
 #bracket p span.out { opacity: .5; }
-#bracket p.next { border-left-color: var(--gold); background: rgba(245,184,28,.2); }
+#bracket p.next { border-left-color: var(--gold); background: rgba(170,255,24,.2); }
 
 /* the league table */
 #league-line { font-weight: 800; color: var(--accent); margin-bottom: 6px; }
@@ -225,7 +225,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #table td { text-align: right; padding: 3px 6px; border-top: 1px solid rgba(var(--tint),.14); }
 #table th:nth-child(2), #table td:nth-child(2) { text-align: left; width: 100%; }
 #table td { white-space: nowrap; }
-#table tr.you { color: var(--accent); background: rgba(245,184,28,.2); }
+#table tr.you { color: var(--accent); background: rgba(170,255,24,.2); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* playing a friend */
@@ -275,3 +275,14 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #account-in p { width: 100%; }
 .link { background: none; border: 0; padding: 8px 0; min-height: 40px; font: 700 14px system-ui, sans-serif; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .account [hidden] { display: none; }
+
+/* each game mode has its own colour, the same in the dark and light themes */
+#menu #corners-tile { background: #1f62c4; color: #fff; }
+#menu #stay-open { background: #b8332a; color: #fff; }
+#menu #cup-open { background: #aaff18; color: #101a33; }
+#menu #league-open { background: #1d7440; color: #fff; }
+#menu #pens-keeper { background: #6e3aa8; color: #fff; }
+#menu #online-open { background: #0c6b74; color: #fff; }
+#menu #duo { background: #a9480c; color: #fff; }
+#menu .modes .tile[id] small { color: inherit; }
+#menu .modes .tile[id]:hover { filter: brightness(1.12); }

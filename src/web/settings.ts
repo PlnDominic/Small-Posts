@@ -1,5 +1,5 @@
 // Everything the player can choose, and how it is remembered on this device.
-import { difficulty, TIMED } from '../game/rules';
+import { difficulty, FORMATIONS, TIMED } from '../game/rules';
 import { PARKS } from './three/park';
 import { WEATHERS } from './three/weather';
 import { BALLS } from './three/render3d';
@@ -39,13 +39,16 @@ export const OPTIONS = {
   gutter: o('Touchline', 'Gutter on the side, or a kerb you can play off.', [[1, 'Gutter: kick-in'], [0, 'Play off the kerb']]),
   half: o('Half-time', 'A break to rest and change players.', onOff),
   // tactics, for your side
-  formation: o('Formation', 'Where your side lines up.', [[0, 'Balanced'], [1, 'All forward'], [2, 'Stay back'], [3, 'Wide']]),
+  // the shapes on offer follow the number a side
+  formation: { label: 'Formation', help: 'Your shape, counted from the back.', as: 'arrows' as Control, start: 0,
+    get list(): List { return FORMATIONS[value('players') as number]!.map((f, i) => [i, f] as const); } },
   defence: o('Defending', 'How your side wins it back.', [[0, 'Balanced'], [1, 'High press'], [2, 'Sit back']]),
   attack: o('Attacking', 'How your side goes forward.', [[0, 'Balanced'], [1, 'Short passing'], [2, 'Long balls'], [3, 'Down the wings']]),
   // display
   theme: o('Theme', 'Dark or light menus. Auto follows your phone.', [[0, 'Auto'], [1, 'Dark'], [2, 'Light']], 'choices'),
   angle: o('Camera angle', 'Where you watch from. The stick always follows the screen.', [[0, 'Side on'], [1, 'Broadcast'], [2, 'Follow'], [3, 'Behind goal']]),
-  camera: o('Zoom', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices'),
+  // a new name, so a phone that saved the old close view starts wide
+  zoom: o('Zoom', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices', 1),
   graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices'),
   map: o('Map', 'The small map of the pitch.', onOff),
   names: o('Player name', 'The name over the player you control.', onOff),
@@ -68,7 +71,7 @@ export const SECTIONS = {
   corners: ['poles'],
   rules: ['preset', 'goalWidth', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   tactics: ['formation', 'defence', 'attack'],
-  display: ['theme', 'angle', 'camera', 'graphics', 'map', 'names', 'arrow', 'replays'],
+  display: ['theme', 'angle', 'zoom', 'graphics', 'map', 'names', 'arrow', 'replays'],
   sound: ['loud', 'crowd', 'music'],
   controls: ['assist', 'buttons', 'side', 'reports'],
 } satisfies Record<string, Key[]>;
@@ -107,10 +110,11 @@ const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).ev
 
 /** Whether a setting can take this value: for anything that comes from another phone. */
 export const offers = (k: Key, v: unknown) => OPTIONS[k].list.some(([x]) => x === v);
-export const value = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][0];
+// a formation chosen for more players wraps round when there are fewer
+export const at = (k: Key) => (k === 'preset' ? matching() : pick[k] % OPTIONS[k].list.length);
+export const value = (k: Key): string | number => OPTIONS[k].list[at(k)]![0];
 export const num = (k: Key) => value(k) as number;
-export const label = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][1];
-export const at = (k: Key) => (k === 'preset' ? matching() : pick[k]);
+export const label = (k: Key) => OPTIONS[k].list[at(k)]![1];
 export function choose(k: Key, i: number) {
   if (k === 'preset') Object.assign(pick, PRESETS[i] ?? {});
   else pick[k] = Math.max(0, Math.min(OPTIONS[k].list.length - 1, Math.round(i)));

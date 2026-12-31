@@ -1,6 +1,6 @@
 // Pure game simulation: no DOM, no canvas, no audio. The React Native
 // version later can import this folder unchanged.
-import { rules as defaultRules, TIMED, difficulty, type Difficulty, type Rules } from './rules';
+import { rules as defaultRules, TIMED, difficulty, type Difficulty, type Rules, place } from './rules';
 import { Vec, v, add, sub, mul, len, dist, norm, rotate, clamp } from './vec';
 import { think } from './ai';
 import { squads, boost } from './squad';
@@ -123,11 +123,9 @@ export function setKickoff(s: State, team: Team) {
     const own = goalY(p.team);
     const dir = p.team === 0 ? -1 : 1;
     const taker = p.team === team && p.slot === 0;
-    const even = (FIELD.w * (p.slot + 0.5)) / n;
-    const x = taker ? FIELD.w / 2 : p.team === 0 && s.rules.formation === 3 ? clamp(FIELD.w / 2 + (even - FIELD.w / 2) * 1.35, 6, FIELD.w - 6) : even;
-    const shape = p.team === 0 ? s.rules.formation : 0;
-    const back = n > 1 && (p.slot === n - 1 || (shape === 2 && n > 3 && p.slot === n - 2));
-    const depth = taker ? FIELD.h / 2 - GOAL.inset - BOOT_LEAD : back ? (shape === 1 ? 30 : 16) : shape === 1 ? 48 + (p.slot % 2) * 6 : shape === 2 ? 30 + (p.slot % 2) * 8 : 36 + (p.slot % 2) * 10;
+    const at = place(p.team === 1 ? s.rules.away ?? n : n, p.team === 0 ? s.rules.formation : 0, p.slot);
+    const x = taker ? FIELD.w / 2 : FIELD.w * at.across;
+    const depth = taker ? FIELD.h / 2 - GOAL.inset - BOOT_LEAD : 16 + at.depth * 34;
     // the depths were set out on the middle pitch: keep them in proportion on the others
     p.pos = v(x, own + dir * (taker ? depth : depth * (FIELD.h - GOAL.inset * 2) / (PITCHES[1].h - GOAL.inset * 2)));
     p.vel = v(); p.face = v(0, dir); p.cooldown = 0; p.lunge = 0; p.stun = 0; p.down = 0; p.stumble = 0; p.touch = 0; p.rise = 0; p.act = 0; p.actT = 0; p.wait = 0; p.shield = 0; p.guard = 0; p.open = 0; p.heavy = 0;

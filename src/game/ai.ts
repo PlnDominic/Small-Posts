@@ -1,6 +1,6 @@
 // What every player you are not controlling does.
 import { FIELD, GOAL, type Player, type State, type Team, type Style, goalY, isKeeper, nearest, passTo, throughTo, ratings, shoot, tackle, chip, skill, helper } from './sim';
-import { difficulty } from './rules';
+import { difficulty, place } from './rules';
 import { v, add, sub, mul, len, dist, norm, rotate, clamp, type Vec } from './vec';
 
 const go = (p: Player, to: Vec, slow = 8) => { const d = sub(to, p.pos); p.aiMove = len(d) < 1 ? v() : mul(norm(d), Math.min(1, len(d) / slow)); };
@@ -14,7 +14,8 @@ export function think(s: State, p: Player) {
   const dir = p.team === 0 ? -1 : 1;
   // tactics belong to your side; the computer plays it balanced
   const ours = p.team === 0;
-  const shape = ours ? s.rules.formation : 0, guard = ours ? s.rules.defence : 0, plan = ours ? s.rules.attack : 0;
+  const size = p.team === 1 ? s.rules.away ?? s.rules.teamSize : s.rules.teamSize;
+  const role = place(size, ours ? s.rules.formation : 0, p.slot), guard = ours ? s.rules.defence : 0, plan = ours ? s.rules.attack : 0;
 
   if (owner === p) {
     const goal = v(FIELD.w / 2, attackY);
@@ -60,7 +61,7 @@ export function think(s: State, p: Player) {
   // still chase a loose ball just beyond the keeper's reach.
   const closest = nearest(s, p.team, ball.pos);
   const chaser = isKeeper(s, closest) ? nearest(s, p.team, ball.pos, closest) : closest;
-  const isBack = s.rules.teamSize > 1 && (p.slot === s.rules.teamSize - 1 || (shape === 2 && s.rules.teamSize > 3 && p.slot === s.rules.teamSize - 2));
+  const isBack = role.back;
   // the second presser is being steered by a button: leave them to it
   if (p === helper(s, p.team)) return;
   // A shot coming our way: step into its path.
@@ -73,9 +74,10 @@ export function think(s: State, p: Player) {
   // One back player on each side stays home, between the ball and our goal.
   if (isBack && !(chaser === p && dist(ball.pos, post) < 34)) {
     const soon = add(ball.pos, mul(ball.vel, 0.12));
-    const off = clamp(dist(soon, post) * (shape === 1 ? 0.45 : 0.22), s.rules.noKeeperRadius + 1.5, shape === 1 ? 48 : 24);
+    const off = clamp(dist(soon, post) * 0.22, s.rules.noKeeperRadius + 1.5, 24);
     p.think = 0.08;
-    return go(p, add(post, mul(norm(sub(soon, post)), off)), 3);
+    // two or more at the back stand side by side, not on top of each other
+    return go(p, add(add(post, mul(norm(sub(soon, post)), off)), v((role.across - 0.5) * 30, 0)), 3);
   }
 
   if (!owner) {
@@ -108,11 +110,10 @@ export function think(s: State, p: Player) {
 
   // Support: spread into space ahead of or behind the ball.
   const running = s.runs[p.team] > 0 && owner?.team === p.team;
-  let lane = (FIELD.w * (p.slot + 0.5)) / s.rules.teamSize;
-  if (shape === 3 || plan === 3) lane = lane < FIELD.w / 2 - 1 ? 9 : lane > FIELD.w / 2 + 1 ? FIELD.w - 9 : lane;
-  const forward = owner?.team === p.team || p.slot % 2 === 1; // with the ball, make a run
-  let reach = forward ? 26 : -16;
-  if (shape === 1) reach += 12; else if (shape === 2) reach -= 10;
+  let lane = FIELD.w * role.across;
+  if (plan === 3) lane = lane < FIELD.w / 2 - 1 ? 9 : lane > FIELD.w / 2 + 1 ? FIELD.w - 9 : lane;
+  const forward = owner?.team === p.team || role.front; // with the ball, make a run
+  let reach = !forward ? -16 : role.front ? 26 : 10; // the middle line stays closer to the ball
   if (plan === 1) reach = forward ? 15 : -12; else if (plan === 2 && forward) reach += 20;
   if (running) reach = 48; // told to go: get in behind
   const y = clamp(ball.pos.y + dir * reach, GOAL.inset + 14, FIELD.h - GOAL.inset - 14);

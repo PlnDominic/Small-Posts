@@ -1,3 +1,5 @@
+import { setKickoff } from '../src/game/sim';
+import { FORMATIONS } from '../src/game/rules';
 import { describe, expect, it } from 'vitest';
 import { createState, give, skill, shoot, tackle, step, noControls, helper, type State, type Controls } from '../src/game/sim';
 import { rules } from '../src/game/rules';
@@ -100,10 +102,16 @@ describe('team mates and tactics', () => {
     };
     expect(forward(true)).toBeLessThan(forward(false));
   });
-  it('formations change where your side starts', () => {
-    const back = (formation: number) => createState('normal', seeded(), { ...rules, formation }).players.filter((p) => p.team === 0 && p.slot > 0).map((p) => p.pos.y);
-    expect(Math.max(...back(1))).toBeLessThan(Math.max(...back(0)));
-    expect(back(2)[0]).toBeGreaterThan(back(0)[0]!);
+  it('your side lines up in the formation chosen', () => {
+    // players at each depth, deepest first: the side not kicking off
+    const shape = (teamSize: number, formation: number) => {
+      const s = createState('normal', seeded(), { ...rules, teamSize, formation });
+      setKickoff(s, 1);
+      const ys = s.players.filter((p) => p.team === 0).map((p) => Math.round(p.pos.y));
+      return [...new Set(ys)].sort((a, b) => b - a).map((y) => ys.filter((o) => o === y).length).join('-');
+    };
+    for (const [size, list] of Object.entries(FORMATIONS))
+      list.forEach((f, i) => { if (!f.includes('0')) expect(shape(Number(size), i)).toBe(f); });
   });
 });
 

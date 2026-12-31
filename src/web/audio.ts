@@ -1,8 +1,8 @@
-// Match sound. Ball, post and tackle are recordings (CC0, see audio-data.ts). The touchline
-// (chatter, cheers, claps, bell and drums) and the whistle are made here. Nobody speaks.
+// Match sound. Ball, post, tackle and the crowd are recordings (CC0, see audio-data.ts and
+// crowd-data.ts). The bell, the drums and the whistle are made here.
 import type { GameEvent } from '../game/sim';
 import { RECORDED } from './audio-data';
-import { shout, claps, SHOUTS } from './crowd-sound';
+import { CROWD } from './crowd-data';
 
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -18,7 +18,7 @@ export const output = () => (ctx && master && !muted ? { ctx, master } : null);
 
 type Hit = keyof typeof RECORDED;
 const hits: Partial<Record<Hit, AudioBuffer>> = {};
-type Made = keyof typeof SHOUTS | 'claps';
+type Made = keyof typeof CROWD;
 const made: Partial<Record<Made, AudioBuffer>> = {};
 let loading = false;
 
@@ -26,24 +26,16 @@ function load() {
   if (!ctx || loading) return;
   loading = true;
   // decoded from the bundle itself, so no request is made
-  for (const name of Object.keys(RECORDED) as Hit[])
-    ctx.decodeAudioData(Uint8Array.from(atob(RECORDED[name]), (c) => c.charCodeAt(0)).buffer, (b) => (hits[name] = b), () => {});
-  // the voices are worked out one at a time between frames, so nothing stutters
-  const rate = 22050, todo: Made[] = ['chatter', 'cheer', 'ooh', 'groan', 'claps'];
-  const next = () => {
-    const name = todo.shift();
-    if (!name || !ctx) return;
-    const samples = name === 'claps' ? claps(2.6, 150, rate) : shout(SHOUTS[name], rate);
-    const buffer = ctx.createBuffer(1, samples.length, rate);
-    buffer.getChannelData(0).set(samples);
-    made[name] = buffer;
-    setTimeout(next, 30);
-  };
-  setTimeout(next, 30);
+  const decode = (data: string, done: (b: AudioBuffer) => void) =>
+    ctx!.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer, done, () => {});
+  for (const name of Object.keys(RECORDED) as Hit[]) decode(RECORDED[name], (b) => (hits[name] = b));
+  for (const name of Object.keys(CROWD) as Made[]) decode(CROWD[name], (b) => (made[name] = b));
 }
 
 export function unlockAudio() {
   try {
+    const phone = navigator as Navigator & { audioSession?: { type: string } };
+    if (phone.audioSession) phone.audioSession.type = 'playback';
     ctx ??= new AudioContext(); void ctx.resume(); load();
     if (!master) { master = ctx.createGain(); master.gain.value = volume; master.connect(ctx.destination); }
   } catch { /* no sound on this device */ }
@@ -107,7 +99,9 @@ export function ambience(on: boolean) {
   if (!murmur) {
     if (!made.chatter) return;
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    src.buffer = made.chatter; src.loop = true; f.type = 'lowpass'; f.frequency.value = 2200; g.gain.value = 0.16;
+    // MP3 adds a little silence at each end: loop inside it
+    src.buffer = made.chatter; src.loop = true; src.loopStart = 0.05; src.loopEnd = made.chatter.duration - 0.05;
+    f.type = 'lowpass'; f.frequency.value = 3500; g.gain.value = 0.2;
     src.connect(f).connect(g).connect(master!); src.start();
     murmur = src; nextBeat = ctx.currentTime + 0.1;
   }
@@ -124,7 +118,7 @@ export function ambience(on: boolean) {
 }
 
 /** The voices: `mine` is a roar, the other side's goal a groan. */
-function voices(name: keyof typeof SHOUTS, vol: number, rate = 1, delay = 0, muffle = 3200) {
+function voices(name: Made, vol: number, rate = 1, delay = 0, muffle = 3200) {
   if (crowdOn) sample(made[name], vol, rate, delay, muffle);
 }
 
