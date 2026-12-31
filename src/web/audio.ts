@@ -1,8 +1,6 @@
 // Match sound. Ball, post, tackle and the crowd are recordings (CC0, see audio-data.ts and
 // crowd-data.ts). The bell, the drums and the whistle are made here.
 import type { GameEvent } from '../game/sim';
-import { RECORDED } from './audio-data';
-import { CROWD } from './crowd-data';
 
 let ctx: AudioContext | null = null;
 let muted = false;
@@ -16,20 +14,23 @@ export function setCrowd(on: boolean) { crowdOn = on; if (!on) ambience(false); 
 /** Where other sounds plug in, once a touch has allowed sound. */
 export const output = () => (ctx && master && !muted ? { ctx, master } : null);
 
-type Hit = keyof typeof RECORDED;
+type Hit = keyof typeof import('./audio-data').RECORDED;
 const hits: Partial<Record<Hit, AudioBuffer>> = {};
-type Made = keyof typeof CROWD;
+type Made = keyof typeof import('./crowd-data').CROWD;
 const made: Partial<Record<Made, AudioBuffer>> = {};
 let loading = false;
 
 function load() {
   if (!ctx || loading) return;
   loading = true;
-  // decoded from the bundle itself, so no request is made
   const decode = (data: string, done: (b: AudioBuffer) => void) =>
     ctx!.decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer, done, () => {});
-  for (const name of Object.keys(RECORDED) as Hit[]) decode(RECORDED[name], (b) => (hits[name] = b));
-  for (const name of Object.keys(CROWD) as Made[]) decode(CROWD[name], (b) => (made[name] = b));
+  // the recordings are a fifth of the game, so they come after it: fetched at the first touch, while
+  // the game can already be played (until they land a kick makes a plain knock)
+  void Promise.all([import('./audio-data'), import('./crowd-data')]).then(([{ RECORDED }, { CROWD }]) => {
+    for (const name of Object.keys(RECORDED) as Hit[]) decode(RECORDED[name], (b) => (hits[name] = b));
+    for (const name of Object.keys(CROWD) as Made[]) decode(CROWD[name], (b) => (made[name] = b));
+  }).catch(() => { loading = false; }); // tried again at the next touch
 }
 
 export function unlockAudio() {

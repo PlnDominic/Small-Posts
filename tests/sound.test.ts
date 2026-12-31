@@ -24,7 +24,8 @@ describe('match sound', () => {
       createBuffer = (_: number, n: number) => { const d = new Float32Array(n); return { getChannelData: () => d }; };
     });
     const audio = await import('../src/web/audio');
-    audio.unlockAudio(); vi.advanceTimersByTime(2000); // time for the recordings to be read
+    audio.unlockAudio(); await vi.dynamicImportSettled(); // the recordings are fetched at the first touch
+    vi.advanceTimersByTime(2000);
     audio.ambience(true); expect(started).toBeGreaterThan(0);
     for (const e of ['kick', 'pass', 'tackle', 'post', 'net', 'goal', 'gutter', 'whistle', 'dark', 'over', 'foul', 'save', 'miss', 'head', 'volley', 'chip', 'skill'] as const) {
       const was = started; audio.play(e); expect(started).toBeGreaterThan(was);

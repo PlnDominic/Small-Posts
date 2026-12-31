@@ -16,5 +16,12 @@ export default defineConfig(({ mode }) => ({
   define: { __VERSION__: JSON.stringify(new Date().toISOString().slice(0, 16)), __MATCH__: JSON.stringify(match) },
   plugins: mode === 'single' ? [viteSingleFile()] : [],
   // the single file is the game alone; the web build also carries the skin and face test page
-  build: mode === 'single' ? { outDir: 'dist-single', copyPublicDir: false } : { rollupOptions: { input: ['index.html', 'skin.html'] } },
+  build: mode === 'single' ? { outDir: 'dist-single', copyPublicDir: false } : {
+    rolldownOptions: {
+      input: ['index.html', 'skin.html'],
+      // the engine and the players' shapes hardly ever change: in files of their own, a phone keeps
+      // them and a new version of the game only fetches what is new
+      output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }, { name: 'people', test: /(people|motion)-data/ }] } },
+    },
+  },
 }));
