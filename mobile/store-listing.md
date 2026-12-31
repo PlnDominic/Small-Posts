@@ -37,5 +37,5 @@ The app locks to landscape and uses haptics on shots, passes, tackles and goals.
 
 - Supply a working review account in the private App Review Information field. Keep credentials out of the repository.
 - Check the guest limit and offline launch on the signed build.
-- Compare the [landscape screenshots](screenshots/README.md) with the signed build before uploading.
+- Compare the [App Store artwork](store-artwork/README.md) and [original captures](screenshots/README.md) with the signed build before uploading.
 - Submit the [age-rating answers](age-ratings.md) and record the ratings each store issues.

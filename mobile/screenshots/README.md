@@ -1,5 +1,7 @@
 # Small Poles store screenshots
 
+See the [designed App Store set](../store-artwork/README.md) for the promotional versions.
+
 These are unedited captures of the embedded game at simulated landscape screen sizes in Chromium with touch controls enabled. They show the gameplay and menus rendered by the web game bundled in the app. No device frames or external marketing overlays are included.
 
 | Upload order | iPhone 6.9-inch, 2868 × 1320 | iPad 13-inch, 2752 × 2064 |
