@@ -16,7 +16,7 @@ import { drawMap } from './minimap';
 import { createInput, KEYS } from './input';
 import { report, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience, output } from './audio';
-import { music, intro, hush, footsteps, groundOf } from './music';
+import { music, intro, hush } from './music';
 import { moodOf } from '../game/crowd';
 import { newLeague, record as recordDay, table, opponent as leagueRival, over as seasonOver, day as matchDay, readLeague, DAYS, type League } from '../game/league';
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
@@ -1156,7 +1156,6 @@ function frame(now: number) {
   wasRunning = running;
   if (!greeted && !running && output()?.ctx.state === 'running') { greeted = true; if (num('music') === 1) intro('open'); }
   if (num('music') !== 1 || document.hidden) hush();
-  if (inPlay && !replay && !playing) footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
   music(!running && screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
   // the street games have no one goal to face: they are watched from on high

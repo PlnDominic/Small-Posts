@@ -7,7 +7,7 @@ const node = () => ({ type: '', gain: param(), frequency: param(), Q: param(), p
 const ctx = { currentTime: 0, sampleRate: 8000, createOscillator: () => node(), createGain: () => node(), createBiquadFilter: () => node(), createBufferSource: () => node(), createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) }) };
 vi.mock('../src/web/audio', () => ({ output: () => ({ ctx, master: node() }) }));
 
-const { music, intro, footsteps, groundOf } = await import('../src/web/music');
+const { music, intro } = await import('../src/web/music');
 
 describe('sound made for the game', () => {
   it('the menu tune starts once and stops when told', () => {
@@ -30,15 +30,5 @@ describe('sound made for the game', () => {
     ctx.currentTime = 120; music(true); expect(started).toBeGreaterThan(tune);
     music(false);
     vi.useRealTimers();
-  });
-
-  it('feet are heard as they run, and each ground has its own', () => {
-    const p = { step: 0, vel: { x: 20, y: 0 }, down: 0, lunge: 0, pos: { x: 0, y: 0 } };
-    footsteps([p], 0, p.pos, 'sand'); const before = started;
-    p.step = 3.7; footsteps([p], 0, p.pos, 'sand');
-    expect(started).toBeGreaterThan(before);
-    const quiet = started; p.vel = { x: 0, y: 0 }; p.step = 7.4; footsteps([p], 0, p.pos, 'sand');
-    expect(started).toBe(quiet);
-    expect([groundOf('astro', true), groundOf('sand', false), groundOf('kumasi', false), groundOf('market', false), groundOf('clay', true)]).toEqual(['astro', 'sand', 'clay', 'gravel', 'wet']);
   });
 });
