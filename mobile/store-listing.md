@@ -7,7 +7,7 @@ Paste these into App Store Connect. Read each line and change anything that is n
 - Category: Games, then Sports
 - Price: Free
 - Privacy policy URL: https://small-poles.vercel.app/privacy.html
-- Support URL: https://www.ecstasytechnologies.com (check it shows a way to contact you)
+- Support URL: https://www.ecstasytechnologies.com
 - Keywords: football,soccer,street,ghana,small posts,futsal,career,league,cup,multiplayer
 - Copyright: 2026 Ecstasy Technologies
 
@@ -23,10 +23,9 @@ Small Poles is street football with small posts, made for your phone.
 
 Play your first match as a guest. When online with account services available, sign up or sign in to keep playing and sync your progress. Local matches remain playable offline.
 
-## App Privacy answers
+## Privacy forms
 
-- Diagnostics, Crash Data: collected for App Functionality, not linked to the user, not used for tracking.
-- Read the privacy page on internet addresses (playing a friend, host logs) before answering the rest.
+Use [the privacy disclosures](privacy-disclosures.md) for App Store Connect and Google Play.
 
 ## Notes for the reviewer
 
