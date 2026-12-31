@@ -31,7 +31,7 @@ import { clutter, water, sunbeams, dust, contactShadows, haze } from './effects'
 import { createPost } from './post';
 import { makeGoal } from './goal';
 import { KITS, TEAM_COLOURS, type Kit } from '../kits';
-import { pacer } from './pace';
+import { pacer, SOONEST, EVEN } from './pace';
 
 export const NAMES = squads.map((team) => team.map((p) => p.name));
 
@@ -107,7 +107,7 @@ export function buildScene(mirrors = true) {
     rebuild(seed, isTown(park) ? park : 'sand'); // the three parks share one neighbourhood
     setGround(park, dark, !marked);
     changed = true;
-    litter.visible = park !== 'astro'; // a swept pitch: no stones or grass on the turf
+    litter.visible = !lean && park !== 'astro'; // a swept pitch: no stones or grass on the turf
     // after dark the light comes from high floodlights, cool and even
     sun.color.set(dark ? '#f4f7ff' : '#ffdcab'); // white floodlight
     if (dark) sun.position.set(9, 30, 5); else sun.position.copy(SUNWARD).multiplyScalar(34);
@@ -379,6 +379,9 @@ export function buildScene(mirrors = true) {
   const look = new THREE.Vector3(0, 0, 0);
   let penalty: 0 | 1 | null = null; // whose goal a shootout kick is at
   let crowdFrame = 0;
+  /** A phone that cannot keep up: half the onlookers who move, and no loose stones or grass. */
+  let lean = false;
+  const setLean = (on: boolean) => { lean = on; litter.visible = !on && surface !== 'astro'; };
   let replaying = false;
   const setReplay = (on: boolean) => { if (on !== replaying) puff.reset(); replaying = on; };
   let buzz: Buzz | null = null, cheerUntil = 0, clock = 0, near = 1, distance = 9, half = 6;
@@ -602,7 +605,8 @@ export function buildScene(mirrors = true) {
     const excited = clock < cheerUntil;
     crowdFrame++;
     crowd.forEach((p, i) => {
-      if (p === returning) return;
+      p.root.visible = !lean || i % 2 === 0 || p === returning;
+      if (p === returning || !p.root.visible) return;
       if (!mirrors && !snap && !excited && (i + crowdFrame) % 2) return;
       // at rest only every third onlooker fidgets, to spare slow phones
       if (!excited && (i % 3 !== 1) && !snap && clock > cheerUntil + 0.2) return;
@@ -837,15 +841,17 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setSwapped, setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setStreet, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { setLean, setSwapped, setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setStreet, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
 export function createView3D(canvas: HTMLCanvasElement) {
-  let renderer: THREE.WebGLRenderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
   // phones get no mirror puddles (they draw the whole street again) and fewer pixels
   const phone = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  // a phone with little memory starts as light as it can (only some browsers say how much there is)
+  const weak = phone && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+  let renderer: THREE.WebGLRenderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !weak, powerPreference: 'high-performance' }); } catch { return null; }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // filtered, softened by the light's radius
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -865,10 +871,10 @@ export function createView3D(canvas: HTMLCanvasElement) {
    * and High). The rest draw straight to the screen with the street's shadows kept from one frame to
    * the next and a soft patch under each player, at fewer and fewer pixels. Phones start on the third.
    */
-  const STEPS = [1.75, 1.5, 1.25, 1, 0.8] as const;
-  const FAST = 3;
+  const STEPS = [1.75, 1.5, 1.25, 1, 0.8, 0.65] as const;
+  const FAST = 3, LIGHT = 4; // from LIGHT down the scenery is thinned too
   /** 0 eases off by itself on a slow phone, 1 stays sharp, 2 stays light. */
-  const initialStep = phone ? 2 : 0;
+  const initialStep = weak ? LIGHT : phone ? 2 : 0;
   let quality = 0, step = initialStep;
   const full = () => step === 0;
   function resize() {
@@ -883,24 +889,30 @@ export function createView3D(canvas: HTMLCanvasElement) {
     step = to;
     world.reflectors.forEach((r) => (r.visible = full()));
     world.shade.set(full() && !phone);
+    world.setLean(step >= LIGHT);
     renderer.shadowMap.autoUpdate = full(); // otherwise the sun is drawn now and then, not every frame
     shadowsDirty = true;
     if (w) resize();
   }
   function setQuality(q: number) {
     if (q === quality) return;
-    quality = q; pace.restart();
+    quality = q; pace.restart(); gap = SOONEST;
     post.bloom.enabled = q !== 2;
     setStep(q === 1 ? 0 : q === 2 ? FAST : initialStep);
   }
 
   /** Slower than about 48 pictures a second for a while: one step cheaper. It never steps back up. */
   const pace = phone ? pacer(12, 30) : pacer();
+  // at the lightest step and still under about 36 a second: hold an even 30, which looks smoother than a jumpy 36
+  const floor = phone ? pacer(12, 30, 1 / 36) : pacer(30, 60, 1 / 36);
+  let gap = SOONEST;
   let seen = 0;
   function watchSpeed(dt: number) {
     const now = performance.now(), took = (now - seen) / 1000;
     seen = now;
-    if (dt > 0 && quality === 0 && pace.tick(took) && step < STEPS.length - 1) { setStep(step + 1); pace.restart(); }
+    if (dt <= 0 || quality !== 0) return;
+    if (step < STEPS.length - 1) { if (pace.tick(took)) { setStep(step + 1); pace.restart(); } }
+    else if (floor.tick(took)) gap = EVEN;
   }
 
   /** The cheap way to shadows: refresh the static map when the scene or lighting changes. */
@@ -955,6 +967,8 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setDuo: world.setDuo,
     watchLoading: world.watchLoading,
     setQuality,
+    /** The least milliseconds to leave between pictures. */
+    gap: () => gap,
     /** For the picture and speed checks in the tests. */
     parts: { world, renderer, post },
     draw(s: State, dt: number) {

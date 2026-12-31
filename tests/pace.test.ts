@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pacer, tooSoon } from '../src/web/three/pace';
+import { pacer, tooSoon, EVEN } from '../src/web/three/pace';
 
 /** How many pictures a second get drawn on a screen that refreshes this often. */
 function drawn(hz: number) {
@@ -22,4 +22,13 @@ describe('pace', () => {
     expect(steps(1 / 3, 90)).toBe(1);
   });
   it('ignores time spent out of sight', () => { expect(steps(5, 600)).toBe(0); });
+});
+
+it('holds an even 30 on a screen that shows 60 or 120, once asked', () => {
+  for (const hz of [60, 120]) {
+    let last = 0, n = 0;
+    for (let i = 1; i <= hz; i++) { const now = (i * 1000) / hz; if (!tooSoon(now - last, EVEN)) { n++; last = now; } }
+    expect(n).toBeGreaterThanOrEqual(29);
+    expect(n).toBeLessThanOrEqual(31);
+  }
 });
