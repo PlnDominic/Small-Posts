@@ -13,7 +13,7 @@ export function report(what: string, where = '') {
   if (!home() || !allowed() || sent.size >= 3 || sent.has(what)) return;
   sent.add(what);
   const body = JSON.stringify({
-    what: what.slice(0, 300), where: where.slice(0, 1500), version: typeof __VERSION__ === 'string' ? __VERSION__ : '',
+    what: what.slice(0, 300), where: where.replace(/[#?][^\s:)]*/g, '').slice(0, 1500), version: typeof __VERSION__ === 'string' ? __VERSION__ : '',
     screen: `${innerWidth}x${innerHeight}`, browser: navigator.userAgent.slice(0, 250), setup: setup().slice(0, 200),
   });
   void fetch('/api/crash', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});

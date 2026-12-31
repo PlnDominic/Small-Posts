@@ -3,7 +3,7 @@ import { OPTIONS, SECTIONS, label, cycle, choose, at, value, type Key } from './
 import { KITS, cloth } from './kits';
 import { goalPicture } from './poles';
 
-export type Screen = 'home' | 'setup' | 'settings' | 'squad' | 'pause' | 'full' | 'subs' | 'pick' | 'tactics' | 'career' | 'create' | 'highlights' | 'modes' | 'corners' | 'cup' | 'league' | 'online';
+export type Screen = 'home' | 'setup' | 'settings' | 'squad' | 'pause' | 'full' | 'subs' | 'pick' | 'tactics' | 'career' | 'create' | 'highlights' | 'modes' | 'corners' | 'cup' | 'league' | 'online' | 'account';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const all = <T extends HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)];

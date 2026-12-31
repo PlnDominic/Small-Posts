@@ -83,6 +83,7 @@
         <button type="button" class="tile" data-open="setup">Match setup<small>Opponents, place, rules</small></button>
         <button type="button" class="tile" data-open="squad">My squad<small>Pick your six, jerseys, looks</small></button>
         <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
+        <button type="button" class="tile" id="account-open" hidden>Account<small id="account-note">Sign up or log in</small></button>
       </nav>
       <footer class="credits">
         <span>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></span>
@@ -90,6 +91,22 @@
         <span id="version"></span>
         <span>Player movement: CMU Motion Capture Database (NSF EIA-0196217). Ball sounds: Kenney (CC0).</span>
       </footer>
+    </div>
+
+    <div class="screen" data-screen="account" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2 id="account-title">Sign up</h2></header>
+      <div class="body account">
+        <p class="kicker-line" id="account-lead"></p>
+        <form id="auth-form" novalidate>
+          <label id="auth-email-row">Email<input id="auth-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+          <label id="auth-password-row">Password<input id="auth-password" type="password" maxlength="72"></label>
+          <button type="submit" class="go" id="auth-go">Sign up</button>
+        </form>
+        <div id="account-in" hidden><p id="account-sync" role="status"></p><button type="button" class="link" id="account-signout">Sign out</button><button type="button" class="link" id="account-delete">Delete my account</button></div>
+        <p id="auth-status" role="status"></p>
+        <p class="account-links"><button type="button" class="link" id="auth-switch"></button><button type="button" class="link" id="auth-forgot">Forgot password?</button><button type="button" class="link" id="auth-later">Not now</button></p>
+        <p class="kicker-line"><a href="privacy.html" target="_blank" rel="noopener">What we keep, and how to delete it</a></p>
+      </div>
     </div>
 
     <div class="screen" data-screen="setup" hidden>

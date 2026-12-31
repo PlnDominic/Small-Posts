@@ -24,6 +24,7 @@ import { newStay, stayStep, type Stay } from '../game/stay';
 import { newCorners, cornersStep, CORNER_COLOURS, LIVES, type Corners } from '../game/corners';
 import { load, cycle, reset, value, num, label, offers, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
+import { createAccount } from './account';
 import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit, BIBS } from './kits';
 import { BEARDS, EXTRAS, MAX_SIDE, SQUAD } from './three/look';
 import { squads, arrange, ROSTER, SIDE } from '../game/squad';
@@ -801,6 +802,7 @@ $('subs-back').addEventListener('click', () => menu.back());
 $('second').addEventListener('click', () => { secondHalf(state); previous = current = capture(state); history = []; menu.go(null); input.read(false); });
 
 // ---- the screens ----
+let account: ReturnType<typeof createAccount> | null = null;
 const menu = createMenu(
   (k: Key | null) => {
     apply();
@@ -819,6 +821,7 @@ const menu = createMenu(
     // your career player takes the first place while you are making them
     if (trying && screen !== 'create') { view?.customise(0, mine[whoIn(0)]!, 0, whoIn(0)); trying = false; }
     if (screen === 'create') preview(career.look());
+    account?.shown(screen);
     view?.setSquad(screen === 'squad' || screen === 'create'); view?.setShowcase(screen === 'create' ? 0 : screen === 'squad' ? stand(editing) : screen === 'home' ? 'lineup' : screen === 'setup' ? 0 : screen === 'settings' ? 'pitch' : null);
   },
 );
@@ -1174,6 +1177,7 @@ view?.watchLoading((done) => {
 apply();
 lineUp();
 menu.go('home');
+account = createAccount({ menu, quiet: () => !running });
 // opened from an invite link: fill the code in, and leave joining to them
 const invited = new URLSearchParams(location.search).get('join')?.toUpperCase() ?? '';
 if (canLink() && /^[A-Z0-9]{6}$/.test(invited)) {
