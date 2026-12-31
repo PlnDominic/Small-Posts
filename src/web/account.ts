@@ -35,7 +35,15 @@ export function explain(e: unknown): string {
   if (x.code === 'email_address_not_authorized') return 'We cannot send email to that address yet. Try again another day.';
   if (x.code === 'weak_password') return 'Choose a stronger password: at least 8 characters.';
   if (x.code === 'same_password') return 'That is your old password. Choose a new one.';
-  return 'That did not work. Check your connection and try again.';
+  if (x.code === 'signup_disabled') return 'New sign ups are switched off just now.';
+  if (x.code === 'email_address_invalid') return 'That email address was not accepted. Check it and try again.';
+  if (x.code === 'user_already_exists') return 'That email already has an account. Log in instead.';
+  // a server fault comes with a status of 500 or more and its reason only in the message
+  if (/error sending .*(email|mail)/i.test(x.message ?? '')) return 'We could not send the email. The fault is on our side, not your connection. Try again later.';
+  if (/database error/i.test(x.message ?? '')) return 'Our server could not save your account. The fault is on our side. Try again later.';
+  if ((x.status ?? 0) >= 500) return 'Our server had a problem or took too long. Try again in a while.';
+  if (x.status === 0) return 'We could not reach the server. Check your connection and try again.';
+  return 'That did not work. Try again.';
 }
 
 export function createAccount(host: Host) {

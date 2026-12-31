@@ -118,3 +118,13 @@ describe('the account screen', () => {
     expect(text('auth-status')).toBe(explain({ code: 'invalid_credentials' }));
   });
 });
+
+describe('what a player is told when sign-up fails', () => {
+  it('names the real fault instead of blaming the connection', () => {
+    expect(explain({ status: 500, message: 'Error sending confirmation email' })).toMatch(/could not send the email/);
+    expect(explain({ status: 500, message: 'Database error saving new user' })).toMatch(/could not save your account/);
+    expect(explain({ status: 504, message: '{}' })).toMatch(/server had a problem/);
+    expect(explain({ status: 0, message: 'Failed to fetch' })).toMatch(/Check your connection/);
+    expect(explain({ status: 400, code: 'something_new' })).not.toMatch(/connection/);
+  });
+});
