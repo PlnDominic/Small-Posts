@@ -457,7 +457,7 @@ export function shoot(s: State, p: Player, aim: Vec, power: number, style?: Styl
     const hit = clamp(power, 0, 1), skill = ratings(p).shot, at = s.ball.pos;
     const pace = clamp(dist(at, spot) * 0.9 + 46, 60, 105) * boost(skill, 0.15) * (1 + hit * 0.1);
     const off = (s.rand() - 0.5) * ((99 - skill) / 99) * 0.05;
-    strikeBall(s, p, rotate(sub(spot, at), off), pace, 2 + hit * 4, 0, style, dist(at, spot), side, hit >= 1);
+    strikeBall(s, p, rotate(sub(spot, at), off), pace, 2 + hit * 4, 0, style, dist(at, spot), side, airOf(hit));
     return;
   }
   if (lined > 0.9) dir = norm(add(mul(dir, 0.35), mul(toGoal, 0.65)));
@@ -466,24 +466,25 @@ export function shoot(s: State, p: Player, aim: Vec, power: number, style?: Styl
   const hit = clamp(power, 0, 1);
   const skill = ratings(p).shot;
   // more power, more height
-  strikeBall(s, p, stray(s, dir, skill), (52 + hit * 50) * boost(skill, 0.2), 3 + hit * hit * 15, spin, style, dist(p.pos, target), Math.sign(dir.x) || 1, hit >= 1);
+  strikeBall(s, p, stray(s, dir, skill), (52 + hit * 50) * boost(skill, 0.2), 3 + hit * hit * 15, spin, style, dist(p.pos, target), Math.sign(dir.x) || 1, airOf(hit));
 }
 
 /**
- * The upward speed that brings a shot to the line in mid air, under the bar, whatever the distance.
+ * The upward speed that brings a shot to the line at `high`, under the bar, whatever the distance.
  * Capped, so that from very close it rises as far as it can in the time.
  */
-function loftFor(far: number, pace: number) {
+function loftFor(far: number, pace: number, high: number) {
   const d = clamp(far, 8, 110), t = -Math.log(1 - Math.min(0.9, (0.25 * d) / pace)) / 0.25;
-  return clamp((AIR_AT_LINE + 0.5 * GRAVITY * t * t) / t, 9, 22);
+  return clamp((high + 0.5 * GRAVITY * t * t) / t, 9, 22);
 }
-const AIR_AT_LINE = 3; // about waist to chest high, with the bar at 5
+/** How far Shoot was held past a tap, 0 to 1. */
+const airOf = (hit: number) => clamp((hit - TAP) / (1 - TAP), 0, 1);
 
 /** The three special strikes, on top of the ordinary one. `side` is which side of the goal it is going. */
-function strikeBall(s: State, p: Player, dir: Vec, pace: number, lift: number, spin: number, style: Style | undefined, far: number, side: number, full = false) {
-  // a full meter lifts the ball off the ground, unless it was asked for low or curled
-  const raise = full && style !== 'low' && style !== 'finesse';
-  if (raise) lift = loftFor(far, style === 'power' ? pace * 1.2 : pace);
+function strikeBall(s: State, p: Player, dir: Vec, pace: number, lift: number, spin: number, style: Style | undefined, far: number, side: number, air = 0) {
+  // holding Shoot lifts the ball off the ground, higher the longer: waist to chest, with the bar at 5
+  const raise = air > 0 && style !== 'low' && style !== 'finesse';
+  if (raise) lift = loftFor(far, style === 'power' ? pace * 1.2 : pace, 2 + air);
   if (style === 'low') return kick(s, p, dir, pace * 1.12, 0, spin * 0.5); // driven along the sand
   if (style === 'power') // a longer swing: much harder, and easier to drag wide
     return kick(s, p, rotate(dir, (s.rand() - 0.5) * 0.09), pace * 1.2, raise ? lift : lift * 0.6 + 4, 0, 'kick', WINDUP * 2);

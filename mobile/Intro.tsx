@@ -1,7 +1,7 @@
 // The opening screen: the street behind, the name sliding in, a loading line.
-// It covers the game while it loads, then fades away. Dark or light, as the phone is set.
+// It covers the game while it loads, then fades away. Always dark.
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
 void SplashScreen.preventAutoHideAsync();
@@ -13,11 +13,10 @@ const STAY = 4200;
 
 const LOOKS = {
   dark: { bg: '#000000', ink: '#f6f3ea', gold: '#aaff18', track: 'rgba(255,255,255,.3)', art: require('./assets/splash-dark.jpg'), title: require('./assets/splash-title-dark.png') },
-  light: { bg: '#f7f2e6', ink: '#101a33', gold: '#3f6600', track: 'rgba(16,26,51,.22)', art: require('./assets/splash-light.jpg'), title: require('./assets/splash-title-light.png') },
 };
 
 export default function Intro({ ready }: { ready: boolean }) {
-  const look = LOOKS[useColorScheme() === 'light' ? 'light' : 'dark'];
+  const look = LOOKS.dark;
   const { width, height } = useWindowDimensions();
   const [waited, setWaited] = useState(false);
   const [gone, setGone] = useState(false);

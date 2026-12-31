@@ -56,7 +56,7 @@ describe('shooting', () => {
     expect(curl.spin).not.toBe(0); expect(curl.speed).toBeLessThan(plain.speed);
     expect(power.speed).toBeGreaterThan(plain.speed); expect(power.t).toBeGreaterThan(plain.t);
   });
-  it('a full meter lifts the ball into the air and it still goes in; a part-filled one stays low', () => {
+  it('holding Shoot lifts the ball into the air and it still goes in; a tap stays low', () => {
     for (const assist of [true, false]) for (const y of [40, 55, 75]) {
       const flight = (power: number) => {
         const s = open({ assist }, () => 0.5); const p = ready(s); p.pos = { x: 38, y }; give(s, p);
@@ -68,7 +68,10 @@ describe('shooting', () => {
       expect(full.top, `height from ${y}`).toBeGreaterThan(2);
       expect(full.top).toBeLessThan(6);
       expect(full.goal, `goal from ${y} assist ${assist}`).toBe(1);
-      if (assist) expect(flight(0.5).top).toBeLessThan(1.5);
+      const held = flight(0.6);
+      expect(held.top, `held from ${y}`).toBeGreaterThan(1.5);
+      expect(held.goal).toBe(1);
+      if (assist) expect(flight(0.1).top).toBeLessThan(1.5);
     }
   });
   it('a finesse shot still ends up in the goal', () => {
