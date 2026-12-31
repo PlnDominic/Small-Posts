@@ -88,7 +88,7 @@ def share(render, player):
     face = lambda style, n: ImageFont.truetype(f'/usr/share/fonts/truetype/roboto/unhinted/RobotoCondensed-{style}.ttf', n)
     big_ = face('BoldItalic', 128)
     d.text((52, 392), 'SMALL ', font=big_, fill=(246, 243, 234), stroke_width=2, stroke_fill=(246, 243, 234))
-    d.text((52 + d.textlength('SMALL ', font=big_), 392), 'POLES', font=big_, fill=(245, 184, 28), stroke_width=2, stroke_fill=(245, 184, 28))
+    d.text((52 + d.textlength('SMALL ', font=big_), 392), 'POLES', font=big_, fill=(170, 255, 24), stroke_width=2, stroke_fill=(170, 255, 24))
     d.text((56, 532), 'GHANA STREET FOOTBALL', font=face('BoldItalic', 42), fill=(246, 243, 234))
     d.text((56, 582), 'by Ecstasy Technologies', font=face('Regular', 28), fill=(232, 220, 204))
     return im

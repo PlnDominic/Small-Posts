@@ -45,7 +45,7 @@ const letters = {
   O: 'M0 17Q0 0 17 0H83Q100 0 100 17V163Q100 180 83 180H17Q0 180 0 163ZM37 33V147H63V33Z',
   E: 'M0 0H92V32H37V72H85V104H37V147H92V180H0Z',
 };
-for (const [word,y,fill] of [['SMALL',303,'white'],['POLES',522,'#00f5f4']]) {
+for (const [word,y,fill] of [['SMALL',303,'white'],['POLES',522,'#aaff18']]) {
   let x = 0;
   const paths = [...word].map(ch => {
     const path = `<path transform="translate(${x} 0)" d="${letters[ch]}"/>`;
