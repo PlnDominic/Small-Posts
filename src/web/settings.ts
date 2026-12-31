@@ -52,7 +52,7 @@ export const OPTIONS = {
   // sound
   loud: o('Volume', 'Match sounds and menu music.', Array.from({ length: 11 }, (_, i) => [i / 10, i ? `${i * 10}%` : 'Off'] as const), 'slider', 10),
   crowd: o('Crowd and drums', 'Voices, claps, bell and drums while you play.', onOff),
-  music: o('Menu music', 'A highlife tune on the menus, made for this game.', onOff),
+  music: o('Music', 'Highlife songs on the menus and as a game starts, made for this game.', onOff),
   // controls
   assist: o('Play', 'Assisted aims passes and shots and keeps the ball close. Manual is all your own thumbs.', [[1, 'Assisted'], [0, 'Manual']], 'choices'),
   buttons: o('Button size', 'Stick and buttons.', [[0.86, 'Small'], [1, 'Normal'], [1.18, 'Large']], 'slider', 1),

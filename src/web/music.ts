@@ -1,5 +1,6 @@
-// The menu tune: a short highlife-style loop written for this game and played by oscillators,
-// so there is no recording to license. Also the feet: one scuff per step, made for each ground.
+// The music: two highlife-style menu songs, an opening tune and a short call as each game starts,
+// all written for this game and played by oscillators, so there is no recording to license.
+// Also the feet: one scuff per step, made for each ground.
 import { output } from './audio';
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
@@ -13,17 +14,34 @@ const TUNE = [ // a lead line over the second half, one entry per sixteenth that
   [64, 0], [67, 3], [69, 6], [67, 8], [64, 11], [65, 16], [69, 19], [72, 22], [69, 24], [67, 30], [67, 32], [71, 35], [74, 38], [71, 40], [72, 48], [67, 52], [64, 56],
 ] as const;
 
+/** The second song: slower going, palm-wine style, mostly guitar and bell. */
+const PALM = [[45, 57, 60, 64], [50, 57, 62, 65], [43, 55, 59, 62], [48, 55, 60, 64], [45, 57, 60, 64], [53, 57, 60, 65], [55, 59, 62, 67], [48, 60, 64, 67]];
+const PICK = [0 + 1, -1, 3, 2, -1, 3, 1, -1, 2, -1, 3, 1, -1, 2, 3, -1];
+const SONG = [[72, 0], [71, 6], [69, 10], [65, 16], [69, 22], [67, 32], [71, 38], [74, 42], [72, 48], [76, 56], [72, 64], [69, 70], [72, 80], [69, 86], [65, 90], [67, 96], [71, 104], [72, 112], [67, 118]] as const;
+const LENGTH = CHORDS.length * 16;
+
 let bus: GainNode | null = null, timer = 0, next = 0, at = 0;
 
-function voice(freq: number, when: number, dur: number, type: OscillatorType, vol: number, bend = 1) {
+function voice(freq: number, when: number, dur: number, type: OscillatorType, vol: number, bend = 1, into: AudioNode = bus!) {
   const { ctx } = output()!, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, when);
   if (bend !== 1) o.frequency.exponentialRampToValueAtTime(freq * bend, when + dur);
   g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vol, when + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
-  o.connect(g).connect(bus!); o.start(when); o.stop(when + dur + 0.02);
+  o.connect(g).connect(into); o.start(when); o.stop(when + dur + 0.02);
+}
+
+function palm16(i: number, when: number) {
+  const bar = Math.floor(i / 16), s = i % 16, chord = PALM[bar]!;
+  const n = PICK[s]!;
+  if (n >= 0) { voice(hz(chord[n]!), when, 0.3, 'triangle', 0.12); voice(hz(chord[n]! + 12), when, 0.12, 'sine', 0.03); }
+  if (s === 0 || s === 6 || s === 10) voice(hz(chord[0]! - 12 + (s === 6 ? 7 : 0)), when, 0.34, 'sine', 0.19);
+  if (BELL.has(s)) voice(s ? 940 : 1180, when, 0.09, 'square', 0.011, 0.995);
+  if (s === 3 || s === 11 || s === 14) voice(290, when, 0.08, 'triangle', 0.07, 0.6);
+  for (const [note, t] of SONG) if (t === i) voice(hz(note), when, 0.45, 'triangle', 0.09);
 }
 
 function play16(i: number, when: number) {
+  if (i >= LENGTH) return palm16(i - LENGTH, when);
   const bar = Math.floor(i / 16), s = i % 16, chord = CHORDS[bar]!;
   const n = PLUCKS[s]!;
   if (n >= 0) { voice(hz(chord[n]!), when, 0.22, 'triangle', 0.11); voice(hz(chord[n]!) * 2.003, when, 0.09, 'sine', 0.035); }
@@ -35,9 +53,46 @@ function play16(i: number, when: number) {
   if (bar >= 4) for (const [note, t] of TUNE) if (t === i - 64) voice(hz(note), when, 0.34, 'sawtooth', 0.03);
 }
 
-/** Start or stop the tune. Safe to call every frame. */
+// ---- the opening tune and the call that starts a game ----
+
+/** [note, which sixteenth, how many it lasts]: a brass line over bell and drums. */
+type Line = readonly (readonly [number, number, number])[];
+const OPENING: Line = [[67, 0, 2], [72, 2, 2], [76, 4, 3], [74, 8, 2], [72, 10, 2], [74, 12, 4], [69, 16, 2], [72, 18, 2], [77, 20, 3], [76, 24, 2], [74, 26, 2], [72, 28, 4],
+  [71, 32, 2], [74, 34, 2], [79, 36, 3], [77, 40, 2], [76, 42, 2], [74, 44, 3], [76, 48, 2], [74, 51, 2], [72, 54, 8]];
+const CALL: Line = [[67, 0, 2], [72, 2, 2], [76, 4, 2], [72, 7, 2], [79, 10, 6]];
+const UNDER = [48, 53, 55, 48];
+
+let tune: GainNode | null = null, tuneEnds = 0;
+
+/** Play the opening tune, or the short call as a game starts. */
+export function intro(kind: 'open' | 'game') {
+  const out = output();
+  hush();
+  if (!out) return;
+  music(false);
+  const line = kind === 'open' ? OPENING : CALL, long = kind === 'open' ? 64 : 16;
+  tune = out.ctx.createGain(); tune.gain.value = kind === 'open' ? 0.6 : 0.45;
+  tune.connect(out.master);
+  const from = out.ctx.currentTime + 0.05;
+  const note = (freq: number, step: number, dur: number, type: OscillatorType, vol: number, bend = 1) => voice(freq, from + step * BEAT, dur, type, vol, bend, tune!);
+  for (const [n, step, steps] of line) { note(hz(n), step, steps * BEAT + 0.08, 'sawtooth', 0.05); note(hz(n - 12), step, steps * BEAT + 0.08, 'triangle', 0.08); }
+  for (let step = 0; step < long; step++) {
+    const s = step % 16, root = UNDER[Math.floor(step / 16) % 4]!;
+    if (BELL.has(s)) note(1180, step, 0.1, 'square', 0.014, 0.995);
+    if (s % 4 === 0) note(130, step, 0.16, 'sine', 0.22, 0.45);
+    if (s === 6 || s === 7 || s === 14) note(s % 2 ? 260 : 310, step, 0.08, 'triangle', 0.08, 0.6);
+    if (s === 0 || s === 6 || s === 10) note(hz(root - 12), step, 0.3, 'sine', 0.2);
+  }
+  tuneEnds = from + long * BEAT + 0.4;
+}
+
+/** Cut the opening tune or call short. */
+export function hush() { tune?.disconnect(); tune = null; tuneEnds = 0; }
+
+/** Start or stop the menu songs. Safe to call every frame. */
 export function music(on: boolean) {
   const out = output();
+  if (on && out && out.ctx.currentTime < tuneEnds) return; // the opening tune has the floor
   if (!on || !out) {
     if (bus) {
       bus.disconnect();
@@ -54,7 +109,7 @@ export function music(on: boolean) {
     if (!bus) return;
     const now = bus.context.currentTime;
     if (next < now - 0.1) next = now + 0.05; // the tab was asleep: carry on from here
-    while (next < now + 0.3) { play16(at, next); next += BEAT; at = (at + 1) % (CHORDS.length * 16); }
+    while (next < now + 0.3) { play16(at, next); next += BEAT; at = (at + 1) % (LENGTH * 2); }
   };
   fill(); timer = setInterval(fill, 90) as unknown as number;
 }

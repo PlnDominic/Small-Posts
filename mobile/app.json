@@ -5,8 +5,8 @@
     "version": "1.0.0",
     "orientation": "landscape",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#1b120c",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#101a33",
     "ios": {
       "bundleIdentifier": "com.ecstasytechnologies.smallpoles",
       "supportsTablet": true,
@@ -23,6 +23,21 @@
         "projectId": "df5492a9-eb63-4da8-8476-c103091c35d8"
       }
     },
-    "owner": "ecstasy-technologies"
+    "owner": "ecstasy-technologies",
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-mark-light.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#f7f2e6",
+          "dark": {
+            "image": "./assets/splash-mark-dark.png",
+            "backgroundColor": "#101a33"
+          }
+        }
+      ]
+    ]
   }
 }

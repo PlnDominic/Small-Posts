@@ -7,7 +7,7 @@ const node = () => ({ type: '', gain: param(), frequency: param(), Q: param(), p
 const ctx = { currentTime: 0, sampleRate: 8000, createOscillator: () => node(), createGain: () => node(), createBiquadFilter: () => node(), createBufferSource: () => node(), createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) }) };
 vi.mock('../src/web/audio', () => ({ output: () => ({ ctx, master: node() }) }));
 
-const { music, footsteps, groundOf } = await import('../src/web/music');
+const { music, intro, footsteps, groundOf } = await import('../src/web/music');
 
 describe('sound made for the game', () => {
   it('the menu tune starts once and stops when told', () => {
@@ -19,6 +19,16 @@ describe('sound made for the game', () => {
     music(false); expect(stopped).toBe(1); vi.advanceTimersByTime(1000);
     const after = started; vi.advanceTimersByTime(2000);
     expect(started).toBe(after); expect(stopped).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('the opening tune plays once, and the menu songs wait for it to finish', () => {
+    vi.useFakeTimers();
+    ctx.currentTime = 100; const before = started;
+    intro('open'); const tune = started; expect(tune).toBeGreaterThan(before + 30);
+    music(true); expect(started).toBe(tune);
+    ctx.currentTime = 120; music(true); expect(started).toBeGreaterThan(tune);
+    music(false);
     vi.useRealTimers();
   });
 

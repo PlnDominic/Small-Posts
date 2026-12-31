@@ -15,8 +15,8 @@ import { capture, blend, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput, KEYS } from './input';
 import { report, watch } from './report';
-import { play, setVolume, setCrowd, unlockAudio, ambience } from './audio';
-import { music, footsteps, groundOf } from './music';
+import { play, setVolume, setCrowd, unlockAudio, ambience, output } from './audio';
+import { music, intro, hush, footsteps, groundOf } from './music';
 import { moodOf } from '../game/crowd';
 import { newLeague, record as recordDay, table, opponent as leagueRival, over as seasonOver, day as matchDay, readLeague, DAYS, type League } from '../game/league';
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
@@ -106,6 +106,7 @@ function wear() {
   $('game').style.setProperty('--you', bar(flag(0)));
   $('game').style.setProperty('--them', bar(flag(1)));
 }
+let greeted = false, wasRunning = false;
 function apply() {
   theme();
   // changed from the pause screen: it counts at once (an online guest only draws the host's match)
@@ -1145,6 +1146,11 @@ function frame(now: number) {
   const inPlay = running && !paused && !document.hidden;
   ambience(inPlay);
   const screen = menu.on();
+  // the opening tune once sound is allowed, and a short call as each game starts
+  if (running && !wasRunning) { if (num('music') === 1) intro('game'); greeted = true; }
+  wasRunning = running;
+  if (!greeted && !running && output()?.ctx.state === 'running') { greeted = true; if (num('music') === 1) intro('open'); }
+  if (num('music') !== 1 || document.hidden) hush();
   if (inPlay && !replay && !playing) footsteps(shown.players, shown.active, shown.ball.pos, groundOf(String(value('park')), /rain/i.test(String(value('weather')))));
   music(!running && screen !== null && screen !== 'pause' && screen !== 'subs' && num('music') === 1 && !document.hidden);
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
@@ -1176,6 +1182,7 @@ if (canLink() && /^[A-Z0-9]{6}$/.test(invited)) {
   $<HTMLInputElement>('online-entry').value = invited;
   $('online-status').textContent = 'Your friend invited you. Press Join to play.';
 }
-// browsers allow sound only after a touch, so any one wakes it
+// browsers allow sound only after a touch, so any one wakes it; the phone app may allow it at once
+unlockAudio();
 for (const type of ['pointerup', 'keydown']) addEventListener(type, () => unlockAudio(), { capture: true });
 requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
