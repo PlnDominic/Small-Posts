@@ -54,6 +54,21 @@ describe('shooting', () => {
     expect(curl.spin).not.toBe(0); expect(curl.speed).toBeLessThan(plain.speed);
     expect(power.speed).toBeGreaterThan(plain.speed); expect(power.t).toBeGreaterThan(plain.t);
   });
+  it('a full meter lifts the ball into the air and it still goes in; a part-filled one stays low', () => {
+    for (const assist of [true, false]) for (const y of [40, 55, 75]) {
+      const flight = (power: number) => {
+        const s = open({ assist }, () => 0.5); const p = ready(s); p.pos = { x: 38, y }; give(s, p);
+        shoot(s, p, { x: 0, y: 0 }, power, power >= 1 ? 'power' : undefined);
+        let top = 0; for (let i = 0; i < 120 && !s.score[0]; i++) { run(s, 1 / 60); top = Math.max(top, s.ball.z); }
+        return { top, goal: s.score[0] };
+      };
+      const full = flight(1);
+      expect(full.top, `height from ${y}`).toBeGreaterThan(2);
+      expect(full.top).toBeLessThan(6);
+      expect(full.goal, `goal from ${y} assist ${assist}`).toBe(1);
+      if (assist) expect(flight(0.5).top).toBeLessThan(1.5);
+    }
+  });
   it('a finesse shot still ends up in the goal', () => {
     for (const x of [26, 38, 50]) {
       const s = open({ assist: true }, () => 0.5); const p = ready(s); p.pos = { x, y: 55 }; give(s, p);

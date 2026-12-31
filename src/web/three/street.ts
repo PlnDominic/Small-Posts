@@ -8,6 +8,7 @@ import { person, pose, freeze, SKINS, type Person } from './people';
 import { ground, plaster, rust, type Line } from './textures';
 import { tree, palm } from './plants';
 import { backdrop, isTown, BOARDS } from './places';
+import logo from './ecstasy.png?inline';
 
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 /** Put a list in an order of its own for this street. */
@@ -49,6 +50,25 @@ export function sign(text: string, sub: string, bg: string, fg: string, lit: THR
   const face = tex ? new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.6 }) : mat(bg);
   if (tex) lit.push(face);
   return new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.44), face);
+}
+
+/** The developer's board: the Ecstasy Technologies logo painted on a pale panel. */
+export function brand(lit: THREE.MeshStandardMaterial[]): THREE.Mesh {
+  const tex = paint(600, 204, (c) => { c.fillStyle = '#f4f2ea'; c.fillRect(0, 0, 600, 204); c.strokeStyle = '#0d1238'; c.lineWidth = 6; c.strokeRect(3, 3, 594, 198); });
+  const face = tex ? new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.6 }) : mat('#f4f2ea');
+  if (tex) {
+    lit.push(face);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(560 / img.width, 180 / img.height), w = img.width * k, h = img.height * k;
+      (tex.image as HTMLCanvasElement).getContext('2d')!.drawImage(img, (600 - w) / 2, (204 - h) / 2, w, h);
+      tex.needsUpdate = true;
+    };
+    img.src = logo;
+  }
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.5), face);
+  board.name = 'brand';
+  return board;
 }
 
 /** A roofing sheet with real ridges, so it catches the light like zinc. */
@@ -232,6 +252,17 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
     if (town === 'village' || town === 'bibiani') s.scale.setScalar(0.72);
     s.position.set(town === 'market' ? FAR - 0.2 : FAR + 0.27, open ? 1.5 : hang, 13.5 - i * 9.2 + slide); s.rotation.y = Math.PI / 2; scene.add(s);
   });
+  // the logo boards: two along the far wall, between the shop boards, and one on each end wall
+  for (const z of [8.9, -9.5]) {
+    const b = brand(lit);
+    if (town === 'village' || town === 'bibiani') b.scale.setScalar(0.72);
+    b.position.set(town === 'market' ? FAR - 0.2 : FAR + 0.28, open ? 1.5 : hang, z + slide); b.rotation.y = Math.PI / 2; scene.add(b);
+  }
+  if (!open) for (const side of [-1, 1]) {
+    const b = brand(lit), low = town === 'market';
+    if (low) b.scale.setScalar(0.55);
+    b.position.set(-4, low ? 0.46 : 1.25, side * (HZ + 1.17)); b.rotation.y = side < 0 ? 0 : Math.PI; scene.add(b);
+  }
   if (!town) { const bar = sign('NO URINATE HERE', 'Fine!', '#ddcfa4', '#8c1d18', lit); bar.position.set(5, 1.2, -HZ - 1.17); scene.add(bar); }
 
   if (town) backdrop(scene, town, rand, lit);
