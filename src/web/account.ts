@@ -1,9 +1,9 @@
-// Sign up, log in, and the account screen. Playing never needs an account: the game is played as a
-// guest, and after the first match we offer, once in a while, to keep the progress online.
+// Sign up, log in, and the account screen. The first match is played as a guest; after it an account
+// is needed to carry on. Without a connection nobody can sign up, so then the game stays open.
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { connect, pull, push, clearLocal, SESSION, MARK } from './cloud';
 
-export const ASK_AFTER = 1, ASK_AGAIN = 5;
+export const FREE = 1; // matches before an account is needed
 const GUEST = 'small-poles-guest', NOTE = 'small-poles-note', WAIT = 60_000;
 type Mode = 'signup' | 'login' | 'forgot' | 'reset' | 'in';
 
@@ -22,9 +22,9 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, v: string) => { try { localStorage.setItem(key, v); } catch { /* storage is off */ } };
 
-export const guest = (): { matches: number; next: number } => {
-  try { const g = JSON.parse(read(GUEST) ?? ''); if (Number.isInteger(g.matches) && Number.isInteger(g.next)) return g; } catch { /* first visit */ }
-  return { matches: 0, next: ASK_AFTER };
+export const guest = (): { matches: number } => {
+  try { const g = JSON.parse(read(GUEST) ?? ''); if (Number.isInteger(g.matches)) return g; } catch { /* first visit */ }
+  return { matches: 0 };
 };
 
 export function explain(e: unknown): string {
@@ -50,7 +50,10 @@ export function createAccount(host: Host) {
   const open = host.connect ?? connect, reload = host.reload ?? (() => location.reload());
   let db: SupabaseClient | null = null, user: User | null = null, mode: Mode = 'signup';
   let loading: Promise<SupabaseClient> | null = null, busy = false, syncing: Promise<void> = Promise.resolve();
-  let pending = false, counted = false, offered = false, sureOut = false, sureDelete = false, sent = 0;
+  let pending = false, counted = false, broken = false, sureOut = false, sureDelete = false, sent = 0;
+  /** A guest who has had their free match, and could sign up right now. */
+  const locked = () => accountsHere() && !user && !read(SESSION) && !broken && navigator.onLine !== false && guest().matches >= FREE;
+  const back = () => document.querySelector<HTMLElement>('[data-screen="account"] [data-back]')!;
 
   const say = (text: string) => ($('auth-status').textContent = text);
   const saved = (text: string) => ($('account-sync').textContent = text);
@@ -61,8 +64,8 @@ export function createAccount(host: Host) {
     $('auth-form').hidden = !form; $('account-in').hidden = form;
     $('account-title').textContent = { signup: 'Sign up', login: 'Log in', forgot: 'Forgot password', reset: 'New password', in: 'Your account' }[next];
     $('account-lead').textContent = {
-      signup: offered ? 'Enjoying it? Make a free account to keep your career, squad and scores on any phone.' : 'A free account keeps your career, squad and scores on any phone.',
-      login: 'Welcome back.', forgot: 'We will email you a link to set a new one.', reset: 'Choose a new password.', in: user?.email ?? '',
+      signup: locked() ? 'Enjoying it? Make a free account to keep playing. Your career, squad and scores come with you.' : 'A free account keeps your career, squad and scores on any phone.',
+      login: locked() ? 'Log in to keep playing.' : 'Welcome back.', forgot: 'We will email you a link to set a new one.', reset: 'Choose a new password.', in: user?.email ?? '',
     }[next];
     $('auth-email-row').hidden = next === 'reset'; $<HTMLInputElement>('auth-email').required = next !== 'reset';
     const password = $<HTMLInputElement>('auth-password');
@@ -73,7 +76,7 @@ export function createAccount(host: Host) {
     $('auth-switch').textContent = next === 'signup' ? 'I have an account: log in' : 'New here: sign up';
     $('auth-switch').hidden = next === 'reset';
     $('auth-forgot').hidden = next !== 'login';
-    $('auth-later').hidden = !(offered && form);
+    back().hidden = locked();
     $('account-signout').textContent = 'Sign out'; $('account-delete').textContent = 'Delete my account';
     say(message);
   }
@@ -96,6 +99,7 @@ export function createAccount(host: Host) {
     const was = user?.id;
     user = next;
     $('account-note').textContent = next?.email ?? 'Sign up or log in';
+    back().hidden = locked();
     if (next && was !== next.id) { pending = true; if (mode !== 'reset') { show('in'); void sync(); } }
     if (!next && mode === 'in') show('login');
   }
@@ -164,38 +168,48 @@ export function createAccount(host: Host) {
     const { error } = await db.rpc('delete_my_account');
     if (error) { busy = false; return say('Your account could not be deleted just now. Try again later.'); }
     await db.auth.signOut({ scope: 'local' }).catch(() => {});
-    clearLocal();
+    clearLocal(); try { localStorage.removeItem(GUEST); } catch { /* storage is off */ }
     write(NOTE, 'Your account is deleted.');
     reload();
+  }
+
+  /** Put the sign-up screen up. It has no way out but an account, or losing the connection. */
+  function gate() {
+    if (!locked()) return;
+    show(mode === 'in' ? 'login' : mode); // someone who was signed in is offered the log in
+    if (host.menu.on() !== 'account') host.menu.open('account');
+    void start().catch(() => { broken = true; back().hidden = false; say('No connection just now. You can keep playing.'); });
   }
 
   /** Called whenever a screen opens or closes (none: the match is on). */
   function shown(screen: string | null) {
     if (!accountsHere()) return;
     if (screen === null) { counted = false; return; }
-    if (screen === 'full' && !counted) { counted = true; const g = guest(); write(GUEST, JSON.stringify({ ...g, matches: g.matches + 1 })); }
-    if (screen !== 'account') offered = false;
+    if (screen === 'full') { if (!counted) { counted = true; write(GUEST, JSON.stringify({ matches: guest().matches + 1 })); } return; }
+    // anywhere else in the menus, a guest who has had their match is asked to sign up
+    if (screen && screen !== 'account') setTimeout(() => { if (host.menu.on() === screen) gate(); });
     if (screen !== 'home') return;
     if (!pending) void send(); else if (mode !== 'reset') void sync();
-    const g = guest();
-    if (!user && !read(SESSION) && g.matches >= g.next) setTimeout(() => {
-      if (host.menu.on() !== 'home') return;
-      write(GUEST, JSON.stringify({ matches: g.matches, next: g.matches + ASK_AGAIN }));
-      offered = true; show('signup'); host.menu.open('account');
-    });
   }
 
   show('signup');
   if (accountsHere()) {
     $('account-open').hidden = false;
     $('account-open').addEventListener('click', () => {
-      offered = false; show(user ? 'in' : mode === 'login' ? 'login' : 'signup'); host.menu.open('account');
+      show(user ? 'in' : mode === 'login' ? 'login' : 'signup'); host.menu.open('account');
       void start().catch(() => say('No connection just now. You can keep playing.'));
     });
     $('auth-form').addEventListener('submit', (e) => { e.preventDefault(); void submit(); });
     $('auth-switch').addEventListener('click', () => show(mode === 'signup' ? 'login' : 'signup'));
     $('auth-forgot').addEventListener('click', () => show('forgot'));
-    $('auth-later').addEventListener('click', () => host.menu.back());
+    // the full-time buttons would start another match: they wait for an account too
+    document.addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest?.('[data-screen="full"] button');
+      if (!button || button.classList.contains('clips') || !locked()) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      gate();
+    }, true);
+    addEventListener('online', () => { broken = false; const on = host.menu.on(); if (on && on !== 'account') gate(); }); // never over a match
     $('account-signout').addEventListener('click', () => void signOut());
     $('account-delete').addEventListener('click', () => void remove());
     setInterval(() => void send(), 15_000);

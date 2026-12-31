@@ -94,17 +94,39 @@ describe('the account screen', () => {
   const type = (id: string, v: string) => ((document.getElementById(id) as HTMLInputElement).value = v);
   const text = (id: string) => document.getElementById(id)!.textContent;
 
-  it('offers an account after the first match, and not again straight away', async () => {
+  const finish = async (account: { shown: (s: string | null) => void }) => { account.shown(null); account.shown('full'); account.shown('full'); on = 'full'; await new Promise((r) => setTimeout(r, 5)); };
+  const home = async (account: { shown: (s: string | null) => void }) => { on = 'home'; account.shown('home'); await new Promise((r) => setTimeout(r, 5)); };
+
+  it('leaves the first match free, then needs an account, with no way to skip', async () => {
     const { menu, account } = setUp();
-    const match = () => { account.shown(null); account.shown('full'); account.shown('full'); on = 'home'; account.shown('home'); };
-    on = 'home'; account.shown('home'); await new Promise((r) => setTimeout(r, 5));
+    await home(account);
     expect(menu.open).not.toHaveBeenCalled();
-    match(); await new Promise((r) => setTimeout(r, 5));
+    await finish(account);
+    expect(guest()).toEqual({ matches: 1 });
+    on = null as unknown as string; account.shown(null); await new Promise((r) => setTimeout(r, 5)); // never over a match
+    expect(menu.open).not.toHaveBeenCalled();
+    on = 'full';
+    const again = vi.fn();
+    document.getElementById('rematch')!.addEventListener('click', again);
+    document.getElementById('rematch')!.click();
+    expect(again).not.toHaveBeenCalled();
     expect(menu.open).toHaveBeenCalledWith('account');
-    expect(guest()).toEqual({ matches: 1, next: 6 });
-    menu.open.mockClear(); match(); await new Promise((r) => setTimeout(r, 5));
+    expect(document.querySelector<HTMLElement>('[data-screen="account"] [data-back]')!.hidden).toBe(true);
+    expect(document.getElementById('auth-later')).toBeNull();
+    menu.open.mockClear(); await home(account); // Escape, or a reload
+    expect(menu.open).toHaveBeenCalledWith('account');
+  });
+  it('does not lock a player who is offline, or one who is signed in', async () => {
+    const { menu, account } = setUp();
+    await finish(account);
+    const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await home(account);
     expect(menu.open).not.toHaveBeenCalled();
-    expect(document.getElementById('auth-later')!.hidden).toBe(false);
+    line.mockReturnValue(true);
+    localStorage.setItem('sb-nrveiadqpepdkngthkvy-auth-token', '{}');
+    await home(account);
+    expect(menu.open).not.toHaveBeenCalled();
+    line.mockRestore();
   });
   it('signs up with a confirmation link back to the game, and refuses a short password', async () => {
     const { account } = setUp();
