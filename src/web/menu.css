@@ -80,6 +80,9 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
   #menu[data-on="home"] { background: linear-gradient(180deg, rgba(var(--scrim),.7), rgba(var(--scrim),.15) 40%, rgba(var(--scrim),.95) 70%); }
   [data-screen="home"] { justify-content: flex-end; }
   .credits { margin-top: 6px; }
+  /* the tagline sits on the bright part of the picture, so it needs its own shade, and it breaks between sentences */
+  [data-screen="home"] .kicker-line { color: var(--text); text-shadow: 0 0 3px rgb(var(--scrim)), 0 1px 8px rgb(var(--scrim)), 0 0 14px rgb(var(--scrim)); }
+  [data-screen="home"] .kicker-line span { display: inline-block; }
   [data-screen="squad"] .rows { grid-template-columns: 1fr; }
 }
 /* very short screens (a phone browser with its bars showing) */
