@@ -54,7 +54,8 @@ footer p { font-size: 12px; color: var(--sub); }
 
 /* squad: the list keeps to the left so the player stands clear on the right */
 [data-screen="squad"] > .body { width: min(100%, 440px); }
-[data-screen="squad"] .rows { grid-template-columns: 1fr 1fr; }
+[data-screen="squad"] .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-screen="squad"] .pick b { white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
 .player-card { border: 2px solid var(--gold); border-radius: 14px; padding: 8px 12px 2px; margin: 0 0 8px; background: linear-gradient(150deg, rgba(var(--tint),.12), rgba(var(--tint),.03) 60%); }
 .card-top { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; }
 #card-rating { font-size: 34px; font-weight: 900; line-height: 1; color: var(--text); }

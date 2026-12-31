@@ -1069,7 +1069,7 @@ function hostMatch() {
   friend = noControls(); outbox = [];
   streetSeed = 1 + Math.floor(Math.random() * 100000);
   net!.link.send({ t: 'setup', setup: {
-    v: match, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: NAMES,
+    v: match, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: stranger ? [[], []] : NAMES,
     park: value('park'), weather: value('weather'), night: num('time') === 1, seed: streetSeed,
   } });
   begin();
