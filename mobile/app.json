@@ -6,7 +6,7 @@
     "orientation": "landscape",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#101a33",
+    "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.ecstasytechnologies.smallpoles",
       "supportsTablet": true,
@@ -34,7 +34,7 @@
           "backgroundColor": "#f7f2e6",
           "dark": {
             "image": "./assets/splash-mark-dark.png",
-            "backgroundColor": "#101a33"
+            "backgroundColor": "#000000"
           }
         }
       ]

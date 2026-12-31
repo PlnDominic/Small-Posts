@@ -46,7 +46,7 @@ export function recordClip(source: HTMLCanvasElement, words: string) {
   const frame = () => {
     g.drawImage(source, 0, 0, out.width, out.height);
     g.font = `800 ${size}px system-ui, sans-serif`;
-    g.fillStyle = 'rgba(8,12,24,.7)';
+    g.fillStyle = 'rgba(0,0,0,.7)';
     g.fillRect(0, out.height - size * 1.8, out.width, size * 1.8);
     g.fillStyle = '#f5b81c'; g.textAlign = 'left'; g.fillText('SMALL POLES', size * 0.6, out.height - size * 0.55);
     g.fillStyle = '#ffffff'; g.textAlign = 'right'; g.fillText(words, out.width - size * 0.6, out.height - size * 0.55);

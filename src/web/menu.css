@@ -1,5 +1,5 @@
 /* The screens outside the match: slanted tiles, big condensed capitals, the pitch behind. */
-#menu { --scrim: 8,12,26; --tint: 255,255,255; --text: #f6f3ea; --on-text: #101a33; --sub: #a9b2cc; --accent: #f5b81c; --track: rgba(255,255,255,.18); color: var(--text); color-scheme: dark; --lean: 14px; --face: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', system-ui, sans-serif;
+#menu { --scrim: 0,0,0; --tint: 255,255,255; --text: #f6f3ea; --on-text: #000; --sub: #b4b4b4; --accent: #f5b81c; --track: rgba(255,255,255,.18); color: var(--text); color-scheme: dark; --lean: 14px; --face: 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', system-ui, sans-serif;
   position: absolute; inset: 0; z-index: 3; overflow: hidden; text-align: left;
   background: linear-gradient(100deg, rgba(var(--scrim),.95) 0%, rgba(var(--scrim),.85) 42%, rgba(var(--scrim),.28) 68%, rgba(var(--scrim),.05) 100%); }
 #menu[data-on="settings"], #menu[data-on="setup"] { background: linear-gradient(100deg, rgba(var(--scrim),.96) 0%, rgba(var(--scrim),.9) 66%, rgba(var(--scrim),.3) 100%); }
@@ -135,14 +135,14 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #preview { position: absolute; right: max(18px, env(safe-area-inset-right)); top: 50%; transform: translateY(-45%); width: 42%; aspect-ratio: 844 / 420; border: 2px solid rgba(255,255,255,.75); border-radius: 18px; overflow: hidden; pointer-events: none; box-shadow: 0 10px 30px rgba(0,0,0,.45); color: #f6f3ea; --muted: #a9b2cc; }
 #preview > span { position: absolute; display: block; transition: opacity .18s, transform .2s, left .2s, right .2s; }
 .p-score { top: 6px; left: 8px; background: var(--navy); font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 4px; }
-.p-map { top: 6px; left: 50%; width: 16%; aspect-ratio: 3 / 2; margin-left: -8%; background: rgba(16,26,51,.75); border: 1px solid rgba(255,255,255,.6); }
+.p-map { top: 6px; left: 50%; width: 16%; aspect-ratio: 3 / 2; margin-left: -8%; background: rgba(0,0,0,.75); border: 1px solid rgba(255,255,255,.6); }
 .p-map i { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,.6); }
 .p-replay { top: 28px; left: 8px; background: var(--gold); color: var(--navy); font-size: 9px; font-weight: 900; padding: 1px 7px; transform: skewX(-10deg); }
-.p-arrow { top: 46%; right: 6px; font-size: 9px; font-weight: 900; color: var(--gold); background: rgba(16,26,51,.85); border: 1px solid var(--gold); border-radius: 10px; padding: 1px 6px; }
-.p-pad { left: 8px; bottom: 8px; width: 17%; aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); background: rgba(16,26,51,.4); transform: scale(var(--size)); transform-origin: left bottom; }
+.p-arrow { top: 46%; right: 6px; font-size: 9px; font-weight: 900; color: var(--gold); background: rgba(0,0,0,.85); border: 1px solid var(--gold); border-radius: 10px; padding: 1px 6px; }
+.p-pad { left: 8px; bottom: 8px; width: 17%; aspect-ratio: 1; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); background: rgba(0,0,0,.4); transform: scale(var(--size)); transform-origin: left bottom; }
 .p-pad i { position: absolute; inset: 30%; border-radius: 50%; background: rgba(255,255,255,.85); }
 .p-actions { right: 8px; bottom: 8px; width: 21%; aspect-ratio: 1; transform: scale(var(--size)); transform-origin: right bottom; }
-.p-actions i { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); background: rgba(16,26,51,.45); width: 44%; height: 44%; }
+.p-actions i { position: absolute; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); background: rgba(0,0,0,.45); width: 44%; height: 44%; }
 .p-actions i:nth-child(1) { right: 0; top: 8%; width: 54%; height: 54%; } .p-actions i:nth-child(2) { right: 26%; bottom: 0; } .p-actions i:nth-child(3) { left: 0; top: 32%; }
 #preview[data-side="1"] .p-pad { left: calc(83% - 10px); transform-origin: right bottom; }
 #preview[data-side="1"] .p-actions { right: calc(79% - 10px); transform-origin: left bottom; }

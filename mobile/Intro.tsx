@@ -12,7 +12,7 @@ const RATIO = 493 / 900;
 const STAY = 4200;
 
 const LOOKS = {
-  dark: { bg: '#101a33', ink: '#f6f3ea', gold: '#f5b81c', track: 'rgba(255,255,255,.3)', art: require('./assets/splash-dark.jpg'), title: require('./assets/splash-title-dark.png'), rings: require('./assets/adinkrahene-dark.png') },
+  dark: { bg: '#000000', ink: '#f6f3ea', gold: '#f5b81c', track: 'rgba(255,255,255,.3)', art: require('./assets/splash-dark.jpg'), title: require('./assets/splash-title-dark.png'), rings: require('./assets/adinkrahene-dark.png') },
   light: { bg: '#f7f2e6', ink: '#101a33', gold: '#b26500', track: 'rgba(16,26,51,.22)', art: require('./assets/splash-light.jpg'), title: require('./assets/splash-title-light.png'), rings: require('./assets/adinkrahene-light.png') },
 };
 
