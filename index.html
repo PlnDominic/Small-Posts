@@ -79,17 +79,19 @@
       <p class="kicker-line" id="daily"></p>
       <nav class="tiles">
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
+        <button type="button" id="change-match" class="link change" data-open="setup">Change match: players, ground, rules</button>
         <button type="button" id="career-open" class="tile">Street career<small>From unknown to legend</small></button>
         <button type="button" class="tile" data-open="modes">Game modes<small id="modes-note">Stay for you, four corners, cup</small></button>
         <button type="button" class="tile" data-open="squad">My squad<small>Pick your six, jerseys, looks</small></button>
-        <button type="button" class="tile" data-open="settings">Settings<small>Screen, sound, controls</small></button>
-        <button type="button" class="tile" id="account-open" hidden>Account<small id="account-note">Sign up or log in</small></button>
+        <div class="pair">
+          <button type="button" class="tile" data-open="settings">Settings</button>
+          <button type="button" class="tile" id="account-open" hidden>Account<small id="account-note" class="unseen">Sign up or log in</small></button>
+        </div>
       </nav>
       <footer class="credits">
         <span>Developed by: <a href="https://www.ecstasytechnologies.com" target="_blank" rel="noopener">Ecstasy Technologies</a></span>
         <span><a href="https://small-poles.vercel.app/support.html" target="_blank" rel="noopener">Support &amp; feedback</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></span>
         <span id="version"></span>
-        <span>Player movement: CMU Motion Capture Database (NSF EIA-0196217). Ball sounds: Kenney (CC0).</span>
       </footer>
     </div>
 
@@ -138,7 +140,7 @@
           <p class="how">Stick to run, push it fully to sprint. With Assisted play, point roughly and tap: the pass finds your player and a shot goes for the goal. In Manual, hold Shoot for power and aim just wide to curl it. Tap Pass or Through for a short ball, hold longer to drive it harder, and hold until the bar says Lob to loft it.<br><b>Shooting:</b> slide up off Shoot to chip, sideways for a curling finesse shot, down for a low driven one, or hold until the bar is full for a power shot. When the ball is in the air near you, Shoot becomes Head or Volley.<br><b>Dribbling:</b> slide up off Pass. With the stick: forward at a player close by is a nutmeg, further off lifts it over them; half forward is a stepover; to the side is a body feint; back is a drag-back. No stick is a stepover on the spot.<br><b>Shield</b> (with the ball): hold it to put your body between the ball and the defender. Tap it to send your teammates running.<br><b>Without the ball:</b> hold Press to chase, hold Help to bring a second player to press. Side by side, Tackle is a shoulder challenge. Tackling from behind is a foul. You attack to the right.<br>Laptop: arrows or WASD, Space to shoot, U chip, O finesse, M low, J pass, L Through or Press, I skill, H Shield or Help, P pause.</p>
         </div>
       </div>
-      <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button></footer>
+      <footer><p data-help></p><button type="button" id="reset" class="quiet">Reset settings</button><small class="thanks">Player movement: CMU Motion Capture Database (NSF EIA-0196217). Ball sounds: Kenney (CC0).</small></footer>
     </div>
 
     <div class="screen" data-screen="squad" hidden>
