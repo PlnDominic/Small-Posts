@@ -39,4 +39,4 @@ The app locks to landscape and uses haptics on shots, passes, tackles and goals.
 - Check the guest limit and offline launch on the signed build.
 
 - Screenshots: iPhone 6.9 inch and iPad 13 inch, landscape.
-- Age rating questionnaire.
+- Submit the [age-rating answers](age-ratings.md) and record the ratings each store issues.
