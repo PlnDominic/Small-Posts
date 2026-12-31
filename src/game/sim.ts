@@ -84,7 +84,7 @@ export interface State {
   players: Player[]; ball: Ball; active: number; // index of the player you control
   score: [number, number]; time: number; phase: Phase; timer: number; kickoff: Team;
   suddenDeath: boolean; message: string;
-  events: GameEvent[]; rand: () => number; swapLock: number; wantTackle: number; // a press made while busy is kept a moment
+  events: GameEvent[]; rand: () => number; swapLock: number; wantTackle: number; first?: 'pass' | 'shot'; // presses kept a moment
   wantStrike?: number; strikePass?: boolean; // a header or volley asked for, waiting for the ball
   penalty: boolean; // the free kick being set up is a penalty
   swing: Swing | null;
@@ -95,7 +95,7 @@ export interface State {
   lastPlayer: number; scorer: number; taker: number | null; // taker: who you picked for a set piece
   half: 1 | 2; started: Team; // which half, and who kicked off the first
   /** Set when a friend plays the other side: their player, and the same held-over presses as yours. */
-  friend: { active: number; swapLock: number; wantTackle: number; wantStrike?: number; strikePass?: boolean } | null;
+  friend: { active: number; swapLock: number; wantTackle: number; wantStrike?: number; strikePass?: boolean; first?: 'pass' | 'shot' } | null;
   changes: { team: Team; slot: number; who: number }[]; // substitutions waiting for play to stop
 }
 
@@ -507,8 +507,10 @@ export function tackle(s: State, p: Player) {
   if (carrier && carrier.team !== p.team && alongside(p, carrier)) return barge(s, p, carrier);
   const to = sub(add(s.ball.pos, mul(s.ball.vel, 0.12)), p.pos), far = len(to);
   const ahead = far > 0.1 ? (to.x * p.face.x + to.y * p.face.y) / far : 1;
-  p.slide = !(far <= POKE && ahead > -0.2);
-  if (far > 0.1 && (!p.slide || (far < 22 && ahead > 0.2))) p.face = norm(to);
+  // within a boot's reach you turn and poke, even at a ball just behind: never a slide away from it
+  p.slide = far > POKE;
+  // with help on, a slide is aimed at any ball near enough to reach
+  if (far > 0.1 && (!p.slide || (helped(s, p.team) && far < 30) || (far < 22 && ahead > 0.2))) p.face = norm(to);
   p.lunge = p.slide ? 0.26 : 0.14;
 }
 
@@ -950,7 +952,7 @@ function updateActive(s: State, c: Controls, dt: number, team: Team = 0) {
   const owner = s.ball.owner;
   if (owner?.team === team) { who.active = s.players.indexOf(owner); return; }
   const current = s.players[who.active];
-  if (c.swap && !aerial(s, current, 16)) { who.active = s.players.indexOf(nearest(s, team, s.ball.pos, current)); who.swapLock = 1.2; return; }
+  if (c.swap && !aerial(s, current, 16) && !(helped(s, team) && incoming(s, current))) { who.active = s.players.indexOf(nearest(s, team, s.ball.pos, current)); who.swapLock = 1.2; return; }
   if (who.swapLock > 0) return;
   const best = nearest(s, team, s.ball.pos);
   if (!isKeeper(s, best) && dist(current.pos, s.ball.pos) - dist(best.pos, s.ball.pos) > (s.rules.assist ? 7 : 14)) { who.active = s.players.indexOf(best); who.swapLock = 0.5; }
@@ -1084,10 +1086,17 @@ export function step(s: State, c: Controls, dt: number, other: Controls = noCont
   contest(s, dt, c, other);
 }
 
+/** A pass is on its way to this player and nobody has it yet. */
+const incoming = (s: State, p: Player) => !s.ball.owner && !!s.expect && s.players[s.expect.p] === p;
+/** How hard a first-time shot is struck. */
+const FIRST_TIME = 0.5;
+/** Presses kept a moment for a player a person is steering. */
+type Held = { wantTackle: number; wantStrike?: number; strikePass?: boolean; first?: 'pass' | 'shot' };
+
 const pressed = (c: Controls) => c.pass || c.through || c.shoot !== null || c.tackle || c.swap || !!c.skill || !!c.run;
 
 /** One step of a player a person is steering. */
-function drive1(s: State, p: Player, c: Controls, held: { wantTackle: number; wantStrike?: number; strikePass?: boolean }, dt: number) {
+function drive1(s: State, p: Player, c: Controls, held: Held, dt: number) {
   const carrier = s.ball.owner;
   const pressing = c.press && carrier && carrier.team !== p.team && !busy(p);
   let move = c.move;
@@ -1130,13 +1139,20 @@ function drive1(s: State, p: Player, c: Controls, held: { wantTackle: number; wa
     else if (c.shoot !== null) shoot(s, p, c.move, c.shoot, c.style);
     else if (c.pass) passTo(s, p, len(c.move) > 0.1 ? c.move : p.face, c.loft, c.power);
     else if (c.through) throughTo(s, p, c.move, c.loft, c.power);
-    held.wantTackle = 0;
+    // pressed while the ball was still on its way: struck first time
+    else if (held.first === 'pass') passTo(s, p, len(c.move) > 0.1 ? c.move : p.face);
+    else if (held.first === 'shot') shoot(s, p, c.move, FIRST_TIME);
+    held.wantTackle = 0; held.first = undefined;
   } else {
     // with the ball in the air near you, Shoot and Pass mean head or volley it
+    const coming = helped(s, p.team) && incoming(s, p);
+    if (!coming) held.first = undefined;
     if ((c.tackle || c.swap) && aerial(s, p, 16)) { held.wantStrike = 0.55; held.strikePass = c.swap; held.wantTackle = 0; }
-    else if (c.tackle) held.wantTackle = 0.2;
+    else if (coming && (c.tackle || c.swap)) held.first = c.swap ? 'pass' : 'shot';
+    else if (c.tackle) held.wantTackle = 0.35; // long enough to outlast getting up from a slide
     if ((held.wantStrike ?? 0) > 0) { held.wantStrike! -= dt; if (strike(s, p, c.move, !!held.strikePass)) held.wantStrike = 0; }
-    if (held.wantTackle > 0) { held.wantTackle -= dt; if (!busy(p)) { tackle(s, p); held.wantTackle = 0; } }
+    // a tackle you asked for can win the ball, even just after you have lost it or passed
+    if (held.wantTackle > 0) { held.wantTackle -= dt; if (!busy(p)) { p.cooldown = Math.min(p.cooldown, 0.05); tackle(s, p); held.wantTackle = 0; } }
   }
 }
 

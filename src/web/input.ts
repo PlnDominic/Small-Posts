@@ -32,7 +32,12 @@ export function createInput(pad: HTMLElement, knob: HTMLElement, shootBtn: HTMLE
   pad.addEventListener('pointermove', (e) => {
     if (e.pointerId !== stickId) return;
     let d = v(e.clientX - origin.x, e.clientY - origin.y);
-    if (len(d) > 48) d = mul(norm(d), 48);
+    if (len(d) > 48) {
+      // the stick comes with a thumb that travels past it, so turning back is short
+      const over = mul(norm(d), len(d) - 48);
+      origin = v(origin.x + over.x, origin.y + over.y);
+      d = mul(norm(d), 48);
+    }
     stick = len(d) < 6 ? v() : mul(d, 1 / 48);
     moveKnob(d.x, d.y);
   });
