@@ -22,7 +22,7 @@ import { newLeague, record as recordDay, table, opponent as leagueRival, over as
 import { newShootout, shootoutStep, type Shootout } from '../game/shootout';
 import { newStay, stayStep, type Stay } from '../game/stay';
 import { newCorners, cornersStep, CORNER_COLOURS, LIVES, type Corners } from '../game/corners';
-import { load, cycle, reset, value, num, label, type Key } from './settings';
+import { load, cycle, reset, value, num, label, offers, type Key } from './settings';
 import { createMenu, type Screen } from './menu';
 import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit, BIBS } from './kits';
 import { BEARDS, EXTRAS, MAX_SIDE, SQUAD } from './three/look';
@@ -1051,7 +1051,8 @@ function joinMatch(raw: unknown) {
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
   wear();
   NAMES.forEach((t, i) => t.splice(0, t.length, ...setup.names[i]!));
-  view?.setPark(setup.park as Park, setup.night); view?.setWeather(setup.weather as Weather);
+  view?.setPark((offers('park', setup.park) ? setup.park : 'sand') as Park, setup.night);
+  view?.setWeather((offers('weather', setup.weather) ? setup.weather : 'Clear') as Weather);
   state = createState(setup.level, Math.random, setup.rules);
   previous = current = capture(state);
   streetSeed = setup.seed;

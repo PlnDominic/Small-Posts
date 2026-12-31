@@ -1,11 +1,14 @@
 // Removes crash reports and old match codes on the schedule the privacy page promises. Vercel runs it once a day (vercel.json).
-// Calling it by hand only does the same early, so it holds no secret; once a day per instance is enough.
+// With CRON_SECRET set on the project, only Vercel's scheduler may call it. Without it, a call by hand
+// only does the same early; once a day per instance is enough.
 import { list, del } from '@vercel/blob';
 
 const KEEP_DAYS = 90;
 let ran = '';
 
-export async function GET() {
+export async function GET(request) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) return new Response(null, { status: 401 });
   const today = new Date().toISOString().slice(0, 10);
   if (ran === today) return new Response(null, { status: 204 });
   ran = today;

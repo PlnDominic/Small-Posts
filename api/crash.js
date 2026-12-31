@@ -17,7 +17,7 @@ const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 
 export async function POST(request) {
   const origin = request.headers.get('origin');
-  if (origin && new URL(origin).host !== new URL(request.url).host) return new Response(null, { status: 403 });
+  if (origin && URL.parse(origin)?.host !== new URL(request.url).host) return new Response(null, { status: 403 });
   if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return new Response(null, { status: 415 });
   const raw = await request.text();
   if (raw.length > MOST) return new Response(null, { status: 413 });

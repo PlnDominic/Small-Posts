@@ -30,7 +30,7 @@ const write = (code, kind, value) => put(path(code, kind), JSON.stringify({ at: 
 
 export async function POST(request) {
   const origin = request.headers.get('origin');
-  if (origin && new URL(origin).host !== new URL(request.url).host) return reply(403);
+  if (origin && URL.parse(origin)?.host !== new URL(request.url).host) return reply(403);
   if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return reply(415);
   const raw = await request.text();
   if (raw.length > MOST + 200) return reply(413);

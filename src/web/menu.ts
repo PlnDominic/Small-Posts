@@ -65,6 +65,9 @@ export function createMenu(changed: (k: Key | null) => void, shown: (s: Screen |
     help('');
     refresh();
     shown(next);
+    // tell a screen reader, and the keyboard, where they now are
+    const title = next ? document.querySelector<HTMLElement>(`[data-screen="${next}"] :is(h1, h2)`) : null;
+    if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
   }
   /** Open a screen on top of this one, so that Back returns here. */
   const open = (s: Screen) => { if (current) behind.push(current); show(s); };

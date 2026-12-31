@@ -103,6 +103,8 @@ function save() {
 }
 const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).every(([k, v]) => pick[k as Key] === v)); return i < 0 ? 2 : i; };
 
+/** Whether a setting can take this value: for anything that comes from another phone. */
+export const offers = (k: Key, v: unknown) => OPTIONS[k].list.some(([x]) => x === v);
 export const value = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][0];
 export const num = (k: Key) => value(k) as number;
 export const label = (k: Key) => OPTIONS[k].list[k === 'preset' ? matching() : pick[k]][1];
