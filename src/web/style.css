@@ -152,7 +152,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 
 /* two on one phone: each has a stick at their own edge and three buttons beside it */
 #controls2 { display: none; }
-#game.simple :is(#through, #extra, #through2, #extra2) { display: none; }
 #game.duo #controls { right: 50%; justify-content: flex-start; gap: 6px; padding-right: 0; flex-direction: row; }
 #game.duo #controls2 { display: flex; position: absolute; left: 50%; right: 0; bottom: 0; align-items: flex-end; justify-content: flex-start; flex-direction: row-reverse; gap: 6px; padding: 0 10px 8px 0; pointer-events: none; }
 #game.duo #controls { padding-left: 10px; }

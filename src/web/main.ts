@@ -115,7 +115,6 @@ function apply() {
   dressSides();
   view?.setBall(num('ball'));
   view?.setZoom(num('zoom'));
-  $('game').classList.toggle('simple', !!num('simple'));
   view?.setWeather(value('weather') as Weather);
   const home = careerMatch ? career.stage() : null;
   // a street game is never on the turf, and everyone wears their own shirt
