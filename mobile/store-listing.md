@@ -7,7 +7,7 @@ Paste these into App Store Connect. Read each line and change anything that is n
 - Category: Games, then Sports
 - Price: Free
 - Privacy policy URL: https://small-poles.vercel.app/privacy.html
-- Support URL: https://www.ecstasytechnologies.com
+- Support URL: https://small-poles.vercel.app/support.html
 - Keywords: football,soccer,street,ghana,small posts,futsal,career,league,cup,multiplayer
 - Copyright: 2026 Ecstasy Technologies
 

@@ -12,6 +12,7 @@ Select data collection. The game uses data for app functionality, including acco
 | Supabase account identifier for authentication and saves | Identifiers → User ID, linked | Personal info → User IDs, required for account services |
 | Progress, results, XP, practice and preferences | Usage Data → Gameplay Content and Product Interaction, linked when synced | App activity → App interactions and Other actions, cloud sync with account |
 | Custom squad names and avatar choices | User Content → Other User Content, linked when synced | App activity → Other user-generated content, optional. Private match hosts send squad names to invited players |
+| Support address, message and voluntary attachments sent through external email | Contact Info → Email Address and User Content → Customer Support, linked to the sender | Personal info → Email address and Messages → Emails, optional customer support. Confirm external-email scope in the console |
 | Failure messages, stacks, build, browser, screen size and match setup | Diagnostics → Crash Data and Other Diagnostic Data, no intentional account link | App info and performance → Crash logs and Diagnostics, optional, troubleshooting |
 | IP addresses, connection details and temporary match codes | Other Data, plus Device ID if used as a persistent identifier. Confirm provider logging and linkage | Device or other IDs for network identifiers retained by services, multiplayer and abuse prevention |
 
