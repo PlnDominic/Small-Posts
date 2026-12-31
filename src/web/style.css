@@ -184,3 +184,5 @@ button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset:
 #lives[hidden] { display: none; }
 #lives span { border-left: 4px solid var(--c); padding-left: 7px; }
 #lives b { margin-left: 6px; }
+/* match setup starts with the choices that matter */
+#match-rows:not(.more) > :not([data-option='level'], [data-option='length'], [data-option='players'], [data-option='keeper'], [data-option='park']) { display: none; }

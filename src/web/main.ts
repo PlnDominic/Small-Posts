@@ -11,7 +11,7 @@ import type { Weather } from './three/weather';
 import type { Park } from './three/park';
 import { AVATARS, avatarIndex, BUILDS, HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, loadTeam, saveTeam, clean, type Custom } from './three/look';
 import { toPitch } from './three/heading';
-import { capture, blend, type Frame } from './frames';
+import { capture, blend, turned, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput, KEYS } from './input';
 import { report, watch } from './report';
@@ -27,6 +27,7 @@ import { createMenu, type Screen } from './menu';
 import { createAccount } from './account';
 import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit, BIBS } from './kits';
 import { BEARDS, EXTRAS, MAX_SIDE, SQUAD } from './three/look';
+import { today, challenge, streak, finish } from '../game/daily';
 import { squads, arrange, ROSTER, SIDE } from '../game/squad';
 import { createCareerUI } from './career-ui';
 import { keepMoment, caption, recordClip, shareClip, clipType, type Moment } from './highlights';
@@ -136,9 +137,12 @@ function apply() {
   $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')} · ${label('length')}` : 'Starts with a short lesson';
 }
 const rulesNow = (): Rules => {
-  const keeper = num('keeper') === 1;
+  const keeper = num('keeper') === 1, any = (n: number) => Math.floor(Math.random() * n);
   return {
-    ...rules, goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), pitch: num('pitch') < 0 ? pitchFor(num('players')) : num('pitch'), goalHalf: num('goalWidth'), poles: num('poles'),
+    ...rules,
+    // a different computer side each match, so it cannot be read
+    foe: { formation: any(12), defence: any(3), attack: any(4) },
+    goalsToWin: num('win'), matchSeconds: num('length'), teamSize: num('players'), pitch: num('pitch') < 0 ? pitchFor(num('players')) : num('pitch'), goalHalf: num('goalWidth'), poles: num('poles'),
     keeper, noKeeper: !keeper, formation: num('formation'), defence: num('defence'), attack: num('attack'), assist: num('assist') === 1, halfTime: num('half') === 1, fouls: num('fouls') === 1, penalty: num('penalty'), goalKick: num('goalkick') === 1, gutter: num('gutter') === 1,
   };
 };
@@ -158,6 +162,30 @@ let replayView = 0;
 let pending: GameEvent[] = [];
 let goals: string[] = [];
 const STEP = 1 / 60;
+
+// ends change at half-time in the side-on views; from behind you always look at the goal you attack
+const swappedEnds = (s: State) => !!view && s.half === 2 && view.heading() !== 0;
+function pitchMove(move: { x: number; y: number }, yaw: number) {
+  const to = toPitch(move, yaw);
+  return swappedEnds(state) ? { x: to.x, y: -to.y } : to;
+}
+
+// ---- the daily challenge and showing off ----
+const DAILY_KEY = 'small-poles-daily';
+const dailyRecord = () => { try { const r = JSON.parse(localStorage.getItem(DAILY_KEY) ?? ''); if (Number.isInteger(r.day) && Number.isInteger(r.streak)) return r as { day: number; streak: number }; } catch { /* nothing yet */ } return { day: 0, streak: 0 }; };
+function showDaily() {
+  const day = today(), r = dailyRecord(), run = streak(r, day);
+  $('daily').textContent = `Today: ${challenge(day).text}${r.day === day ? ' (done)' : ''}${run ? ` · ${run} day streak` : ''}`;
+}
+showDaily();
+$('brag').addEventListener('click', async () => {
+  const run = streak(dailyRecord(), today()), url = location.protocol === 'https:' ? location.origin : 'https://small-poles.vercel.app';
+  const text = `Small Poles: ${$('final').textContent}.${run ? ` ${run} day streak.` : ''} Can you beat that?`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Small Poles', text, url });
+    else { await navigator.clipboard.writeText(`${text} ${url}`); $('brag').textContent = 'Copied'; }
+  } catch { /* closed the share sheet */ }
+});
 
 const showClipTiles = () => { for (const b of document.querySelectorAll<HTMLElement>('.clips')) b.hidden = !moments.length || !!net; };
 /** The winning score given to matches played without you. */
@@ -334,7 +362,7 @@ $('corners-open').addEventListener('click', () => startStreet('corners'));
 function street(m: NonNullable<typeof mini>) {
   const mineNow = m.kind === 'stay' ? m.g.thrower === state.active && m.g.stage === 'hold' : state.ball.owner === state.players[state.active];
   const controls = input.read(mineNow);
-  if (view) controls.move = toPitch(controls.move, view.heading());
+  if (view) controls.move = pitchMove(controls.move, view.heading());
   if (m.kind === 'stay') stayStep(m.g, state, controls, STEP); else cornersStep(m.g, state, controls, STEP);
   state.events.forEach((e) => play(e, e !== 'goal' || state.lastPlayer === state.active));
   pending.push(...state.events);
@@ -918,6 +946,8 @@ function end() {
   $('final').textContent = `${teamName(0)} ${a} - ${b} ${teamName(1)}`;
   $('custom').textContent = a > b ? 'Winners stay.' : 'Loser fetches the ball.';
   $('scorers').replaceChildren(...goals.map((g) => Object.assign(document.createElement('li'), { textContent: g })));
+  if (!duo && !net) { localStorage.setItem(DAILY_KEY, JSON.stringify(finish(dailyRecord(), today(), a, b))); showDaily(); }
+  $('brag').textContent = 'Share result';
   if (cupMatch) endCup();
   if (leagueMatch) endLeague();
   if (careerMatch) endCareer();
@@ -942,7 +972,7 @@ function tick() {
   const controls = state.phase === 'play' ? input.read(state.ball.owner === state.players[state.active])
     : state.phase !== 'goal' && (state.phase === 'ready' || duo) && state.kickoff === 0 ? input.read(false) : (input.read(false), noControls());
   // stick directions are screen directions: turn them by the way the camera faces
-  if (view) controls.move = toPitch(controls.move, view.heading());
+  if (view) controls.move = pitchMove(controls.move, view.heading());
   const was = state.phase;
   if (lesson) prepare(lesson, state, STEP);
   if (practice) ready(practice, state, STEP);
@@ -950,7 +980,7 @@ function tick() {
   if (duo) { // the right-hand player: heard in play and at his own restart
     across = state.phase === 'play' ? second.read(state.ball.owner === state.players[state.friend!.active])
       : state.phase !== 'goal' && state.kickoff === 1 ? second.read(false) : (second.read(false), noControls());
-    if (view) across.move = toPitch(across.move, view.heading());
+    if (view) across.move = pitchMove(across.move, view.heading());
   }
   step(state, controls, STEP, net ? friend : across);
   if (net) {
@@ -985,7 +1015,7 @@ function tick() {
 function shoot(so: Shootout) {
   // Shoot charges your kick; while they are taking theirs it is the keeper's dive
   const controls = input.read(so.turn === 0 && so.stage === 'aim');
-  if (view) controls.move = toPitch(controls.move, view.heading());
+  if (view) controls.move = pitchMove(controls.move, view.heading());
   shootoutStep(so, state, controls, STEP, Object.keys(difficulty).indexOf(value('level') as string));
   state.events.forEach((e) => play(e, so.turn === 0));
   pending.push(...state.events);
@@ -1052,7 +1082,7 @@ function begin() {
 }
 function joinMatch(raw: unknown) {
   const setup = readSetup(raw);
-  if (!setup || setup.v !== match) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You two have different versions of the game. Both reload the page, then try again.'; return; }
+  if (!setup || setup.v !== match) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'One of you has an older game. Update the app, or reload the web page, then try again.'; return; }
   useTeam([0, 1, 2, 3, 4, 5]);
   lineUp();
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
@@ -1084,7 +1114,7 @@ function arrived(data: unknown) {
 function steer() {
   if (!running || mustTurn()) return;
   const c = input.read(state.ball.owner === state.players[state.active]);
-  if (view) c.move = toPitch(c.move, view.heading());
+  if (view) c.move = pitchMove(c.move, view.heading());
   c.move = { x: c.move.x, y: -c.move.y }; // the guest sees the pitch turned round
   if (c.shoot !== null || c.pass || c.through || c.tackle || c.swap || c.skill || c.run || ++ticks % 3 === 0) net!.link.send({ t: 'c', c });
 }
@@ -1097,6 +1127,11 @@ const handlers = (role: 'host' | 'guest'): Handlers => ({
     running = false; lineUp(); apply(); menu.go('home'); menu.open('modes'); menu.open('online');
     $('online-status').textContent = stranger ? why.replace(/Your friend/g, 'The other player') : why;
   },
+});
+$('more-options').addEventListener('click', () => {
+  const open = $('match-rows').classList.toggle('more');
+  $('more-options').textContent = open ? 'Fewer options' : 'More options';
+  $('more-options').setAttribute('aria-expanded', String(open));
 });
 $('online-open').hidden = !canLink();
 $('online-open').addEventListener('click', () => { leaveOnline(); $('online-status').textContent = ''; menu.open('online'); });
@@ -1167,11 +1202,13 @@ function frame(now: number) {
   // the lesson speaks of left and right, and online both ends share one picture: those stay side on
   // the street games have no one goal to face: they are watched from on high
   view?.setAngle(mini ? 1 : lesson || net ? 0 : num('angle'));
-  if (view) view.draw(shown, playing ? dt * 0.6 : paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
+  const swap = swappedEnds(shown), seen = swap ? turned(shown) : shown;
+  view?.setSwapped(swap);
+  if (view) view.draw(seen, playing ? dt * 0.6 : paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
   // straight after drawing, while the picture is still there to copy
   playing?.rec?.frame();
   pending = [];
-  drawMap(map, shown, flags());
+  drawMap(map, seen, flags());
   hud();
   requestAnimationFrame(frame);
 }

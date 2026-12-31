@@ -22,6 +22,7 @@ export const rules = {
   formation: 0, // which of FORMATIONS for this many a side
   defence: 0, // 0 balanced, 1 high press, 2 sit back
   attack: 0, // 0 balanced, 1 short passing, 2 long balls, 3 down the wings
+  foe: undefined as { formation: number; defence: number; attack: number } | undefined, // the computer's tactics
 };
 export type Rules = typeof rules;
 

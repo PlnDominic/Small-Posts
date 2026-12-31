@@ -12,10 +12,11 @@ export function think(s: State, p: Player) {
   const attackY = goalY((1 - p.team) as Team);
   const ownY = goalY(p.team);
   const dir = p.team === 0 ? -1 : 1;
-  // tactics belong to your side; the computer plays it balanced
+  // your tactics are yours; the computer brings its own, a friend's teammates play it balanced
   const ours = p.team === 0;
   const size = p.team === 1 ? s.rules.away ?? s.rules.teamSize : s.rules.teamSize;
-  const role = place(size, ours ? s.rules.formation : 0, p.slot), guard = ours ? s.rules.defence : 0, plan = ours ? s.rules.attack : 0;
+  const tactics = ours ? s.rules : s.friend ? undefined : s.rules.foe;
+  const role = place(size, tactics?.formation ?? 0, p.slot), guard = tactics?.defence ?? 0, plan = tactics?.attack ?? 0;
 
   if (owner === p) {
     const goal = v(FIELD.w / 2, attackY);

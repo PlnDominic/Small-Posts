@@ -1,5 +1,5 @@
 // Snapshots of what moves. Used to draw smoothly between physics steps and to replay goals.
-import type { State, Player } from '../game/sim';
+import { FIELD, type State, type Player } from '../game/sim';
 import type { Vec } from '../game/vec';
 
 interface Mover { pos: Vec; vel: Vec; face: Vec; step: number; lunge: number; cooldown: number; stun: number; down: number; stumble: number; slide: boolean; rise: number; act: Player['act']; actT: number; shield: number }
@@ -24,5 +24,15 @@ export function blend(s: State, a: Frame, b: Frame, t: number): State {
     ...s, players, active: b.active,
     ball: { ...s.ball, pos: between(a.ball, b.ball, t), vel: b.ballVel, z: mix(a.ballZ, b.ballZ, t) },
     swing: b.swing,
+  };
+}
+
+/** The pitch drawn end for end, for the second half: the ground stays put and the sides change ends. */
+export function turned(s: State): State {
+  const at = (v: Vec) => ({ x: v.x, y: FIELD.h - v.y }), way = (v: Vec) => ({ x: v.x, y: -v.y });
+  return {
+    ...s,
+    players: s.players.map((p) => ({ ...p, pos: at(p.pos), vel: way(p.vel), face: way(p.face) })),
+    ball: { ...s.ball, pos: at(s.ball.pos), vel: way(s.ball.vel) },
   };
 }

@@ -76,6 +76,7 @@
     <div class="screen" data-screen="home">
       <h1><em>SMALL</em> <span>POLES</span></h1>
       <p class="kicker-line"><svg class="adinkra" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.5"/></svg>Ghana street football. <span>No referee, no offside.</span></p>
+      <p class="kicker-line" id="daily"></p>
       <nav class="tiles">
         <button type="button" id="play" class="tile main">Play now<small id="play-note"></small></button>
         <button type="button" id="career-open" class="tile">Street career<small>From unknown to legend</small></button>
@@ -111,7 +112,8 @@
     <div class="screen" data-screen="setup" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Match setup</h2><div class="tabs" role="tablist"><button type="button" role="tab" data-tab="match" aria-selected="true">Match</button><button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button><button type="button" role="tab" data-tab="tactics" aria-selected="false">Tactics</button></div></header>
       <div class="body">
-        <div class="rows" data-panel="match" data-rows="match"></div>
+        <div class="rows" data-panel="match" data-rows="match" id="match-rows"></div>
+        <button type="button" class="link" id="more-options" data-panel="match" aria-expanded="false">More options</button>
         <div class="rows" data-panel="rules" data-rows="rules" hidden></div>
         <div class="rows" data-panel="tactics" data-rows="tactics" hidden></div>
       </div>
@@ -286,6 +288,7 @@
       <p id="custom"></p>
       <nav class="tiles">
         <button type="button" id="rematch" class="tile main">Rematch</button>
+        <button type="button" id="brag" class="tile">Share result</button>
         <button type="button" class="tile clips" hidden>Highlights</button>
         <button type="button" class="tile" data-home data-open-after="setup">Match setup</button>
         <button type="button" class="tile" data-home>Home</button>

@@ -67,7 +67,7 @@ export const OPTIONS = {
 export type Key = keyof typeof OPTIONS;
 
 export const SECTIONS = {
-  match: ['level', 'win', 'length', 'players', 'pitch', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'bibs', 'rival'],
+  match: ['level', 'win', 'length', 'players', 'keeper', 'pitch', 'park', 'poles', 'time', 'weather', 'ball', 'wear', 'kit', 'bibs', 'rival'],
   corners: ['poles'],
   rules: ['preset', 'goalWidth', 'keeper', 'fouls', 'penalty', 'goalkick', 'gutter', 'half'],
   tactics: ['formation', 'defence', 'attack'],

@@ -1,12 +1,12 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
-// Two phones can play if the match rules and what is sent between them are the same, so the app
-// and the website are matched on those files, not on when each was built.
+// Only the host runs the match; the guest draws what arrives. So two phones can play if what is sent
+// (online.ts) and what it points into (rules, kits) match, not every change to the game.
 const match = createHash('sha256')
-  .update([...readdirSync('src/game').sort().map((f) => `src/game/${f}`), 'src/web/kits.ts']
+  .update(['src/game/online.ts', 'src/game/rules.ts', 'src/web/kits.ts']
     .map((f) => readFileSync(f, 'utf8').replace(/\r/g, '')).join())
   .digest('hex').slice(0, 12);
 
