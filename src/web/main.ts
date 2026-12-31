@@ -96,6 +96,7 @@ function dressSides() {
 }
 function wear() {
   view?.setClothes(num('wear') === 1);
+  view?.setStreet(mini?.kind === 'stay');
   view?.setKits(...kits);
   view?.setOwn(!!mini || own(0), !!mini || own(1));
   view?.setBib(mini ? '' : sideBib().color);
@@ -314,6 +315,7 @@ function startStreet(kind: 'stay' | 'corners') {
   if (kind === 'stay') { const [g, s] = newStay(level, Math.random, who); mini = { kind, g }; state = s; }
   else { const [g, s] = newCorners(level, Math.random, who); mini = { kind, g }; state = s; }
   state.rules.assist = num('assist') === 1;
+  state.rules.poles = num('poles');
   previous = current = capture(state);
   apply();
   streetSeed = 1 + Math.floor(Math.random() * 100000);
@@ -355,7 +357,7 @@ function streetHud(m: NonNullable<typeof mini>) {
   let shoot = 'Tackle';
   if (m.kind === 'stay') {
     const g = m.g;
-    shoot = g.thrower === me ? (g.stage === 'hold' ? 'Throw' : g.stage === 'rebound' ? 'Catch' : 'Chase') : g.stage === 'loose' ? 'Kick' : 'Dodge';
+    shoot = g.thrower === me ? (g.stage === 'hold' ? 'Throw' : g.stage === 'rebound' ? 'Catch' : 'Chase') : g.stage === 'hold' ? 'Stand' : 'Kick';
     say('lives', `You made ${g.hits} · Hit ${g.taken} ${g.taken === 1 ? 'time' : 'times'}`);
   } else {
     if (state.ball.owner === state.players[me]) shoot = 'Shoot';

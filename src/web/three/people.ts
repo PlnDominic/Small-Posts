@@ -17,7 +17,10 @@ import { dust, soil } from './dirt';
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
 export type Shape = 'player' | 'elder' | 'woman';
-export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; bib?: string; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number }
+export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; bib?: string; wear?: Wear; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number }
+
+/** Street clothes, as each comes out of the house: how long the sleeves and the legs are. */
+export interface Wear { sleeves: 'long' | 'tee' | 'none'; legs: 'long' | 'short' }
 
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -251,8 +254,26 @@ skinMaterial.onBeforeCompile = (shader) => {
 skinMaterial.customProgramCacheKey = () => 'small-posts-body';
 const SAND = new THREE.Color('#b9824f');
 
-/** Colour by body region, with a little cloth variation and sand low down. */
-function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: THREE.BufferAttribute } {
+/** Cut trousers loose: the lower legs stand off the skin, or they read as tights. */
+function loosen(p: Parts, position: THREE.BufferAttribute) {
+  for (let i = 0; i < p.region.length; i++) {
+    const r = p.region[i], x = p.position.getX(i), y = p.position.getY(i);
+    if ((r !== 0 && r !== 3) || (Math.abs(x) >= 0.2 && y >= 0.88) || y >= 0.8) continue;
+    const off = 0.024 * THREE.MathUtils.smoothstep(y, 0.07, 0.16);
+    position.setXYZ(i, position.getX(i) + p.normal.getX(i) * off, y, position.getZ(i) + p.normal.getZ(i) * off);
+  }
+}
+
+/** How far down the forearm a point on the arm is, past the elbow. */
+function along(x: number, y: number, z: number) {
+  const ex = 0.3686, ey = 1.255, ez = 0.0198, ax = 0.1458, ay = -0.1415, az = 0.2123;
+  return ((Math.abs(x) - ex) * ax + (y - ey) * ay + (z - ez) * az) / Math.hypot(ax, ay, az);
+}
+
+function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: THREE.BufferAttribute; surface: THREE.BufferAttribute; position: THREE.BufferAttribute } {
+  // long trousers, long sleeves and vests: the same body, with cloth painted over skin or the other way
+  const wear = look.wear, surface = wear ? p.surface.clone() : p.surface;
+  const position = wear?.legs === 'long' ? p.position.clone() : p.position;
   const list = [look.skin, look.shirt, look.shorts, look.socks ?? '#e9e4d8', look.shoes ?? '#23232a', look.hair ?? '#140d09', '#5a2e26', '#d9d2c6', '#1b0f09'].map((c) => new THREE.Color(c));
   const out = new Float32Array(p.region.length * 3), c = new THREE.Color();
   const trim = new Float32Array(p.region.length * 4), second = new THREE.Color(look.trim ?? look.shirt);
@@ -260,7 +281,14 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
   const boot = [new THREE.Box3(), new THREE.Box3()], at = new THREE.Vector3();
   p.region.forEach((r, i) => r === 4 && boot[p.position.getX(i) > 0 ? 1 : 0]!.expandByPoint(at.fromBufferAttribute(p.position, i)));
   for (let i = 0; i < p.region.length; i++) {
-    const r = p.region[i], x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
+    const x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
+    let r = p.region[i]!;
+    if (wear) {
+      const arm = Math.abs(x) >= 0.2 && y >= 0.88;
+      if (wear.legs === 'long' && (r === 0 || r === 3) && !arm && y < 1) { r = 2; surface.setXY(i, 0.9, 0); }
+      else if (wear.sleeves === 'long' && r === 0 && arm && along(x, y, z) < 0.275) { r = 1; surface.setXY(i, 0.86, 0); }
+      else if (wear.sleeves === 'none' && r === 1 && Math.abs(x) > 0.205 && y > 1.2) { r = 0; surface.setXY(i, 0.62, 1); }
+    }
     const noise = Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 63.1) * 43758.5) % 1;
     // shade the undersides (chin, arms, hems) so bodies read as round, not flat
     const ao = p.ao[i];
@@ -276,7 +304,8 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
       trim.set([((x - b.min.x) / (b.max.x - b.min.x)) * 2 - 1, (z - b.min.z) / (b.max.z - b.min.z), y - b.min.y, 9], i * 4);
     } else trim.set([c.r, c.g, c.b, cut], i * 4);
   }
-  return { color: new THREE.BufferAttribute(out, 3), trim: new THREE.BufferAttribute(trim, 4) };
+  if (wear?.legs === 'long') loosen(p, position);
+  return { color: new THREE.BufferAttribute(out, 3), trim: new THREE.BufferAttribute(trim, 4), surface, position };
 }
 
 export interface Person {
@@ -319,8 +348,9 @@ export function person(look: Look): Person {
   for (const key of ['position', 'normal', 'skinIndex', 'skinWeight'] as const) geometry.setAttribute(key, p[key]);
   const paintwork = colours(p, look);
   geometry.setAttribute('color', paintwork.color);
+  geometry.setAttribute('position', paintwork.position);
   geometry.setAttribute('kitTrim', paintwork.trim);
-  geometry.setAttribute('bodyKind', p.surface);
+  geometry.setAttribute('bodyKind', paintwork.surface);
   geometry.setAttribute('dirt', new THREE.BufferAttribute(new Float32Array(p.region.length), 1));
   geometry.setIndex(p.index);
 
@@ -479,6 +509,7 @@ export interface Pose {
   cheer?: boolean;
   sit?: boolean;
   carry?: boolean; // one hand up to a basin on the head
+  clutch?: boolean; // a ball held at the chest in both hands
   t?: number; // clock, for breathing and jumping
   back?: number; // 0..1 running backwards, facing the ball
   side?: number; // -1..1 side-stepping
@@ -516,6 +547,9 @@ function bend(p: Person, name: 'foreL' | 'foreR', parent: 'armL' | 'armR', angle
   local.copy(X).applyQuaternion(q.copy(p.rest[parent]).invert());
   p.bones[name].quaternion.setFromAxisAngle(local, angle).multiply(p.rest[name]);
 }
+
+/** The two-handed hold: upper arms a little forward, elbows bent, forearms angled in to meet. */
+export const CLUTCH = { lift: -0.1, out: 0.05, bend: -1.7, in: 0.4 };
 
 /** Fold a forearm in across the body, the other way an elbow is posed. */
 function fold(p: Person, name: 'foreL' | 'foreR', parent: 'armL' | 'armR', angle: number) {
@@ -792,6 +826,15 @@ export function pose(p: Person, o: Pose) {
     turn(p, 'footL'); turn(p, 'footR');
     if (!o.despair) { turn(p, 'armL'); turn(p, 'armR'); bend(p, 'foreL', 'armL', -0.9); bend(p, 'foreR', 'armR', -0.9); }
     hipY = 0.56;
+  }
+  if (o.clutch) {
+    const side = Math.sign(p.bones.armL.position.x) || 1;
+    turn(p, 'armL', CLUTCH.lift, side * CLUTCH.out); turn(p, 'armR', CLUTCH.lift, -side * CLUTCH.out);
+    bend(p, 'foreL', 'armL', CLUTCH.bend); bend(p, 'foreR', 'armR', CLUTCH.bend);
+    for (const [fore, upper, way] of [['foreL', 'armL', -side], ['foreR', 'armR', side]] as const) {
+      local.copy(Y).applyQuaternion(q.copy(p.rest[upper]).invert());
+      p.bones[fore].quaternion.premultiply(q.setFromAxisAngle(local, way * CLUTCH.in));
+    }
   }
   if (o.carry) {
     const side = Math.sign(p.bones.armR.position.x) || -1;

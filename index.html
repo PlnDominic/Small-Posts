@@ -154,11 +154,20 @@
       <footer><p id="pick-note" role="status"></p><button type="button" id="pick-clear">Clear</button><button type="button" id="pick-done" class="go">Use this team</button></footer>
     </div>
 
+    <div class="screen" data-screen="corners" hidden>
+      <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Four corners</h2></header>
+      <div class="body">
+        <div class="rows" data-rows="corners"></div>
+        <p class="kicker-line">Everyone guards their own poles. Three lives each.</p>
+      </div>
+      <footer><p data-help></p><button type="button" id="corners-open" class="go">Kick off</button></footer>
+    </div>
+
     <div class="screen" data-screen="modes" hidden>
       <header><button type="button" class="back" data-back aria-label="Back">‹ Back</button><h2>Game modes</h2></header>
       <div class="body">
         <p class="kicker-line">Compete</p>
-        <nav class="tiles modes"><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button><button type="button" class="tile" id="league-open">League season<small id="league-note">Seven matches, one table</small></button><button type="button" class="tile" id="pens-keeper">Penalties<small>Five each, with a keeper</small></button><button type="button" class="tile" id="pens-open">Open-goal penalties<small>No keeper, from far out</small></button><button type="button" class="tile" id="online-open" hidden>Play a friend<small>Two phones, online</small></button><button type="button" class="tile" id="stay-open">Stay for you<small>Hit someone, catch the rebound</small></button><button type="button" class="tile" id="corners-open">Four corners<small>Everyone guards their own poles</small></button><button type="button" class="tile" id="duo">Two players<small>One phone, sideways</small></button></nav>
+        <nav class="tiles modes"><button type="button" class="tile" id="cup-open">Community cup<small id="cup-note">Eight sides, knock-out</small></button><button type="button" class="tile" id="league-open">League season<small id="league-note">Seven matches, one table</small></button><button type="button" class="tile" id="pens-keeper">Penalties<small>Five each, with a keeper</small></button><button type="button" class="tile" id="pens-open">Open-goal penalties<small>No keeper, from far out</small></button><button type="button" class="tile" id="online-open" hidden>Play a friend<small>Two phones, online</small></button><button type="button" class="tile" id="stay-open">Stay for you<small>Hit someone, catch the rebound</small></button><button type="button" class="tile" data-open="corners">Four corners<small>Everyone guards their own poles</small></button><button type="button" class="tile" id="duo">Two players<small>One phone, sideways</small></button></nav>
         <p class="kicker-line">Practice</p>
         <nav class="tiles modes" id="drills"></nav>
       </div>

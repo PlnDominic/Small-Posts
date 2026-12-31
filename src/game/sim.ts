@@ -53,6 +53,7 @@ export interface Player {
   open: number; // seconds beaten by a nutmeg: the ball goes through
   heavy: number; push: number; // a heavy first touch: seconds left of it, and how far the ball runs
   hold?: boolean; // the ball is up in their hand (the street games)
+  swing?: number; // 0..1 through a kick at a thrown ball, in stay for you
 }
 // none, header, volley, cut, flick over, stepover, body feint, nutmeg, drag-back, cushioned touch, hard first touch, shoulder barge
 export type Act = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;

@@ -14,7 +14,7 @@ describe('stay for you', () => {
     const [g, s] = newStay('small', rand, name);
     const you = s.players[0]!, them = s.players[1]!;
     you.pos = v(36, 80); them.pos = v(36, 70);
-    launch(g, s, 1, 0.5);
+    launch(g, s, 1, 0.5); g.tries = -1;
     for (let i = 0; i < 400 && g.stage !== 'hold'; i++) {
       const c = noControls();
       if (g.stage === 'rebound') { c.tackle = true; c.move = { x: Math.sign(s.ball.pos.x - you.pos.x), y: Math.sign(s.ball.pos.y - you.pos.y) }; }
@@ -26,11 +26,39 @@ describe('stay for you', () => {
   it('keeps the same thrower when the rebound drops', () => {
     const [g, s] = newStay('small', rand, name);
     s.players[0]!.pos = v(36, 80); s.players[1]!.pos = v(36, 60);
-    launch(g, s, 1, 0.5);
+    launch(g, s, 1, 0.5); g.tries = -1;
     let loose = false;
     for (let i = 0; i < 400 && !loose; i++) { stayStep(g, s, noControls(), DT); loose = g.stage === 'loose'; }
     expect(loose).toBe(true);
     expect(g.thrower).toBe(0);
+  });
+  it('keeps everyone else still until the ball is thrown', () => {
+    const [g, s] = newStay('normal', rand, name);
+    g.thrower = 1; // not you
+    const before = s.players.map((p) => ({ ...p.pos }));
+    for (let i = 0; i < 30; i++) { const c = noControls(); c.move = { x: 1, y: 1 }; stayStep(g, s, c, DT); }
+    expect(g.stage).toBe('hold');
+    s.players.forEach((p, i) => { if (i !== 1) expect(p.pos).toEqual(before[i]); });
+  });
+  it('lets the kick send the ball away, or hands the throw to whoever missed', () => {
+    for (const makes of [true, false]) {
+      const [g, s] = newStay('normal', rand, name);
+      s.players[0]!.pos = v(36, 90); s.players[1]!.pos = v(36, 66);
+      launch(g, s, 1, 0.5); g.tries = 1; g.makes = makes;
+      for (let i = 0; i < 200 && g.stage === 'flight'; i++) stayStep(g, s, noControls(), DT);
+      expect(g.stage).toBe('loose');
+      expect(g.thrower).toBe(makes ? 0 : 1);
+    }
+  });
+  it('makes you the next thrower when you kick at the air', () => {
+    const [g, s] = newStay('normal', rand, name);
+    s.players[0]!.pos = v(12, 120); s.players[1]!.pos = v(36, 60);
+    g.thrower = 2; s.players[2]!.pos = v(36, 40);
+    launch(g, s, 1, 0.5); g.tries = -1;
+    const c = noControls(); c.tackle = true;
+    stayStep(g, s, c, DT);
+    for (let i = 0; i < 40 && g.thrower !== 0; i++) stayStep(g, s, noControls(), DT);
+    expect(g.thrower === 0 || g.stage === 'rebound').toBe(true);
   });
   it('runs for minutes on its own, all inside the neighbourhood', () => {
     const [g, s] = newStay('normal', rand, name);

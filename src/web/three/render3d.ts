@@ -11,7 +11,7 @@ import { moodOf, reaction, supports, type Buzz } from '../../game/crowd';
 import * as THREE from 'three';
 import { FIELD, PLAYER_R, goalY, type State, ACT_SECONDS } from '../../game/sim';
 import { squads } from '../../game/squad';
-import { STREET, BIBS } from '../kits';
+import { STREET, STREETWEAR, BIBS } from '../kits';
 import { proportions, HAIR, SKIN_TONES, BOOTS, defaults, MAX_SIDE, SQUAD, PLAYERS, type Custom } from './look';
 import { clamp } from '../../game/vec';
 import { S, wx, wz, ball3, paint } from './kit';
@@ -119,7 +119,7 @@ export function buildScene(mirrors = true) {
   let cast: Cast | null = null, fetching = false, squadOpen = false, closeUps = true;
   const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
   const figures: (Figure | null)[] = [], dressings: Dressing[] = [];
-  const usesCast = (c: Custom, i: number) => !c.build && !c.beard && !c.extra && c.boots < 5 && !fittedKit(dressings[i].team);
+  const usesCast = (c: Custom, i: number) => !plainWear && !c.build && !c.beard && !c.extra && c.boots < 5 && !fittedKit(dressings[i].team);
   /** Put one of the Blender squad in the place of a light figure, dust and all. */
   function stand(i: number) {
     const p = players[i], team = wearing[i]!;
@@ -203,6 +203,12 @@ export function buildScene(mirrors = true) {
   const playing: number[] = []; // which of the squad is in each place, after substitutions
   const wearing: number[] = []; // whose squad that is: your side's, but for one man lent to the title line-up
   let casual = false; // street clothes, not team kits
+  let plainWear = false; // everyone in what they came out in, for stay for you
+  const setStreet = (on: boolean) => {
+    if (on === plainWear) return;
+    plainWear = on;
+    looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i]));
+  };
   // dust on each of the squad, so it comes back after a change of shirt and goes off with a substitute
   const stains = new Map<string, Float32Array>(), touched: boolean[] = [], slid: boolean[] = [];
   /** Build (or rebuild) one player from how they are meant to look. */
@@ -211,11 +217,13 @@ export function buildScene(mirrors = true) {
     playing[i] = who; wearing[i] = as;
     const side = own[as] ? KITS[c.jersey]! : sides[as]!, home = STREET[as]![who % STREET[as]!.length]!;
     const kit = casual ? { shirt: home[0], trim: home[0], pattern: 'plain' as const, shorts: home[1], socks: '#e9e4d8' } : { shirt: side.main, trim: side.second, pattern: side.pattern, shorts: side.shorts, socks: side.socks };
-    const name = c.name, crest = casual ? '' : side.name;
+    const name = c.name, crest = casual || plainWear ? '' : side.name;
     // your side's colour for everyone, or each man's own choice; the other side wears none
-    const bibbed = as === 0 ? teamBib || BIBS[c.bib]!.color : '';
+    const bibbed = as === 0 && !plainWear ? teamBib || BIBS[c.bib]!.color : '';
     looks[i] = c;
-    const p = person({ ...kit, skin: SKIN_TONES[c.skin], shoes: BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: c.number, name, team: crest, extra: c.extra, bib: bibbed });
+    const out = plainWear ? STREETWEAR[i % STREETWEAR.length]! : null;
+    if (out) Object.assign(kit, { shirt: out.top, trim: out.top, pattern: 'plain', shorts: out.bottom, socks: '#e9e4d8' });
+    const p = person({ ...kit, wear: out ?? undefined, skin: SKIN_TONES[c.skin], shoes: out?.shoes ?? BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: out ? undefined : c.number, name, team: crest, extra: c.extra, bib: bibbed });
     const [broad, tall] = proportions(c);
     const build = squads[as]![who]!; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
@@ -255,6 +263,7 @@ export function buildScene(mirrors = true) {
     return g;
   });
   const kicking = players.map(() => 1); // 1 = not kicking
+  const palm = new THREE.Vector3();
   const trapping = players.map(() => 1), aloft = players.map(() => false); // 1 = not taking a ball
   let held = -1, flying = 0, height = 0, since = 0, goalsSeen = 0;
   const sliding = players.map(() => 0), poking = players.map(() => 0); // how far into each tackle, eased
@@ -397,7 +406,7 @@ export function buildScene(mirrors = true) {
       changed = true;
     }
     goals.forEach((g) => (g.group.visible = !playground));
-    street2.set(s.arena);
+    street2.set(s.arena, s.rules.poles);
     players.forEach((m, i) => (m.root.visible = i % MAX_SIDE < (i < MAX_SIDE ? s.rules.teamSize : s.rules.away ?? s.rules.teamSize)));
     s.players.forEach((p) => {
       const i = p.team * MAX_SIDE + p.slot, m = players[i];
@@ -423,9 +432,10 @@ export function buildScene(mirrors = true) {
       const header = p.act === 1 ? 0.3 + 0.7 * done : undefined, volley = p.act === 2 ? 0.35 + 0.65 * done : undefined;
       if (p.act === 1 || p.act === 2) kicking[i] = 1;
       if (swinging && kicking[i] >= 1) kicking[i] = 0.25;
+      if (p.swing !== undefined) kicking[i] = Math.max(0.02, p.swing); // swinging at a thrown ball, hit or miss
       // if the frame with the wind-up was missed (a replay), join at the moment of contact
       if ((s.events.includes('kick') || s.events.includes('pass')) && p.cooldown > 0.25 && p.stun <= 0 && !p.act && kicking[i] >= 1) kicking[i] = 0.6;
-      kicking[i] = Math.min(1, kicking[i] + dt * (kicking[i] < 0.6 ? 3.8 : 2.6));
+      if (p.swing === undefined) kicking[i] = Math.min(1, kicking[i] + dt * (kicking[i] < 0.6 ? 3.8 : 2.6));
       const lunging = p.lunge > 0;
       // moving against the way they face: backwards, or across
       const v = Math.hypot(p.vel.x, p.vel.y);
@@ -454,11 +464,13 @@ export function buildScene(mirrors = true) {
       sliding[i] = ease(sliding[i], lunging && p.slide ? 1 : 0);
       poking[i] = ease(poking[i], lunging && !p.slide ? 1 : 0);
       trapping[i] = Math.min(1, trapping[i] + dt * 3);
+      // "Stay!": while the ball is in the thrower's hands the rest stand straight and do not stir
+      const attention = s.arena?.kind === 'yard' && s.players.some((q) => q.hold);
       pose(m, {
         // a cushioned or hard first touch, or a ball taken out of the air
         trap: p.act === 9 || p.act === 10 ? done : trapping[i] < 1 && kicking[i] >= 1 ? trapping[i] : undefined, high: aloft[i] && p.act !== 9 && p.act !== 10,
-        stride: phase[i], speed: gait[i], t: clock + i,
-        ready: s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
+        stride: phase[i], speed: gait[i], t: attention && !p.hold ? i : clock + i,
+        ready: attention && !p.hold ? 0 : s.phase === 'play' ? 1 : 0.3, surge: snap ? 0 : surge[i], dribble: s.ball.owner?.team === p.team && s.ball.owner.slot === p.slot,
         back: clamp(-forward, 0, 1), side: Math.abs(across) > 0.55 ? clamp(across, -1, 1) : 0,
         arm: 0.85 + ((i * 7) % 5) * 0.08, lean: 0.8 + ((i * 3) % 5) * 0.12,
         kick: kicking[i] < 1 ? kicking[i] : undefined, slide: sliding[i], poke: poking[i], fall: falling,
@@ -466,7 +478,7 @@ export function buildScene(mirrors = true) {
         head: header, volley, cut: p.act === 3 || p.act === 5 ? done : undefined, flick: p.act === 4 ? done : undefined,
         feint: p.act === 6 ? done : undefined, nutmeg: p.act === 7 ? done : undefined, drag: p.act === 8 ? done : undefined,
         barge: p.act === 11 ? done : undefined, shield: !!p.shield,
-        carry: !!p.hold,
+        clutch: !!p.hold,
         despair: (s.phase === 'goal' && p.team === s.kickoff) || (i === missed && clock < sad),
         cheer: s.phase === 'goal' && p.team !== s.kickoff,
       });
@@ -510,6 +522,15 @@ export function buildScene(mirrors = true) {
       }
       if (active && sliding0 && wet < .9 && surface !== 'astro' && surface !== 'accra' &&
         Math.floor(clock * 20) !== Math.floor((clock - dt) * 20)) puff.emit(x, z, 1.3);
+    });
+
+    // held in both hands: the ball sits between them, wherever the arms are
+    s.players.forEach((p) => {
+      if (!p.hold) return;
+      const m = players[p.team * MAX_SIDE + p.slot]!;
+      m.root.updateMatrixWorld(true);
+      m.bones.handL.getWorldPosition(ball.position).add(m.bones.handR.getWorldPosition(palm)).multiplyScalar(0.5);
+      ball.position.x += p.face.x * 0.07; ball.position.z += p.face.y * 0.07;
     });
 
     // first touch: a ball that was travelling has just come under someone's control
@@ -782,7 +803,7 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setStreet, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -891,6 +912,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
     setKits: world.setKits,
     setNames: world.setNames,
     setClothes: world.setClothes,
+    setStreet: world.setStreet,
     setBib: world.setBib,
     setOwn: world.setOwn,
     setRoster: world.setRoster,

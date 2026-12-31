@@ -51,12 +51,12 @@ export function arenas(scene: THREE.Scene) {
   }
 
   return {
-    set(a: Arena | undefined) {
+    set(a: Arena | undefined, poles = 0) {
       if (a?.kind === 'corners' && !square) scene.add((square = buildSquare()));
       if (a?.kind === 'yard' && !yard) scene.add((yard = buildYard()));
       if (square) square.visible = a?.kind === 'corners';
       if (yard) yard.visible = a?.kind === 'yard';
-      if (a?.kind === 'corners') goals.forEach((g, i) => (g.group.visible = !!a.open[i]));
+      if (a?.kind === 'corners') goals.forEach((g, i) => { g.set(HALF * S, poles); g.group.visible = !!a.open[i]; }); // whichever poles were picked
     },
     /** The net of whichever goal the ball has gone into, and every net's sway. */
     update(dt: number, ball: THREE.Vector3, hit: number) {

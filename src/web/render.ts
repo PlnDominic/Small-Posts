@@ -90,7 +90,7 @@ function player(c: CanvasRenderingContext2D, p: Player, mine: boolean, k: Kit) {
 }
 
 /** The square and its four goals, or the neighbourhood's walls, kiosk and trees, seen from above. */
-function streetGround(c: CanvasRenderingContext2D, a: Arena) {
+function streetGround(c: CanvasRenderingContext2D, a: Arena, poles: number) {
   if (a.kind === 'corners') {
     c.strokeStyle = '#efe6d3'; c.lineWidth = 0.6;
     c.strokeRect(SQUARE.x0, SQUARE.y0, SQUARE.x1 - SQUARE.x0, SQUARE.y1 - SQUARE.y0);
@@ -98,6 +98,8 @@ function streetGround(c: CanvasRenderingContext2D, a: Arena) {
       if (!a.open[i]) return;
       const w = g.in.x ? 3 : HALF * 2, d = g.in.x ? HALF * 2 : 3;
       rect(c, g.at.x - w / 2, g.at.y - d / 2, w, d, CORNER_COLOURS[i]!);
+      // and the two poles themselves
+      for (const end of [-1, 1]) circle(c, g.at.x + (g.in.x ? 0 : end * HALF), g.at.y + (g.in.x ? end * HALF : 0), 1.3, ['#f4f4f0', '#c9a55a', '#8d8a83', '#3a6fd0', '#1c1c1c', '#b5512f'][poles] ?? '#f4f4f0');
     });
     return;
   }
@@ -118,7 +120,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, kits: readonly Kit[]) 
   c.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ((cw - VIEW.w * scale) / 2 - VIEW.x * scale), dpr * ((ch - VIEW.h * scale) / 2 - VIEW.y * scale));
 
   ground(c, s);
-  if (s.arena) streetGround(c, s.arena);
+  if (s.arena) streetGround(c, s.arena, s.rules.poles);
   else {
     goal(c, FIELD.h - GOAL.inset, s.rules.goalHalf, 1, s.rules.poles);
     goal(c, GOAL.inset, s.rules.goalHalf, -1, s.rules.poles);

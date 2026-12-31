@@ -85,3 +85,15 @@ export const STREET: readonly (readonly (readonly [string, string])[])[] = [
   [['#f2b705', '#3a4a6b'], ['#f4f1e8', '#6b4f2a'], ['#ee6a12', '#1f2430'], ['#7fd0e8', '#54585f'], ['#f58bb4', '#2f3d2a'], ['#a8d84a', '#22303f']],
   [['#23272f', '#8a7a5c'], ['#5a1f33', '#2b3445'], ['#1c2b52', '#6e6a63'], ['#2f4a34', '#1a1a1d'], ['#4a2f63', '#7b5b3a'], ['#4d4f55', '#14213d']],
 ];
+
+/** What people wear in the neighbourhood: long trousers or shorts, long sleeves, tees and vests. No numbers, no sides. */
+export const STREETWEAR: readonly { top: string; bottom: string; sleeves: 'long' | 'tee' | 'none'; legs: 'long' | 'short'; shoes: string }[] = [
+  { top: '#2f3a56', bottom: '#8a7a5c', sleeves: 'long', legs: 'long', shoes: '#f4f4f0' },
+  { top: '#f4f1e8', bottom: '#2b4a78', sleeves: 'none', legs: 'long', shoes: '#23232a' },
+  { top: '#b3432f', bottom: '#23262d', sleeves: 'tee', legs: 'long', shoes: '#f4f4f0' },
+  { top: '#1f6f5c', bottom: '#6b4f2a', sleeves: 'long', legs: 'short', shoes: '#2b4a78' },
+  { top: '#23232a', bottom: '#54585f', sleeves: 'none', legs: 'short', shoes: '#8a2f24' },
+  { top: '#e0a526', bottom: '#1c2b52', sleeves: 'long', legs: 'long', shoes: '#23232a' },
+  { top: '#7fa9c9', bottom: '#3d3a36', sleeves: 'tee', legs: 'short', shoes: '#d9d2c6' },
+  { top: '#6d3b5e', bottom: '#3a5a8c', sleeves: 'none', legs: 'long', shoes: '#23232a' },
+];
