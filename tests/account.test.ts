@@ -94,14 +94,16 @@ describe('the account screen', () => {
   const type = (id: string, v: string) => ((document.getElementById(id) as HTMLInputElement).value = v);
   const text = (id: string) => document.getElementById(id)!.textContent;
 
-  it('offers an account only after two matches, and not again straight away', async () => {
+  it('offers an account after the first match, and not again straight away', async () => {
     const { menu, account } = setUp();
     const match = () => { account.shown(null); account.shown('full'); account.shown('full'); on = 'home'; account.shown('home'); };
-    match(); await new Promise((r) => setTimeout(r, 5));
+    on = 'home'; account.shown('home'); await new Promise((r) => setTimeout(r, 5));
     expect(menu.open).not.toHaveBeenCalled();
     match(); await new Promise((r) => setTimeout(r, 5));
     expect(menu.open).toHaveBeenCalledWith('account');
-    expect(guest()).toEqual({ matches: 2, next: 7 });
+    expect(guest()).toEqual({ matches: 1, next: 6 });
+    menu.open.mockClear(); match(); await new Promise((r) => setTimeout(r, 5));
+    expect(menu.open).not.toHaveBeenCalled();
     expect(document.getElementById('auth-later')!.hidden).toBe(false);
   });
   it('signs up with a confirmation link back to the game, and refuses a short password', async () => {

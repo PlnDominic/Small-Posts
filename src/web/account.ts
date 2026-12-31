@@ -1,9 +1,9 @@
 // Sign up, log in, and the account screen. Playing never needs an account: the game is played as a
-// guest, and after a couple of matches we offer, once in a while, to keep the progress online.
+// guest, and after the first match we offer, once in a while, to keep the progress online.
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { connect, pull, push, clearLocal, SESSION, MARK } from './cloud';
 
-export const ASK_AFTER = 2, ASK_AGAIN = 5;
+export const ASK_AFTER = 1, ASK_AGAIN = 5;
 const GUEST = 'small-poles-guest', NOTE = 'small-poles-note', WAIT = 60_000;
 type Mode = 'signup' | 'login' | 'forgot' | 'reset' | 'in';
 
