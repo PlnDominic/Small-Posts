@@ -102,6 +102,7 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #menu[data-on="settings"] { background: linear-gradient(90deg, rgba(var(--scrim),.95) 0%, rgba(var(--scrim),.9) 50%, rgba(var(--scrim),.3) 58%, rgba(var(--scrim),0) 100%); }
 [data-screen="settings"] > .body { width: 52%; }
 [data-screen="settings"] > footer { width: 52%; }
+[data-screen="corners"] .rows { grid-template-columns: minmax(0, 420px); }
 [data-screen="settings"] .rows { grid-template-columns: 1fr; gap: 4px; }
 [data-screen="settings"] .row { min-height: 37px; }
 [data-screen="settings"] header { background: none; }
