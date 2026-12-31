@@ -84,7 +84,6 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
   /* the tagline sits on the bright part of the picture, so it needs its own shade, and it breaks between sentences */
   [data-screen="home"] .kicker-line { color: var(--text); text-shadow: 0 0 3px rgb(var(--scrim)), 0 1px 8px rgb(var(--scrim)), 0 0 14px rgb(var(--scrim)); }
   [data-screen="home"] .kicker-line span { display: inline-block; }
-  .tiles .change { text-shadow: 0 0 3px rgb(var(--scrim)), 0 1px 8px rgb(var(--scrim)); }
   [data-screen="squad"] .rows { grid-template-columns: 1fr; }
 }
 /* very short screens (a phone browser with its bars showing) */
@@ -96,12 +95,6 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 }
 @keyframes slide { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tiles, .rows { animation: none; } .tile { transition: none; } }
-
-/* home: one big way in, the match's choices a tap away, the rest quieter */
-.tiles .change { align-self: flex-start; margin: -2px 0 2px; font-size: 13px; min-height: 32px; }
-.tiles .pair { display: flex; gap: 7px; }
-.tiles .pair .tile { flex: 1; }
-.thanks { font-size: 10px; color: var(--sub); }
 
 /* while a screen is up, the match's scoreboard and buttons stay out of the way */
 #stage:has(~ #menu:not([hidden])) > :not(#pitch) { visibility: hidden; }

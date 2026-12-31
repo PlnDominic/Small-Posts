@@ -134,7 +134,6 @@ function apply() {
   $('preview').style.setProperty('--size', String(value('buttons')));
   $('preview').style.setProperty('--loud', String(value('loud')));
   $('preview-note').textContent = `${label('angle')} camera · ${['Auto graphics', 'Sharp, with glow', 'Light and fast'][num('graphics')]}`;
-  $('change-match').hidden = !learnt(); // a first visit has one thing to do: play
   $('play-note').textContent = learnt() ? `${label('players')} · ${label('level')} · ${label('park')} · ${label('length')}` : 'Starts with a short lesson';
 }
 const rulesNow = (): Rules => {
@@ -595,8 +594,8 @@ function pause() {
 }
 const resume = () => { paused = false; menu.go(null); input.read(false); };
 $('kickoff').addEventListener('click', () => start());
-// Play now kicks off with the match as it was last set; "Change match" is there for anything else
-$('play').addEventListener('click', () => start());
+// Play now opens the match setup first; a first visit goes straight to the short lesson
+$('play').addEventListener('click', () => { if (learnt()) menu.open('setup'); else start(); });
 $('rematch').addEventListener('click', () => {
   if (net) { if (net.role === 'host') hostMatch(); return; }
   if (duo) startDuo();
