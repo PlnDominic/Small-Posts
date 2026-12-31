@@ -17,15 +17,18 @@ const reply = (status, body) => new Response(body ? JSON.stringify(body) : null,
 
 export async function GET(request) {
   const id = process.env.TURN_KEY_ID, token = process.env.TURN_KEY_API_TOKEN;
-  if (!id || !token) return reply(200, { iceServers: STUN });
+  // ?check says only whether a relay can be had, never the pass itself, so anyone may open it
+  const check = new URL(request.url).searchParams.has('check');
+  const answer = (iceServers, why) => reply(200, check ? { relay: iceServers.some((s) => [s.urls].flat().some((u) => String(u).startsWith('turn'))), why } : { iceServers });
+  if (!id || !token) return answer(STUN, 'no key is set');
   const from = request.headers.get('sec-fetch-site');
-  if (from && from !== 'same-origin') return reply(403);
-  if (limited(request.headers.get('x-forwarded-for') ?? '')) return reply(200, { iceServers: STUN });
+  if (!check && from && from !== 'same-origin') return reply(403);
+  if (limited(request.headers.get('x-forwarded-for') ?? '')) return answer(STUN, 'asked too often');
   try {
     const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
       method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ttl: HOURS * 3600 }),
     });
     const made = res.ok ? await res.json() : null;
-    return reply(200, { iceServers: Array.isArray(made?.iceServers) ? made.iceServers : STUN });
-  } catch { return reply(200, { iceServers: STUN }); }
+    return Array.isArray(made?.iceServers) ? answer(made.iceServers, 'ready') : answer(STUN, `Cloudflare answered ${res.status}`);
+  } catch { return answer(STUN, 'Cloudflare could not be reached'); }
 }
