@@ -9,7 +9,7 @@ Paste these into App Store Connect. Read each line and change anything that is n
 - Privacy policy URL: https://small-poles.vercel.app/privacy.html
 - Support URL: https://small-poles.vercel.app/support.html
 - Keywords: football,soccer,street,ghana,small posts,futsal,career,league,cup,multiplayer
-- Copyright: 2026 Ecstasy Technologies
+- Copyright: 2027 Ecstasy Technologies
 
 ## Description
 
@@ -36,6 +36,7 @@ The app locks to landscape and uses haptics on shots, passes, tackles and goals.
 ## Submission checklist
 
 - Supply a working review account in the private App Review Information field. Keep credentials out of the repository.
+- Work through [the rejection checks and the owner's steps](store-checks.md).
 - Check the guest limit and offline launch on the signed build.
 - Compare the [App Store artwork](store-artwork/README.md) and [original captures](screenshots/README.md) with the signed build before uploading.
 - Submit the [age-rating answers](age-ratings.md) and record the ratings each store issues.

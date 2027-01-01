@@ -5,6 +5,9 @@ import { connect, pull, push, clearLocal, SESSION, MARK } from './cloud';
 
 export const FREE = 1; // matches before an account is needed
 const GUEST = 'small-poles-guest', NOTE = 'small-poles-note', WAIT = 60_000;
+/** Set while a sign-up is waiting for its email, so the way to ask for it again survives a reload. */
+const UNCONFIRMED = 'small-poles-unconfirmed';
+const HELP = 'Nothing after a few minutes? Write to support@ecstasytechnologies.com.';
 type Mode = 'signup' | 'login' | 'forgot' | 'reset' | 'in';
 
 export interface Host {
@@ -76,6 +79,7 @@ export function createAccount(host: Host) {
     $('auth-switch').textContent = next === 'signup' ? 'I have an account: log in' : 'New here: sign up';
     $('auth-switch').hidden = next === 'reset';
     $('auth-forgot').hidden = next !== 'login';
+    $('auth-resend').hidden = !(read(UNCONFIRMED) && (next === 'login' || next === 'signup'));
     $('auth-why').hidden = next !== 'signup';
     back().hidden = locked();
     $('account-signout').textContent = 'Sign out'; $('account-delete').textContent = 'Delete my account';
@@ -99,6 +103,7 @@ export function createAccount(host: Host) {
   function signedIn(next: User | null) {
     const was = user?.id;
     user = next;
+    if (next) { try { localStorage.removeItem(UNCONFIRMED); } catch { /* storage is off */ } }
     $('account-note').textContent = next?.email ?? 'Sign up or log in';
     back().hidden = locked();
     if (next && was !== next.id) { pending = true; if (mode !== 'reset') { show('in'); void sync(); } }
@@ -130,7 +135,10 @@ export function createAccount(host: Host) {
         const { error, data } = await auth.signUp({ email, password, options: { emailRedirectTo: back } });
         if (error) throw error;
         sent = Date.now();
-        if (!data.session) show('login', 'Check your email and tap the link to confirm, then log in here.');
+        if (!data.session) {
+          write(UNCONFIRMED, '1');
+          show('login', 'Check your email and tap the link to confirm, then log in here. Look in spam too. Wrong address? Tap "New here" and sign up again.');
+        }
       } else if (mode === 'login') {
         const { error } = await auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -139,13 +147,31 @@ export function createAccount(host: Host) {
         const { error } = await auth.resetPasswordForEmail(email, { redirectTo: back });
         if (error) throw error;
         sent = Date.now();
-        show('login', 'If that address has an account, a reset link is on its way.');
+        show('login', `If that address has an account, a reset link is on its way. Look in spam too. ${HELP}`);
       } else if (mode === 'reset') {
         const { error } = await auth.updateUser({ password });
         if (error) throw error;
         show('in', 'Your new password is saved.');
         pending = true; void sync();
       }
+    } catch (e) {
+      if ((e as { code?: string }).code === 'email_not_confirmed') { write(UNCONFIRMED, '1'); $('auth-resend').hidden = false; }
+      say(explain(e));
+    } finally { busy = false; }
+  }
+
+  /** The confirmation email did not arrive, or its link ran out: send another. */
+  async function resend() {
+    if (busy) return;
+    const email = $<HTMLInputElement>('auth-email').value.trim().slice(0, 254);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say('Type your email address, then ask again.');
+    if (Date.now() - sent < WAIT) return say('Wait a minute before asking for another email.');
+    busy = true; say('One moment...');
+    try {
+      const { error } = await (await start()).auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${location.origin}/` } });
+      if (error) throw error;
+      sent = Date.now();
+      say(`If ${email} still needs confirming, a new link is on its way. Look in spam too. ${HELP}`);
     } catch (e) { say(explain(e)); } finally { busy = false; }
   }
 
@@ -203,6 +229,7 @@ export function createAccount(host: Host) {
     $('auth-form').addEventListener('submit', (e) => { e.preventDefault(); void submit(); });
     $('auth-switch').addEventListener('click', () => show(mode === 'signup' ? 'login' : 'signup'));
     $('auth-forgot').addEventListener('click', () => show('forgot'));
+    $('auth-resend').addEventListener('click', () => void resend());
     // the full-time buttons would start another match: they wait for an account too
     document.addEventListener('click', (e) => {
       const button = (e.target as HTMLElement).closest?.('[data-screen="full"] button');
@@ -222,7 +249,7 @@ export function createAccount(host: Host) {
     const recovering = link.get('type') === 'recovery' && !!link.get('access_token');
     if (recovering) { show('reset'); setTimeout(() => host.menu.open('account')); }
     if (read(SESSION) || link.get('access_token') || failed) void start().catch(() => {});
-    if (failed) { window.history.replaceState(null, '', location.pathname); }
+    if (failed) { window.history.replaceState(null, '', location.pathname); if (!read(SESSION)) write(UNCONFIRMED, '1'); }
     const note = read(NOTE);
     try { localStorage.removeItem(NOTE); } catch { /* storage is off */ }
     if (note || failed) setTimeout(() => {

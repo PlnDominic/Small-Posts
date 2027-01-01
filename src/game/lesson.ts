@@ -5,7 +5,7 @@ import { v, add, sub, mul, len, dist, norm, clamp } from './vec';
 
 export interface Step { id: 'move' | 'sprint' | 'pass' | 'lob' | 'shoot' | 'switch' | 'tackle'; title: string; touch: string; keys: string }
 export const STEPS: Step[] = [
-  { id: 'move', title: 'Run', touch: 'Drag the stick to run.', keys: 'Run with the arrows or WASD.' },
+  { id: 'move', title: 'Run', touch: 'You score in the small posts on the right. Drag the stick to run.', keys: 'You score in the small posts on the right. Run with the arrows or WASD.' },
   { id: 'sprint', title: 'Sprint', touch: 'Push the stick all the way to sprint.', keys: 'Hold Shift while you run.' },
   { id: 'pass', title: 'Pass', touch: 'Tap Pass to give it to your teammate.', keys: 'Press J to pass.' },
   { id: 'lob', title: 'Lift it', touch: 'Hold Pass until the bar says Lob, then let go.', keys: 'Hold J until the bar says Lob, then let go.' },

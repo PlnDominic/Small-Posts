@@ -84,6 +84,7 @@ describe('the account screen', () => {
     onAuthStateChange: vi.fn(), signUp: vi.fn(async () => ({ data: { session: null }, error: null })),
     signInWithPassword: vi.fn(async () => ({ error: { code: 'invalid_credentials' } })),
     resetPasswordForEmail: vi.fn(async () => ({ error: null })),
+    resend: vi.fn(async () => ({ error: null })),
   };
   let on: string | null = 'home';
   const setUp = () => {
@@ -147,6 +148,32 @@ describe('the account screen', () => {
     expect(text('account-title')).toBe('Log in');
     type('auth-password', 'wrong'); await account.submit();
     expect(text('auth-status')).toBe(explain({ code: 'invalid_credentials' }));
+  });
+});
+
+describe('a sign-up email that never arrived', () => {
+  it('can be asked for again, also after a reload, and only once a minute', async () => {
+    const auth = { onAuthStateChange: vi.fn(), resend: vi.fn(async () => ({ error: null })), signInWithPassword: vi.fn(async () => ({ error: { code: 'email_not_confirmed' } })) };
+    const setUp = () => {
+      document.body.innerHTML = readFileSync('index.html', 'utf8').split('<body>')[1]!.split('<script')[0]!;
+      return createAccount({ menu: { open: vi.fn(), go: vi.fn(), back: vi.fn(), on: () => null }, quiet: () => true, connect: async () => ({ auth }) as any, reload: () => {} });
+    };
+    const el = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const account = setUp();
+    expect(el('auth-resend').hidden).toBe(true);
+    el('auth-switch').click();
+    el('auth-email').value = 'player@example.com'; el('auth-password').value = 'long enough 1';
+    await account.submit();
+    expect(el('auth-resend').hidden).toBe(false);
+    setUp(); // a reload
+    expect(el('auth-resend').hidden).toBe(false);
+    el('auth-email').value = 'player@example.com';
+    el('auth-resend').click(); await new Promise((r) => setTimeout(r, 5));
+    expect(auth.resend).toHaveBeenCalledWith({ type: 'signup', email: 'player@example.com', options: { emailRedirectTo: `${location.origin}/` } });
+    expect(el('auth-status').textContent).toContain('on its way');
+    el('auth-resend').click(); await new Promise((r) => setTimeout(r, 5));
+    expect(auth.resend).toHaveBeenCalledTimes(1);
+    expect(el('auth-status').textContent).toContain('Wait a minute');
   });
 });
 

@@ -308,7 +308,8 @@ function coach() {
   const at = Math.min(l.at, STEPS.length - 1);
   $('coach-step').textContent = `Lesson · ${l.at >= STEPS.length ? STEPS.length : at + 1} of ${STEPS.length}`;
   $('coach-title').textContent = l.rest > 0 ? (l.at >= STEPS.length ? 'You are ready' : 'Nice one') : STEPS[at]!.title;
-  $('coach-text').textContent = l.rest > 0 ? (l.at >= STEPS.length ? 'The real match starts now.' : 'Next one coming.') : STEPS[at]![touchScreen ? 'touch' : 'keys'];
+  const goal = num('win') >= TIMED ? 'Most goals when time is up wins.' : num('win') === 1 ? 'The first goal wins.' : `First to ${num('win')} goals wins.`;
+  $('coach-text').textContent = l.rest > 0 ? (l.at >= STEPS.length ? `Now the real match. ${num('angle') === 0 ? `Score on the right${num('half') === 1 ? ' until half-time' : ''}. ` : ''}${goal}` : 'Next one coming.') : STEPS[at]![touchScreen ? 'touch' : 'keys'];
 }
 
 // ---- the penalty shootout ----
