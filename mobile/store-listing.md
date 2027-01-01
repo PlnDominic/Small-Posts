@@ -25,6 +25,8 @@ Small Poles is street football with small posts, made for your phone.
 
 Play your first match as a guest. When online with account services available, sign up or sign in to keep playing and sync your progress. Local matches remain playable offline.
 
+Terms: https://small-poles.vercel.app/terms.html
+
 ## Privacy forms
 
 Use [the privacy disclosures](privacy-disclosures.md) for App Store Connect and Google Play.

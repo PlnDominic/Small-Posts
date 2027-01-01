@@ -23,7 +23,7 @@
 <body>
 <main id="game">
   <div id="stage">
-    <canvas id="pitch" aria-label="Street football pitch"></canvas>
+    <canvas id="pitch" role="img" aria-label="Street football pitch"></canvas>
     <div class="score" aria-live="polite">
       <span class="team you">BLUE</span><b id="score-you">0</b><b id="score-them">0</b><span class="team them">RED</span>
       <span class="time"><small id="target">TO 3</small><span id="clock">2:30</span></span>
@@ -51,7 +51,7 @@
       </div>
     </div>
     <div id="controls2" hidden>
-      <div id="pad2" class="pad" aria-label="Second player's movement stick"><div class="ring"><div id="knob2" class="knob"></div></div></div>
+      <div id="pad2" class="pad" role="group" aria-label="Second player's movement stick"><div class="ring"><div id="knob2" class="knob"></div></div></div>
       <div class="actions">
         <button id="through2" type="button">Through</button>
         <button id="shoot2" type="button">Shoot</button>
@@ -60,8 +60,8 @@
       </div>
     </div>
     <div id="controls">
-      <div id="pad" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
-      <div class="middle"><div id="who" aria-hidden="true"></div><div id="energy" aria-hidden="true"></div><canvas id="map" width="220" height="140" aria-label="Map of the pitch"></canvas></div>
+      <div id="pad" role="group" aria-label="Movement stick"><div id="ring"><div id="knob"></div></div></div>
+      <div class="middle"><div id="who" aria-hidden="true"></div><div id="energy" aria-hidden="true"></div><canvas id="map" width="220" height="140" role="img" aria-label="Map of the pitch"></canvas></div>
       <div class="actions">
         <div id="power" role="status" aria-label="Kick power" hidden><span><b id="power-name">Shot</b><b id="power-value">0%</b></span><i><u></u></i></div>
         <button id="through" type="button">Through</button>
@@ -106,7 +106,7 @@
         <div id="account-in" hidden><p id="account-sync" role="status"></p><button type="button" class="link" id="account-signout">Sign out</button><button type="button" class="link" id="account-delete">Delete my account</button></div>
         <p id="auth-status" role="status"></p>
         <p class="account-links"><button type="button" class="link" id="auth-switch"></button><button type="button" class="link" id="auth-forgot">Forgot password?</button><button type="button" class="link" id="auth-resend" hidden>Send the confirmation email again</button></p>
-        <p class="kicker-line">By making an account you accept the <a href="terms.html" target="_blank" rel="noopener">terms</a>. <a href="privacy.html" target="_blank" rel="noopener">What we keep, and how to delete it</a></p>
+        <p class="kicker-line">Under 18? Ask a parent or guardian first. By making an account you accept the <a href="terms.html" target="_blank" rel="noopener">terms</a>. <a href="privacy.html" target="_blank" rel="noopener">What we keep, and how to delete it</a></p>
       </div>
     </div>
 
