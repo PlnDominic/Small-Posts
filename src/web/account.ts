@@ -7,7 +7,7 @@ export const FREE = 1; // matches before an account is needed
 const GUEST = 'small-poles-guest', NOTE = 'small-poles-note', WAIT = 60_000;
 /** Set while a sign-up is waiting for its email, so the way to ask for it again survives a reload. */
 const UNCONFIRMED = 'small-poles-unconfirmed';
-const HELP = 'Nothing after a few minutes? Write to support@ecstasytechnologies.com.';
+const HELP = 'Nothing after a few minutes? Write to smallpolesgh@gmail.com.';
 type Mode = 'signup' | 'login' | 'forgot' | 'reset' | 'in';
 
 export interface Host {
