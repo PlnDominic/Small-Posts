@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Share, StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import html from './game';
 import { bridge } from './bridge';
 import Intro from './Intro';
+import { offerReminder, remindTomorrow } from './reminder';
 
 // The page is served from inside the app. Giving it the live address lets the parts that
 // need the internet (playing a friend, crash reports, the privacy page) reach it.
@@ -21,9 +22,16 @@ export default function App() {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
   }, []);
 
-  const buzz = (e: WebViewMessageEvent) => {
-    if (e.nativeEvent.data === 'tap') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (e.nativeEvent.data === 'goal') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const heard = (e: WebViewMessageEvent) => {
+    const { data } = e.nativeEvent;
+    if (data.startsWith('share:')) void Share.share({ message: data.slice(6) });
+    if (data === 'fulltime' || data === 'fulltime-ask') {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      if (data === 'fulltime-ask') offerReminder();
+      else void remindTomorrow();
+    }
+    if (data === 'tap') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (data === 'goal') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
   return (
@@ -35,7 +43,7 @@ export default function App() {
         source={{ html, baseUrl: HOME }}
         originWhitelist={['*']}
         injectedJavaScript={bridge}
-        onMessage={buzz}
+        onMessage={heard}
         onLoadEnd={() => setReady(true)}
         // links that leave the game open in the phone's browser
         onShouldStartLoadWithRequest={(r) => {
@@ -44,6 +52,8 @@ export default function App() {
           return false;
         }}
         onContentProcessDidTerminate={() => web.current?.reload()}
+        // Android: links that ask for a new window go through the same check, so they open too
+        setSupportMultipleWindows={false}
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         domStorageEnabled

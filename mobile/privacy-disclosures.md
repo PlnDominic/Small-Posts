@@ -18,6 +18,8 @@ Select data collection. The game uses data for app functionality, including acco
 
 Account credentials go to Supabase over HTTPS. Gmail delivers account messages. Vercel handles hosting, temporary matchmaking records and diagnostics. Cloudflare assists connections and relays matches. Friend-code connections can reveal network addresses to the other device. Random matches require a relay. No precise location permission, contacts, microphone, camera or payment data is needed.
 
+The policy's "Who receives data" list names the same services: Supabase, Vercel, Google (Gmail), Cloudflare, the support email provider, and the app stores. The app has no analytics, advertising or tracking library. The daily reminder is a local notification: no push token, nothing collected. Sharing goes through the phone's share sheet to an app the player picks.
+
 ## Retention and review
 
 - Account deletion is under Account → Delete my account → Yes, delete everything. It removes the account and save. Provider backups age out separately. Offline local data can also be cleared on the device.

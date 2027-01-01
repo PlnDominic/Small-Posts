@@ -7,13 +7,14 @@ Checked by reading the code and the store files. Nothing here has been run on a 
 | No outside checkout for digital goods | Nothing is sold |
 | Sign in with Apple wherever Google sign-in exists | Email only, so not needed |
 | Account deletion inside the app | Account, then Delete my account |
-| More than a wrapped website (4.2) | **Risk.** The game is a web page inside the app. It does ship inside the app and play offline, with a native opening screen, landscape lock, screen kept on and haptics |
+| More than a wrapped website (4.2) | **Risk.** The game is a web page inside the app. It does ship inside the app and play offline, with a native opening screen, landscape lock, screen kept on, haptics, the phone's share sheet and an optional daily reminder. No Game Center or native menus |
 | Required sign-up (5.1.1) | **Risk.** The first match is open; after it, connected players must register. This is the owner's choice |
 | Working review login | Owner creates it and puts it in App Review Information |
 | Works on iPad | Switched on (`supportsTablet`). Not tried on an iPad |
 | Screenshots match the app | Captured from the bundled game on 31 December 2026. Compare with the signed build |
 | No "coming soon" screens | None found |
-| Privacy and support links | privacy.html and support.html, opened in the phone's browser |
+| Privacy and support links | Both pages opened on the live site on 1 January 2027. In the app they open in the phone's browser (not tried on a device) |
+| Privacy policy names every service | Supabase, Vercel, Gmail, Cloudflare, support email, app stores |
 | Report button where users comment | There are no comments or chat |
 | Restore purchases, marked paid features | Nothing is sold |
 

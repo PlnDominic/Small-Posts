@@ -35,6 +35,7 @@ The app locks to landscape and uses haptics on shots, passes, tackles and goals.
 
 ## Submission checklist
 
+- In App Review notes, say what is built into the app: the whole game works offline, plus haptics, keep awake, the share sheet and an optional daily reminder.
 - Supply a working review account in the private App Review Information field. Keep credentials out of the repository.
 - Work through [the rejection checks and the owner's steps](store-checks.md).
 - Check the guest limit and offline launch on the signed build.
