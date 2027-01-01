@@ -871,6 +871,8 @@ export function createView3D(canvas: HTMLCanvasElement) {
   world.scene.environment = pmrem.fromEquirectangular(sky).texture;
   world.scene.background = sky;
   const post = createPost(renderer, world.scene, world.camera);
+  // after the phone has taken the picture away and given it back, the sky's light has to be made again
+  canvas.addEventListener('webglcontextrestored', () => { world.scene.environment = pmrem.fromEquirectangular(sky).texture; shadowsDirty = true; });
   let w = 0, h = 0, first = true, ratio = 1;
 
   /**

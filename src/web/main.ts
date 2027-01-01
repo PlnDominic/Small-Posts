@@ -37,7 +37,8 @@ import { tooSoon } from './three/pace';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('pitch'), map = $<HTMLCanvasElement>('map');
-const view = createView3D(canvas);
+// if the 3D street cannot be built on this phone, the game is still played on the flat pitch
+const view = (() => { try { return createView3D(canvas); } catch (e) { report(String((e as Error).message ?? e), String((e as Error).stack ?? '')); return null; } })();
 if (!view) $('game').classList.add('flat');
 const input = createInput($('pad'), $('knob'), $('shoot'), $('pass'), $('through'), $('extra'), () => (duo ? KEYS.left : KEYS.one));
 const second = createInput($('pad2'), $('knob2'), $('shoot2'), $('pass2'), $('through2'), $('extra2'), () => KEYS.right);
@@ -53,7 +54,12 @@ if (frameSize) Object.assign($('game').style, { width: `${frameSize[1]}px`, heig
 load();
 watch(() => num('reports') === 1, () => `${value('park')} · ${label('graphics')} · ${label('players')}`);
 if (!view) report('No 3D on this device: showing the flat pitch');
-canvas.addEventListener('webglcontextlost', () => report('The 3D picture was lost (webglcontextlost)'));
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); // asks the phone to give the picture back
+  report('The 3D picture was lost (webglcontextlost)');
+  broke('Your phone took the picture away, often to save memory. It may come back by itself. If it does not, reload the game.');
+});
+canvas.addEventListener('webglcontextrestored', () => ($('broke').hidden = true));
 const lightPhone = matchMedia('(prefers-color-scheme: light)');
 /** Menus in dark or light; Auto goes with the phone. The match itself always looks the same. */
 function theme() {
@@ -1169,9 +1175,36 @@ function learn(l: Lesson, controls: Controls) {
   if (finished(l)) start(true, false);
 }
 
+// ---- when something in the game breaks ----
+let faults: number[] = [];
+/** Stop the match where it is, and offer a way on. */
+function broke(why: string) {
+  pause();
+  $('broke-text').textContent = why;
+  if ($('broke').hidden) { $('broke').hidden = false; $('broke-on').focus(); }
+}
+$('broke-on').addEventListener('click', () => { faults = []; $('broke').hidden = true; if (paused) resume(); });
+$('broke-menu').addEventListener('click', () => {
+  faults = []; $('broke').hidden = true;
+  leaveOnline(); running = paused = false; replay = null; playing = null; apply(); lineUp(); menu.go('home');
+});
+$('broke-reload').addEventListener('click', () => location.reload());
+
 function frame(now: number) {
+  // booked first, so one fault can never stop the game for good
+  requestAnimationFrame(frame);
+  try { turn(now); } catch (e) {
+    const x = e as Error;
+    report(String(x?.message ?? x), String(x?.stack ?? ''));
+    acc = 0;
+    // a single slip is ridden over; three close together and the player is told
+    faults = [...faults.filter((t) => now - t < 3000), now];
+    if (faults.length >= 3) broke('The match hit a fault and has been paused. Carry on, or go back to the menu.');
+  }
+}
+function turn(now: number) {
   // a 120 Hz screen would draw twice as often as the game can show a difference, and run hot
-  if (tooSoon(now - last, view?.gap())) { requestAnimationFrame(frame); return; }
+  if (tooSoon(now - last, view?.gap())) return;
   if (dropLink && !net && menu.on() !== 'online') leaveOnline(); // they backed out before anyone joined
   lineupSeen();
   if (running && !paused && !replay && !playing && atBreak() && menu.on() === null) { showSubs(); menu.go('subs'); }
@@ -1210,7 +1243,6 @@ function frame(now: number) {
   pending = [];
   drawMap(map, seen, flags());
   hud();
-  requestAnimationFrame(frame);
 }
 
 // a line while the players arrive; the game can be played meanwhile
