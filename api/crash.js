@@ -1,6 +1,7 @@
 // Takes a crash report from the game and keeps it in the project's private Vercel Blob store.
 // The store's token stays on the server (BLOB_READ_WRITE_TOKEN); nothing here is secret.
 import { put } from '@vercel/blob';
+import nodemailer from 'nodemailer';
 
 const MOST = 4000; // bytes in one report
 const seen = new Map(); // per instance, forgotten when it sleeps: enough to stop one page flooding the store
@@ -31,6 +32,13 @@ export async function POST(request) {
     version: text(body.version, 40), screen: text(body.screen, 20), browser: text(body.browser, 250), setup: text(body.setup, 200),
   };
   await put(`crash/${report.at.replace(/[:.]/g, '-')}.json`, JSON.stringify(report, null, 1), { access: 'private', contentType: 'application/json', addRandomSuffix: true });
+  // a player reporting names has to be seen soon, so it is also emailed to support
+  const user = process.env.GMAIL_USER?.trim(), pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+  if (report.what.startsWith('Names reported:') && user && pass) {
+    await nodemailer.createTransport({ service: 'gmail', auth: { user, pass }, connectionTimeout: 4000 })
+      .sendMail({ from: user, to: 'support@ecstasytechnologies.com', subject: 'Small Poles: names reported', text: `${report.what}\n${report.where}` })
+      .catch((e) => console.error('report mail failed', e?.code));
+  }
   return new Response(null, { status: 204 });
 }
 

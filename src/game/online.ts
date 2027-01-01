@@ -78,6 +78,8 @@ export const used = (c: Controls): Controls => ({ ...c, shoot: null, pass: false
 export interface Setup {
   v: string; rules: Rules; level: Difficulty; kits: [number, number]; names: [string[], string[]];
   park: string; weather: string; night: boolean; seed: number;
+  /** The host's random player number, so they can be blocked. */
+  from?: string;
 }
 
 /** The host's match as the guest may use it, or null. Kits and names come back with the sides swapped. */
@@ -98,7 +100,7 @@ export function readSetup(raw: unknown): Setup | null {
   const names = x.names.map((t) => (Array.isArray(t) ? t.slice(0, 8).map((n) => String(n).slice(0, 14)) : []));
   if (names.length !== 2 || !x.kits.every((k) => Number.isInteger(k) && k >= 0 && k < 100) || x.kits.length !== 2) return null;
   return {
-    v: String(x.v), rules, level: Object.hasOwn(difficulty, x.level) ? x.level : 'normal',
+    v: String(x.v), from: typeof x.from === 'string' ? x.from.slice(0, 40) : '', rules, level: Object.hasOwn(difficulty, x.level) ? x.level : 'normal',
     kits: [x.kits[1], x.kits[0]], names: [names[1]!, names[0]!],
     park: String(x.park), weather: String(x.weather), night: x.night === true, seed: Math.abs(Math.floor(Number(x.seed) || 1)) % 1_000_000,
   };

@@ -7,6 +7,7 @@ import { STEPS, newLesson, prepare, check, finished, type Lesson } from '../game
 import { rules, TIMED, difficulty, type Difficulty, type Rules } from '../game/rules';
 import { draw } from './render';
 import { createView3D, NAMES } from './three/render3d';
+import { block, isBlocked, playerId } from './block';
 import type { Weather } from './three/weather';
 import type { Park } from './three/park';
 import { AVATARS, avatarIndex, BUILDS, HAIR, FACES, SKIN_TONES, BOOTS, loadSquad, saveSquad, loadTeam, saveTeam, clean, type Custom } from './three/look';
@@ -14,7 +15,7 @@ import { toPitch } from './three/heading';
 import { capture, blend, turned, type Frame } from './frames';
 import { drawMap } from './minimap';
 import { createInput, KEYS } from './input';
-import { report, watch } from './report';
+import { report, tell, watch } from './report';
 import { play, setVolume, setCrowd, unlockAudio, ambience, output } from './audio';
 import { music, intro, hush } from './music';
 import { moodOf } from '../game/crowd';
@@ -595,6 +596,7 @@ function start(again = false, teach = !learnt(), forCup = false, forLeague = fal
 function pause() {
   if (!running || paused) return;
   paused = !net; // a match with a friend goes on behind the menu
+  $('report-names').hidden = $('block-player').hidden = net?.role !== 'guest' || stranger;
   $('restart').hidden = !!net; $('subs-open').hidden = !!net || !!shootout || !!mini || duo;
   $('pause-score').textContent = mini ? (mini.kind === 'stay' ? 'Stay for you' : 'Four corners') : `${teamName(0)} ${state.score[0]} - ${state.score[1]} ${teamName(1)}`;
   menu.go('pause');
@@ -1066,6 +1068,22 @@ function leaveOnline() {
   useTeam(team); wear();
   $('rematch').hidden = false; $('online-code').textContent = ''; $('online-invite').hidden = true;
 }
+// names a friend's phone sent us: they can be reported, and their sender blocked
+let host = '', ownNames: string[][] = [];
+function reportNames() {
+  tell(`Names reported: ${NAMES.flat().join(', ')}`, `player ${host}`);
+  NAMES.forEach((t, i) => t.splice(0, t.length, ...ownNames[i]!));
+}
+$('report-names').addEventListener('click', () => {
+  reportNames();
+  $('report-names').textContent = 'Reported. Names hidden.';
+  $<HTMLButtonElement>('report-names').disabled = true;
+});
+$('block-player').addEventListener('click', () => {
+  if (!$<HTMLButtonElement>('report-names').disabled) reportNames();
+  block(localStorage, host);
+  leaveOnline(); running = paused = false; apply(); lineUp(); menu.go('home');
+});
 function hostMatch() {
   useTeam([0, 1, 2, 3, 4, 5]); // online is played with the standard sides, so both phones show the same
   lineUp();
@@ -1076,7 +1094,7 @@ function hostMatch() {
   friend = noControls(); outbox = [];
   streetSeed = 1 + Math.floor(Math.random() * 100000);
   net!.link.send({ t: 'setup', setup: {
-    v: match, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: stranger ? [[], []] : NAMES,
+    v: match, rules: state.rules, level: state.level, kits: kits.map((k) => KITS.indexOf(k)), names: stranger ? [[], []] : NAMES, from: playerId(localStorage),
     park: value('park'), weather: value('weather'), night: num('time') === 1, seed: streetSeed,
   } });
   begin();
@@ -1094,6 +1112,8 @@ function joinMatch(raw: unknown) {
   lineUp();
   kits = [KITS[setup.kits[0]] ?? KITS[0], KITS[setup.kits[1]] ?? KITS[1]];
   wear();
+  if (isBlocked(localStorage, setup.from)) { leaveOnline(); menu.go('home'); menu.open('online'); $('online-status').textContent = 'You blocked this player, so the match was not joined.'; return; }
+  host = setup.from ?? ''; ownNames = NAMES.map((t) => [...t]);
   // a stranger's squad names are not shown: anything could be typed there
   if (!stranger) NAMES.forEach((t, i) => t.splice(0, t.length, ...setup.names[i]!));
   view?.setPark((offers('park', setup.park) ? setup.park : 'sand') as Park, setup.night);
@@ -1102,6 +1122,8 @@ function joinMatch(raw: unknown) {
   previous = current = capture(state);
   streetSeed = setup.seed;
   $('rematch').hidden = true;
+  $('report-names').textContent = 'Report names';
+  $<HTMLButtonElement>('report-names').disabled = false;
   begin();
 }
 function arrived(data: unknown) {

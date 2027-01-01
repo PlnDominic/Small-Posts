@@ -25,6 +25,8 @@
     },
     "owner": "ecstasy-technologies",
     "plugins": [
+      "./no-push",
+      "expo-notifications",
       [
         "expo-splash-screen",
         {

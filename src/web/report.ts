@@ -22,6 +22,13 @@ export function report(what: string, where = '') {
   void fetch('/api/crash', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
 }
 
+/** A player's own report: sent even with crash reports off, and never dropped as a repeat. */
+export function tell(what: string, where: string) {
+  if (!home()) return;
+  const body = JSON.stringify({ what: what.slice(0, 300), where, version: typeof __VERSION__ === 'string' ? __VERSION__ : '' });
+  void fetch('/api/crash', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+
 export function watch(may: () => boolean, about: () => string) {
   allowed = may; setup = about;
   addEventListener('error', (e) => report(String(e.message || 'error'), e.error?.stack ?? `${e.filename}:${e.lineno}`));
