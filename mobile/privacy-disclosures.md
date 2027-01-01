@@ -1,6 +1,6 @@
 # Small Poles 1.0 privacy disclosures
 
-Policy at https://small-poles.vercel.app/privacy.html. Google Play account deletion link at https://small-poles.vercel.app/privacy.html#delete. Support goes to smallpolesgh@gmail.com.
+Policy at https://small-poles.vercel.app/privacy.html. Google Play account deletion link at https://small-poles.vercel.app/privacy.html#delete. Support goes to support@ecstasytechnologies.com.
 
 ## App Store Connect and Google Play Data safety
 
@@ -18,7 +18,7 @@ Select data collection. The game uses data for app functionality, including acco
 
 Account credentials go to Supabase over HTTPS. Gmail delivers account messages. Vercel handles hosting, temporary matchmaking records and diagnostics. Cloudflare assists connections and relays matches. Friend-code connections can reveal network addresses to the other device. Random matches require a relay. No precise location permission, contacts, microphone, camera or payment data is needed.
 
-The policy's "Who receives data" list names the same services: Supabase, Vercel, Google (Gmail, including support mail), Cloudflare and the app stores. The app has no analytics, advertising or tracking library. The daily reminder is a local notification: no push token, nothing collected. Sharing goes through the phone's share sheet to an app the player picks.
+The policy's "Who receives data" list names the same services: Supabase, Vercel, Google (Gmail), Cloudflare, the support email provider and the app stores. The app has no analytics, advertising or tracking library. The daily reminder is a local notification: no push token, nothing collected. Sharing goes through the phone's share sheet to an app the player picks.
 
 ## Retention and review
 
