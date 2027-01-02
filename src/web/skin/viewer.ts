@@ -1,6 +1,5 @@
 // The skin and face test scene. Plain WebGL2 running the shaders in ./glsl; render.py runs the
 // same ones offline for review pictures, so what one draws the other should too.
-import './viewer.css';
 import scene from './scene.json';
 import NOISE from './glsl/noise.glsl?raw';
 import LIGHT from './glsl/light.glsl?raw';
@@ -28,8 +27,10 @@ type Quality = keyof typeof scene.quality;
 type Look = (typeof scene.people)[number] & { test?: boolean; thin?: number; gloss?: number; style?: number; number?: number; kit?: string[] };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLCanvasElement>('view');
-const say = (text: string) => { $('state').textContent = text; };
+
+/** Where the picture goes when the game shows one player close up, without the test page's panel. */
+export interface Stage { canvas: HTMLCanvasElement; say: (text: string) => void }
+export interface CloseUp { shot: (shot: 'face' | 'body') => void; close: () => void }
 
 // ---- small matrix helpers, column major as GL wants them ----
 type V = [number, number, number];
@@ -49,9 +50,11 @@ const ortho = (r: number, near: number, far: number) => [1 / r, 0, 0, 0, 0, 1 / 
 const mul = (a: number[], b: number[]) => b.map((_, i) => { const c = Math.floor(i / 4) * 4, r = i % 4; return a[r] * b[c] + a[r + 4] * b[c + 1] + a[r + 8] * b[c + 2] + a[r + 12] * b[c + 3]; });
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 
-async function start() {
+export async function start(stage?: Stage): Promise<CloseUp | undefined> {
+  const canvas = stage?.canvas ?? $<HTMLCanvasElement>('view');
+  const say = stage?.say ?? ((text: string) => { $('state').textContent = text; });
   const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: false });
-  if (!gl) return say('This phone or browser cannot show 3D here (no WebGL 2).');
+  if (!gl) { say('This phone or browser cannot show 3D here (no WebGL 2).'); return; }
   const [meta, packed] = await Promise.all([
     fetch('/skin/people.json').then((r) => r.json() as Promise<Meta>),
     fetch('/skin/people.bin.gz').then((r) => { if (!r.ok || !r.body) throw new Error('players did not load'); return r; }),
@@ -325,8 +328,10 @@ async function start() {
   }
 
   let queued = false;
+  let closed = false;
   function frame() {
     queued = false;
+    if (closed) return;
     const ratio = Math.min(devicePixelRatio || 1, 2);
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -334,11 +339,27 @@ async function start() {
     const list = panes();
     for (const p of list) render(p);
     gl!.finish();
-    $('speed').textContent = `This picture took ${Math.round(performance.now() - began)} ms.`;
-    $('tags').replaceChildren(...list.map((p) => Object.assign(document.createElement('span'), { textContent: p.tag })));
+    if (!stage) {
+      $('speed').textContent = `This picture took ${Math.round(performance.now() - began)} ms.`;
+      $('tags').replaceChildren(...list.map((p) => Object.assign(document.createElement('span'), { textContent: p.tag })));
+    }
     say(gl!.isContextLost() ? 'The phone ran out of graphics memory. Reload, or pick Medium quality.' : '');
   }
   const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+
+  // ---- turning the player, wherever the picture is ----
+  let dragging: number | null = null;
+  canvas.addEventListener('pointerdown', (e) => { dragging = e.clientX; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => { if (dragging === null) return; state.yaw += (e.clientX - dragging) * 0.01; dragging = e.clientX; redraw(); });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { dragging = null; });
+  addEventListener('resize', redraw);
+  canvas.addEventListener('webglcontextlost', () => { if (!closed) say('The phone ran out of graphics memory. Close this and try again.'); });
+  const handle: CloseUp = {
+    shot: (shot) => { state.shot = shot; state.yaw = 0; redraw(); },
+    // hand the graphics memory back at once: the game needs it for the match
+    close: () => { closed = true; removeEventListener('resize', redraw); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+  };
+  if (stage) { redraw(); return handle; }
 
   // ---- controls ----
   const who = $('who');
@@ -368,13 +389,6 @@ async function start() {
     });
   const sweatName = (s: number) => (s < 0.08 ? 'Dry' : s < 0.45 ? 'Sheen' : s < 0.8 ? 'Drops' : 'Exhausted');
   $<HTMLInputElement>('sweat').addEventListener('input', (e) => { state.sweat = Number((e.target as HTMLInputElement).value); $('sweat-name').textContent = sweatName(state.sweat); redraw(); });
-  let dragging: number | null = null;
-  canvas.addEventListener('pointerdown', (e) => { dragging = e.clientX; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', (e) => { if (dragging === null) return; state.yaw += (e.clientX - dragging) * 0.01; dragging = e.clientX; redraw(); });
-  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { dragging = null; });
-  addEventListener('resize', redraw);
-  canvas.addEventListener('webglcontextlost', () => say('The phone ran out of graphics memory. Reload, or pick Medium quality.'));
   note(); redraw();
+  return handle;
 }
-
-start().catch((e: unknown) => { console.error(e); say('The test scene could not start on this phone.'); });

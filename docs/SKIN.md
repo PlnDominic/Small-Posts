@@ -63,6 +63,9 @@ heavier muscle, cornrows (`cornrows` in `scripts/build-skin.mjs`), moustache and
 sweat, and a sleeveless mesh kit with a number (its own kit weights, `sleeveless`). Original face,
 no real person. It is on this page only: no head is built for the game from it.
 
+It also opens from team selection in the game (`src/web/closeup.ts`: My squad and Pick your six),
+for looking at only; he is not one of the squad and the single-file build leaves him out.
+
 Cost on Medium quality is roughly 470,000 triangles for one still picture (mesh, shadow pass,
 hair shells, plaits), drawn only when something changes. That suits a still close-up such as team
 selection. It is far too heavy to animate for every player in a match.

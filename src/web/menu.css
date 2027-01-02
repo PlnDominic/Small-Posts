@@ -288,3 +288,14 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #menu #duo { background: #a9480c; color: #fff; }
 #menu .modes .tile[id] small { color: inherit; }
 #menu .modes .tile[id]:hover { filter: brightness(1.12); }
+
+/* Nii up close, over the team selection */
+#closeup-open { align-self: start; margin: 0 0 8px; }
+#closeup { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #07080c; color: #fff; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+#closeup > div { display: flex; align-items: center; gap: 10px; }
+#closeup b { margin-right: auto; font-size: 20px; text-transform: uppercase; }
+#closeup button { min-height: 40px; padding: 0 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 8px; background: transparent; color: #fff; font: inherit; }
+#closeup button[aria-pressed="true"] { background: #ffc442; border-color: #ffc442; color: #14100d; }
+#closeup canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
+#closeup p { position: absolute; left: 0; right: 0; top: 50%; text-align: center; pointer-events: none; }
+#closeup small { text-align: center; color: #b9b2a8; padding-top: 4px; }

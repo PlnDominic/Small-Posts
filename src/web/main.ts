@@ -30,6 +30,7 @@ import { KITS, TEAM_COLOURS, cloth, clash, theirKit, type Kit, BIBS } from './ki
 import { BEARDS, EXTRAS, MAX_SIDE, SQUAD } from './three/look';
 import { today, challenge, streak, finish } from '../game/daily';
 import { squads, arrange, ROSTER, SIDE } from '../game/squad';
+import { closeUpOpen, hasCloseUp, openCloseUp } from './closeup';
 import { createCareerUI } from './career-ui';
 import { keepMoment, caption, recordClip, shareClip, clipType, type Moment } from './highlights';
 import './style.css';
@@ -773,11 +774,26 @@ function showPick() {
       ($('pool').children[i] as HTMLElement).focus();
     });
     return b;
-  }));
+  }), ...(hasCloseUp ? [closeUpCard()] : []));
   const left = SIDE - choosing.length;
   $('pick-note').textContent = left ? `Pick ${left} more. Tap a chosen player to drop him.` : 'The first three start a 3 a side; the sixth sits on the bench.';
   $<HTMLButtonElement>('pick-done').disabled = left > 0;
 }
+// the close-up player stands with the squad: seen here in full detail, not yet one you can pick
+function closeUpCard() {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'pool-card';
+  b.setAttribute('aria-label', 'Nii, close-up preview. He cannot be picked for a match yet.');
+  const shirt = Object.assign(document.createElement('i'), { className: 'shirt' });
+  shirt.style.background = '#0f7a5a';
+  b.append(shirt,
+    Object.assign(document.createElement('span'), { textContent: 'Nii' }),
+    Object.assign(document.createElement('small'), { textContent: 'See up close' }));
+  b.addEventListener('click', () => openCloseUp($('menu')));
+  return b;
+}
+$('closeup-open').hidden = !hasCloseUp;
+$('closeup-open').addEventListener('click', () => openCloseUp($('menu')));
 $('pick-open').addEventListener('click', () => { choosing = [...team]; showPick(); menu.open('pick'); });
 $('pick-clear').addEventListener('click', () => { choosing = []; showPick(); });
 $('pick-done').addEventListener('click', () => {
@@ -1260,7 +1276,8 @@ function turn(now: number) {
   view?.setAngle(mini ? 1 : lesson || net ? 0 : num('angle'));
   const swap = swappedEnds(shown), seen = swap ? turned(shown) : shown;
   view?.setSwapped(swap);
-  if (view) view.draw(seen, playing ? dt * 0.6 : paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
+  // behind the close-up the game's own picture rests, to leave the phone to it
+  if (closeUpOpen()) { /* nothing to draw */ } else if (view) view.draw(seen, playing ? dt * 0.6 : paused || picking ? 0 : replay ? dt * 0.6 : dt); else draw(canvas, shown, flags());
   // straight after drawing, while the picture is still there to copy
   playing?.rec?.frame();
   pending = [];
