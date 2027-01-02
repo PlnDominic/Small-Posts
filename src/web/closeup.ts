@@ -19,7 +19,7 @@ export function openCloseUp(behind: HTMLElement) {
   canvas.setAttribute('aria-label', '3D player. Drag to turn him.');
   const state = el('p', { textContent: 'Painting Nii…' });
   state.setAttribute('role', 'status');
-  const back = el('button', { type: 'button', className: 'back', textContent: '‹ Back' });
+  const back = el('button', { type: 'button', textContent: '‹ Back' });
   const face = el('button', { type: 'button', textContent: 'Face' }), body = el('button', { type: 'button', textContent: 'Full body' });
   const bar = el('div');
   bar.append(back, el('b', { textContent: 'Nii' }), face, body);
