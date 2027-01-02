@@ -882,13 +882,13 @@ export function createView3D(canvas: HTMLCanvasElement) {
    */
   const STEPS = [1.75, 1.5, 1.25, 1, 0.8, 0.65] as const;
   const FAST = 3, LIGHT = 4; // from LIGHT down the scenery is thinned too
-  /** 0 eases off by itself on a slow phone, 1 starts sharpest and eases off only if it lags, 2 stays light. */
+  /** 0 eases off by itself on a slow phone, 1 stays sharp, 2 stays light. */
   const initialStep = weak ? LIGHT : phone ? 2 : 0;
   let quality = 0, step = initialStep;
   const full = () => step === 0;
   function resize() {
     const dpr = window.devicePixelRatio || 1;
-    ratio = Math.min(dpr, quality === 1 && full() ? 2 : STEPS[step]!);
+    ratio = Math.min(dpr, quality === 1 ? 2 : STEPS[step]!);
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     if (full()) post.size(w, h, ratio);
@@ -919,7 +919,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
   function watchSpeed(dt: number) {
     const now = performance.now(), took = (now - seen) / 1000;
     seen = now;
-    if (dt <= 0 || quality === 2) return;
+    if (dt <= 0 || quality !== 0) return;
     if (step < STEPS.length - 1) { if (pace.tick(took)) { setStep(step + 1); pace.restart(); } }
     else if (floor.tick(took)) gap = EVEN;
   }
@@ -988,7 +988,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
       }
       world.update(s, dt, first); first = false;
       watchSpeed(dt);
-      world.allowCloseUps(quality !== 2 && step <= 2);
+      world.allowCloseUps(quality === 1 || (quality === 0 && step <= 2));
       world.faces(s);
       if (world.light()) shadowsDirty = true;
       world.cull();

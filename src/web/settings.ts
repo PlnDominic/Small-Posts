@@ -49,7 +49,7 @@ export const OPTIONS = {
   angle: o('Camera angle', 'Where you watch from. The stick always follows the screen.', [[0, 'Side on'], [1, 'Broadcast'], [2, 'Follow'], [3, 'Behind goal']]),
   // a new name, so a phone that saved the old close view starts wide
   zoom: o('Zoom', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices', 1),
-  graphics: o('Graphics', 'High starts sharpest and eases off if the game lags. Auto starts lighter on phones. Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices', 1),
+  graphics: o('Graphics', 'High is sharpest. If the game lags, pick Auto, which eases off, or Fast, which saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices', 1),
   map: o('Map', 'The small map of the pitch.', onOff),
   names: o('Player name', 'The name over the player you control.', onOff),
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
