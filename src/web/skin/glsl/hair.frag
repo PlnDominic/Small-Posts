@@ -4,9 +4,10 @@ uniform float uShell;
 uniform vec4 uHair;
 uniform vec3 uCurl;        // coil size, waves, density
 uniform vec3 uHairColor;
+uniform float uNoBrow;     // 1 when the brows are painted instead
 out vec4 fragColor;
 void main() {
-  float scalp = vM1.w * step(0.00001, uHair.x), brow = vM1.z;
+  float scalp = vM1.w * step(0.00001, uHair.x), brow = vM1.z * (1.0 - uNoBrow);
   float face = max(vM2.x * step(0.00001, uHair.y), max(vM2.y * step(0.00001, uHair.z), vM2.z * step(0.00001, uHair.w)));
   float cover = max(scalp, max(face * 0.75, brow * 0.9));
   if (cover < 0.12 || vLen <= 0.0) discard;

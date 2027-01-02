@@ -140,7 +140,7 @@
     1100
    ]
   },
-  {"id": "nii", "name": "Nii", "note": "New test player: muscular, cornrows, moustache and goatee, match sweat", "tone": "#664236", "lip": "#6c443f", "iris": "#2a190e", "hair": "#1e1512", "marks": [0.0, 0.75, 0.0, 0.25], "seed": 71.6, "cut": [0.0, 0.0, 0.0028, 0.0045], "fade": 0.85, "curl": [0.8, 0.0, 1300], "test": true, "thin": 0.3, "gloss": 0.6, "style": 1, "number": 9, "kit": ["#0f7a5a", "#14181f", "#f2b632", "#b8312f"], "sweat": 0.72}
+  {"id": "nii", "name": "Nii", "note": "New test player: muscular, cornrows, moustache and goatee, match sweat", "tone": "#614035", "lip": "#70433e", "iris": "#2a190e", "hair": "#1e1512", "marks": [0.0, 0.75, 0.0, 0.25], "seed": 71.6, "cut": [0.0, 0.0, 0.0018, 0.0045], "fade": 0.85, "curl": [0.8, 0.0, 1300], "test": true, "thin": 0.3, "gloss": 0.6, "style": 1, "number": 9, "kit": ["#0f7a5a", "#14181f", "#f2b632", "#b8312f"], "sweat": 0.72}
  ],
  "kit": [
   "#f2c230",
@@ -149,7 +149,7 @@
   "#22252b"
  ],
  "lights": {
-  "arena": {"name": "Arena close-up", "sun": [0.55, 0.62, 0.56], "sunColor": [2.85, 2.72, 2.55], "sky": [0.2, 0.25, 0.36], "ground": [0.16, 0.09, 0.06], "fill1": [[-0.85, 0.15, 0.5], [0.34, 0.36, 0.46]], "fill2": [[-0.7, 0.45, -0.55], [1.5, 1.6, 1.9]], "exposure": 0.74, "back": [0.035, 0.04, 0.06]},
+  "arena": {"name": "Arena close-up", "sun": [0.38, 0.6, 0.71], "sunColor": [2.85, 2.72, 2.55], "sky": [0.2, 0.25, 0.36], "ground": [0.16, 0.09, 0.06], "fill1": [[-0.85, 0.15, 0.5], [0.34, 0.36, 0.46]], "fill2": [[-0.7, 0.45, -0.55], [1.5, 1.6, 1.9]], "exposure": 0.74, "back": [0.035, 0.04, 0.06]},
   "sun": {
    "name": "Midday sun",
    "sun": [

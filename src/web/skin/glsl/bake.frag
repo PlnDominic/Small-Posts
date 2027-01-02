@@ -38,8 +38,9 @@ void main() {
   // lips sit close to the colour of the face, a little darker above than below
   vec3 lipBase = mix(uTone, uLipTone, 0.6);
   vec3 lip = mix(lipBase * 0.86, lipBase * vec3(1.02, 1.0, 1.0), lower) * (0.93 + 0.14 * ridge);
+  float mine = step(0.001, uThin);   // the close-up test player
   col = mix(col, lip, lips * 0.75);
-  col *= 1.0 - lipLine * (0.4 - 0.3 * step(0.001, uThin));
+  col *= 1.0 - lipLine * (0.4 - 0.3 * mine);
   // the fold of the upper lid
   float fromEye = pm.x - uEyeL.x;
   float fold_ = smoothstep(0.0022, 0.0, abs(p.y - (uEyeL.y + 0.0112 - 14.0 * fromEye * fromEye))) * smoothstep(0.021, 0.013, abs(fromEye)) * step(uEyeL.z, p.z);
@@ -75,7 +76,10 @@ void main() {
   // brows and stubble as separate short hairs
   float stroke = smoothstep(0.45, 0.75, vnoise(vec3((abs(p.x) - p.y * 1.6) * 1300.0, p.y * 420.0, p.z * 420.0)));
   float browHair = smoothstep(0.15, 0.95, brow + (vnoise(q * 700.0) - 0.5) * 0.18) * (0.65 + 0.35 * stroke) * (1.0 - scar);
-  col = mix(col, vec3(0.055, 0.040, 0.034), browHair * mix(0.42, 0.72, uPainted));
+  // on the test player every brow hair is painted, lying up and outward
+  float lie = vnoise(vec3((abs(p.x) * 0.6 - p.y * 0.8) * 1900.0, (abs(p.x) * 0.8 + p.y * 0.6) * 330.0, p.z * 330.0));
+  float mineBrow = smoothstep(0.12, 0.85, brow + (vnoise(q * 500.0) - 0.5) * 0.3) * (0.55 + 0.45 * smoothstep(0.28, 0.66, lie)) * (1.0 - scar);
+  col = mix(col, vec3(0.055, 0.040, 0.034), mix(browHair * mix(0.42, 0.72, uPainted), mineBrow * 0.94, mine));
   float dots = smoothstep(0.55, 0.8, vnoise(q * 1350.0));
   float stubble = beard * uMarks.y;
   col = mix(col, col * vec3(0.55, 0.53, 0.55), stubble * (0.3 + 0.7 * dots));
@@ -97,6 +101,8 @@ void main() {
   rough += (fbm(q * 160.0) - 0.5) * 0.14 + pit * 0.12;
 
   float spec = 0.72 - pit * 0.4 - stubble * 0.25 + lips * 0.12;
+  spec *= 1.0 - mine * mineBrow * 0.85;
+  rough = mix(rough, 0.85, mine * mineBrow);
   float thick = 1.0;
   thick = mix(thick, 0.12, ear);
   thick = mix(thick, 0.4, smoothstep(0.25, 0.8, nose) * smoothstep(0.004, 0.012, abs(p.x)));

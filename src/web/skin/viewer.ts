@@ -315,7 +315,7 @@ async function start() {
       use(P.skin, { uShell: 0, uAlbedo: 0, uData: 1, uSss: [s.radius, s.intensity, s.transmission, s.specular], uSssColor: s.colour, uThickness: s.thickness, uSweat: pane.sweat, uTime: state.time, uKit1: hex(kit[0]), uKit2: hex(kit[1]), uKit3: hex(kit[2]), uKit4: hex(kit[3]), uIris: hex(lk.iris),
         uStyle: lk.style ?? 0, uNumber: lk.number ?? 0, uNumberY: a.person.neck[1] - 0.19, uGloss: lk.gloss ?? 0 });
       for (const [part, d] of [[0, t.body], [1, t.eyes], [2, t.lashes]] as const) { P.skin.set('uPart', part); draw(P.skin, m, d); }
-      use(P.hair, { uPart: 3, uHair: lk.cut, uFade: lk.fade, uCurl: lk.curl, uHairColor: hex(lk.hair) });
+      use(P.hair, { uNoBrow: lk.style ?? 0, uPart: 3, uHair: lk.cut, uFade: lk.fade, uCurl: lk.curl, uHairColor: hex(lk.hair) });
       gl!.enable(gl!.BLEND); gl!.blendFuncSeparate(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA, gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
       for (let i = 1; i <= shells; i++) { P.hair.set('uShell', i / shells); draw(P.hair, m, t.hair); }
       gl!.disable(gl!.BLEND);

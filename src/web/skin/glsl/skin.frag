@@ -64,6 +64,10 @@ void main() {
   float ao = mix(1.0, vAo, 0.92);
 
   if (uPart > 1.5) {                       // lashes
+    if (uStyle > 0.5) {                    // the test player: separate curved hairs on the upper lid only
+      if (vRest.y < uEyeL.y - 0.0004 || fract((abs(vRest.x) + vRest.y * 0.45) * 1250.0 + hash13(floor(vRest * 700.0)) * 0.3) > 0.74) discard;
+      fragColor = vec4(finish(vec3(0.004, 0.003, 0.003) * (uSky + uSunColor * 0.3)), 1.0); return;
+    }
     if (hash13(floor(vRest * 2600.0)) > (vRest.y > uEyeL.y ? 0.2 : 0.04)) discard;
     fragColor = vec4(finish(vec3(0.006, 0.005, 0.005) * (uSky + uSunColor * 0.3)), 1.0); return;
   }
@@ -78,12 +82,25 @@ void main() {
     iris = mix(iris, iris * 0.25, smoothstep(0.36, 0.46, a));
     iris = mix(vec3(0.002), iris, smoothstep(0.14, 0.19, a));
     vec3 col = mix(iris, white, smoothstep(0.43, 0.50, a));
+    float glint = 0.0;
+    float deep = 0.45;
+    if (uStyle > 0.5) {
+      // a dimmer white, a wider iris with a dark rim and fibres, the lid's shadow and one catch of light
+      white = linear(vec3(0.62, 0.53, 0.50));
+      white = mix(white, linear(vec3(0.42, 0.28, 0.24)), smoothstep(0.5, 1.0, a) * 0.8 + smoothstep(0.65, 1.0, vnoise(vRest * 1700.0)) * 0.18);
+      vec3 brown = linear(uIris) * (0.55 + 1.1 * vnoise(vec3(ang * 22.0, a * 5.0, 2.0)) + 0.5 * smoothstep(0.0, -1.6, sin(ang)) * smoothstep(0.17, 0.3, a));
+      brown = mix(brown, brown * 0.18, smoothstep(0.37, 0.47, a));
+      brown = mix(vec3(0.001), brown, smoothstep(0.15, 0.19, a));
+      col = mix(brown, white, smoothstep(0.45, 0.53, a));
+      deep = 0.2;
+    }
     vec3 N = normalize(Ng + d * 0.8);
-    float lid = mix(0.45, 1.0, smoothstep(0.009, -0.001, vRest.y - c.y)) * ao;
+    float lid = mix(deep, 1.0, smoothstep(0.0075, -0.0015, vRest.y - c.y)) * ao;
+    if (uStyle > 0.5) glint = pow(max(dot(reflect(-V, N), normalize(vec3(-0.28, 0.3, 0.91))), 0.0), 900.0) * 2.2;
     float sh = shadowAt(vShadow, max(dot(N, L), 0.0));
     vec3 hdr = col * (uSunColor * max(dot(N, L), 0.0) * sh * 0.8 + mix(uGround, uSky, N.y * 0.5 + 0.5) + uFill1Color * max(dot(N, uFill1Dir), 0.0) + uFill2Color * max(dot(N, uFill2Dir), 0.0)) * lid;
     hdr += (uSunColor * ggx(N, V, L, 0.08, 0.02) * sh + uFill1Color * ggx(N, V, uFill1Dir, 0.1, 0.02) + uSky * 0.05 * smoothstep(0.1, 0.7, reflect(-V, N).y)) * lid;
-    fragColor = vec4(finish(hdr), 1.0); return;
+    fragColor = vec4(finish(hdr + glint * mix(0.5, 1.0, lid)), 1.0); return;
   }
 
   // ---- cloth ----

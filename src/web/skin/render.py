@@ -147,7 +147,7 @@ def render(job):
         for part, ib in ((0.0, 'body'), (1.0, 'eyes'), (2.0, 'lashes')):
             put(p, uPart=part); person.va(p, ib).render()
         p = P['hair']
-        put(p, **u, uPart=3.0, uHair=lk['cut'], uFade=lk['fade'], uCurl=lk['curl'], uHairColor=hexc(lk['hair']))
+        put(p, **u, uNoBrow=float(lk.get('style', 0)), uPart=3.0, uHair=lk['cut'], uFade=lk['fade'], uCurl=lk['curl'], uHairColor=hexc(lk['hair']))
         ctx.enable(moderngl.BLEND); ctx.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
         for i in range(1, Q['shells'] + 1):
             put(p, uShell=i / Q['shells']); person.va(p).render()
