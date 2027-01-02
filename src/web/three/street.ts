@@ -57,7 +57,7 @@ export function brand(): THREE.Mesh {
   const tex = paint(600, 204, (c) => { c.fillStyle = '#f4f2ea'; c.fillRect(0, 0, 600, 204); c.strokeStyle = '#0d1238'; c.lineWidth = 6; c.strokeRect(3, 3, 594, 198); });
   // Matt and held back, and never lit from inside like the shop boards: the pale panel glowed white
   // under floodlights once High added bloom.
-  const face = tex ? new THREE.MeshStandardMaterial({ map: tex, color: '#bebbb1', roughness: 0.96, envMapIntensity: 0.35 }) : mat('#bebbb1');
+  const face = tex ? new THREE.MeshStandardMaterial({ map: tex, color: '#a6a39a', roughness: 0.98, envMapIntensity: 0.22 }) : mat('#bebbb1');
   if (tex) {
     const img = new Image();
     img.onload = () => {
