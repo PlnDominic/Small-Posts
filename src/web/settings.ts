@@ -49,7 +49,7 @@ export const OPTIONS = {
   angle: o('Camera angle', 'Where you watch from. The stick always follows the screen.', [[0, 'Side on'], [1, 'Broadcast'], [2, 'Follow'], [3, 'Behind goal']]),
   // a new name, so a phone that saved the old close view starts wide
   zoom: o('Zoom', 'Close like a phone video, or more of the pitch.', [[1, 'Close'], [1.45, 'Wide']], 'choices', 1),
-  graphics: o('Graphics', 'Auto eases off if your phone struggles. High is sharpest, Fast saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices'),
+  graphics: o('Graphics', 'High is sharpest. If the game lags, pick Auto, which eases off, or Fast, which saves battery.', [[0, 'Auto'], [1, 'High'], [2, 'Fast']], 'choices', 1),
   map: o('Map', 'The small map of the pitch.', onOff),
   names: o('Player name', 'The name over the player you control.', onOff),
   arrow: o('Goal arrow', 'Points to the goal when it is out of view.', onOff),
@@ -95,6 +95,8 @@ export function load() {
       const n = saved?.[k];
       if (Number.isInteger(n) && (n as number) >= 0 && (n as number) < OPTIONS[k].list.length) pick[k] = n as number;
     }
+    // High became the starting choice: a phone that had only ever saved Auto moves up once; Fast stays
+    if (saved.sharp === undefined && pick.graphics === 0) pick.graphics = 1;
     // the opponents everyone started with were too strong: a choice saved before assisted play came starts again
     if (saved.level === 1 && saved.assist === undefined) pick.level = 0;
     // choices made before the sliders
@@ -104,7 +106,7 @@ export function load() {
   } catch { /* no storage here */ }
 }
 function save() {
-  try { localStorage.setItem(SAVED, JSON.stringify(pick)); } catch { /* kept for this visit only */ }
+  try { localStorage.setItem(SAVED, JSON.stringify({ ...pick, sharp: 1 })); } catch { /* kept for this visit only */ }
 }
 const matching = () => { const i = PRESETS.findIndex((p) => Object.entries(p).every(([k, v]) => pick[k as Key] === v)); return i < 0 ? 2 : i; };
 

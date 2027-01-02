@@ -53,11 +53,12 @@ export function sign(text: string, sub: string, bg: string, fg: string, lit: THR
 }
 
 /** The developer's board: the Ecstasy Technologies logo painted on a pale panel. */
-export function brand(lit: THREE.MeshStandardMaterial[]): THREE.Mesh {
+export function brand(): THREE.Mesh {
   const tex = paint(600, 204, (c) => { c.fillStyle = '#f4f2ea'; c.fillRect(0, 0, 600, 204); c.strokeStyle = '#0d1238'; c.lineWidth = 6; c.strokeRect(3, 3, 594, 198); });
-  const face = tex ? new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.6 }) : mat('#f4f2ea');
+  // Matt and held back, and never lit from inside like the shop boards: the pale panel glowed white
+  // under floodlights once High added bloom.
+  const face = tex ? new THREE.MeshStandardMaterial({ map: tex, color: '#bebbb1', roughness: 0.96, envMapIntensity: 0.35 }) : mat('#bebbb1');
   if (tex) {
-    lit.push(face);
     const img = new Image();
     img.onload = () => {
       const k = Math.min(560 / img.width, 180 / img.height), w = img.width * k, h = img.height * k;
@@ -254,12 +255,12 @@ export function street(scene: THREE.Scene, seed = 11, place = 'sand'): Street {
   });
   // the logo boards: two along the far wall, between the shop boards, and one on each end wall
   for (const z of [8.9, -9.5]) {
-    const b = brand(lit);
+    const b = brand();
     if (town === 'village' || town === 'bibiani') b.scale.setScalar(0.72);
     b.position.set(town === 'market' ? FAR - 0.2 : FAR + 0.28, open ? 1.5 : hang, z + slide); b.rotation.y = Math.PI / 2; scene.add(b);
   }
   if (!open) for (const side of [-1, 1]) {
-    const b = brand(lit), low = town === 'market';
+    const b = brand(), low = town === 'market';
     if (low) b.scale.setScalar(0.55);
     b.position.set(-4, low ? 0.46 : 1.25, side * (HZ + 1.17)); b.rotation.y = side < 0 ? 0 : Math.PI; scene.add(b);
   }
