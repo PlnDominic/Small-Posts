@@ -13,11 +13,13 @@ import { badge, lettering } from './badges';
 import { FACES, type Hair } from './look';
 import { PATTERNS, type Pattern } from '../kits';
 import { dust, soil } from './dirt';
+import { athlete, eyeball, scalpHair, skinMap, PAINTED, type Athlete } from './athlete';
+import type { Mood } from './faces';
 
 export type Bone = (typeof BONE_NAMES)[number];
 export const SKINS = ['#6b3f27', '#7c4a2d', '#56321f', '#8b5a38', '#63391f'];
 export type Shape = 'player' | 'elder' | 'woman';
-export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; bib?: string; wear?: Wear; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number }
+export interface Look { pattern?: Pattern; trim?: string; shirt: string; shorts: string; skin: string; shoes?: string; socks?: string; hair?: string; shape?: Shape; far?: boolean; bib?: string; wear?: Wear; style?: Hair; face?: number; number?: number; name?: string; team?: string; extra?: number; beard?: number }
 
 /** Street clothes, as each comes out of the house: how long the sleeves and the legs are. */
 export interface Wear { sleeves: 'long' | 'tee' | 'none'; legs: 'long' | 'short' }
@@ -28,6 +30,7 @@ interface Parts {
   position: THREE.BufferAttribute; normal: THREE.BufferAttribute; skinIndex: THREE.BufferAttribute;
   skinWeight: THREE.BufferAttribute; index: THREE.BufferAttribute; region: Uint8Array; ao: Float32Array; hairTop: number; surface: THREE.BufferAttribute;
   extra?: number; // an accessory: see EXTRAS in look.ts
+  athlete?: Athlete; // the full figure: see athlete.ts
 }
 const cache = new Map<string, Parts>();
 let fine = false;
@@ -252,6 +255,36 @@ skinMaterial.onBeforeCompile = (shader) => {
       totalEmissiveRadiance += vSurface.y * diffuseColor.rgb * vec3(0.55, 0.16, 0.08) * (0.18 + rim);`);
 };
 skinMaterial.customProgramCacheKey = () => 'small-posts-body';
+/**
+ * The full figure's material: the same cloth, dust and sweat, with the painted skin laid over each
+ * player's own tone and a scatter of small triangles rising from the hem, as the close-up kit has.
+ */
+const athleteMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+athleteMaterial.onBeforeCompile = (shader, renderer) => {
+  skinMaterial.onBeforeCompile(shader, renderer);
+  const tone = new THREE.Color(PAINTED);
+  if (shader.uniforms) { shader.uniforms.skinMap = { value: skinMap }; shader.uniforms.painted = { value: new THREE.Vector3(tone.r, tone.g, tone.b) }; }
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec2 skinUv; attribute float shirt; varying vec2 vSkinUv; varying float vShirt;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkinUv = skinUv; vShirt = shirt;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('vec3(0.55, 0.16, 0.08)', 'vec3(0.3, 0.11, 0.07)')
+    .replace('#include <common>', '#include <common>\nuniform sampler2D skinMap; uniform vec3 painted; varying vec2 vSkinUv; varying float vShirt;')
+    // the kit's second colour belongs to the shirt, never to the skin
+    .replace('diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb, second);', 'diffuseColor.rgb = mix(diffuseColor.rgb, vTrim.rgb, second * step(0.5, vShirt));')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vSurface.y > 0.5) diffuseColor.rgb *= texture2D(skinMap, vSkinUv).rgb / painted;
+      #ifndef USE_MAP
+      if (vShirt > 0.5) {
+        vec2 g = vec2(vBody.x + 0.35 * vBody.z, vBody.y) / vec2(0.034, 0.030); g.x += 0.5 * floor(g.y);
+        vec2 cell = floor(g), within = fract(g); float half_ = step(within.x, within.y);
+        float pick = fract(sin(dot(vec3(cell, half_), vec3(12.99, 78.23, 37.72))) * 43758.55);
+        float low = smoothstep(1.34, 1.05, vBody.y);
+        if (pick < low * low * 0.9) diffuseColor.rgb = fract(pick * 7.31) < 0.6 ? mix(vTrim.rgb, vec3(0.9), 0.12) : diffuseColor.rgb * 0.3;
+      }
+      #endif`);
+};
+athleteMaterial.customProgramCacheKey = () => 'small-posts-athlete';
 const SAND = new THREE.Color('#b9824f');
 
 /** Cut trousers loose: the lower legs stand off the skin, or they read as tights. */
@@ -279,11 +312,17 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
   const trim = new Float32Array(p.region.length * 4), second = new THREE.Color(look.trim ?? look.shirt);
   const cut = Math.max(0, PATTERNS.indexOf(look.pattern ?? 'plain'));
   const boot = [new THREE.Box3(), new THREE.Box3()], at = new THREE.Vector3();
+  const full = p.athlete, beard = full && beardOf(look);
   p.region.forEach((r, i) => r === 4 && boot[p.position.getX(i) > 0 ? 1 : 0]!.expandByPoint(at.fromBufferAttribute(p.position, i)));
   for (let i = 0; i < p.region.length; i++) {
     const x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
     let r = p.region[i]!;
-    if (wear) {
+    if (wear && full) {
+      // by the bone each point follows: 5, 8 upper arms; 6, 9 forearms; 11, 12, 14, 15 legs
+      const bone = full.bone[i]!, upper = bone === 5 || bone === 8, fore = bone === 6 || bone === 9;
+      if (wear.legs === 'long' && (r === 0 || r === 3) && bone >= 11 && bone % 3 !== 1) { r = 2; surface.setXY(i, 0.9, 0); }
+      else if (r === 0 && ((wear.sleeves === 'tee' && upper && down(p, x, y, z, bone) < 0.55) || (wear.sleeves === 'long' && (upper || (fore && down(p, x, y, z, bone) < 0.9))))) { r = 1; surface.setXY(i, 0.86, 0); }
+    } else if (wear) {
       const arm = Math.abs(x) >= 0.2 && y >= 0.88;
       if (wear.legs === 'long' && (r === 0 || r === 3) && !arm && y < 1) { r = 2; surface.setXY(i, 0.9, 0); }
       else if (wear.sleeves === 'long' && r === 0 && arm && along(x, y, z) < 0.275) { r = 1; surface.setXY(i, 0.86, 0); }
@@ -297,6 +336,10 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
     if (r === 5 && look.style === 'Skin fade') c.lerp(list[0], Math.max(0, Math.min(1, (p.hairTop - y - 0.035) / 0.05))); // fades into the skin at the sides
     if (r === 5 && look.style === 'Waves') c.multiplyScalar(1 + 0.9 * Math.max(0, Math.sin((z * 1.6 + Math.abs(x)) * 260)));
     if (r >= 2 && r <= 4) c.lerp(SAND, Math.max(0, 0.7 - y) * (0.2 + noise * 0.15) * (r === 4 ? 0.35 : 1)); // sand on socks, a little on boots
+    if (beard && r === 0) {
+      const [jaw, moustache, chin] = [full!.hair[i * 4 + 1]! / 255, full!.hair[i * 4 + 2]! / 255, full!.hair[i * 4 + 3]! / 255];
+      c.lerp(BEARD, Math.min(0.92, Math.max(jaw * beard[0], moustache * beard[1], chin * beard[2])));
+    }
     out.set([c.r, c.g, c.b], i * 3);
     if (r === 1) c.copy(second).multiplyScalar((0.96 + noise * 0.08) * (0.35 + 0.65 * ao));
     if (r === 4) { // across (-1..1), heel to toe (0..1), height above the sole
@@ -306,6 +349,36 @@ function colours(p: Parts, look: Look): { color: THREE.BufferAttribute; trim: TH
   }
   if (wear?.legs === 'long') loosen(p, position);
   return { color: new THREE.BufferAttribute(out, 3), trim: new THREE.BufferAttribute(trim, 4), surface, position };
+}
+
+const BEARD = new THREE.Color('#120b08');
+/** How dark the jaw, moustache and chin are, for the beard chosen (see BEARDS) or else the face's own. */
+function beardOf(look: Look): [number, number, number] {
+  const own: [number, number, number] = [2, 3, 4, 5, 8, 9, 11, 12, 14, 15].includes(look.face ?? 0) ? [0.2, 0.6, 0.55] : [0, 0, 0];
+  return ([own, [0, 0, 0], [0.45, 0.5, 0.5], [0, 0.85, 0.92], [0.92, 0.9, 0.92]] as [number, number, number][])[look.beard ?? 0] ?? own;
+}
+
+/** How far along an arm bone a point is: 0 at its start, 1 at the next joint. */
+function down(p: Parts, x: number, y: number, z: number, bone: number) {
+  const a = p.athlete!.shape.joints[bone]!, b = p.athlete!.shape.joints[bone + 1]!;
+  const d = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
+  return ((x - a[0]!) * d[0]! + (y - a[1]!) * d[1]! + (z - a[2]!) * d[2]!) / (d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2);
+}
+
+/** The full figure's parts, in the shape the rest of this file expects. */
+const athletes = new WeakMap<Athlete, Parts>();
+function fullParts(a: Athlete): Parts {
+  let p = athletes.get(a);
+  if (!p) {
+    p = {
+      position: a.position, normal: a.normal, skinIndex: a.skinIndex, skinWeight: a.skinWeight, index: a.index,
+      region: a.region, ao: a.ao, hairTop: 0, athlete: a,
+      // skin a little glossier than the light figures', as it is close up
+      surface: new THREE.BufferAttribute(Float32Array.from(Array.from(a.region).flatMap((r) => [[0.6, 1], [0.86, 0], [0.9, 0], [0.92, 0], [0.45, 0]][r]!)), 2),
+    };
+    athletes.set(a, p);
+  }
+  return p;
 }
 
 export interface Person {
@@ -342,8 +415,9 @@ function shirtFolds(p: Parts) {
 }
 
 export function person(look: Look): Person {
-  const shape = SHAPES.find((s) => s.name === (look.shape ?? 'player'))!;
-  const p = parts(shape.name as Shape, look.far && shape.lods.length > 1 ? 1 : 0);
+  const full = !look.far && (look.shape ?? 'player') === 'player' ? athlete(look.face ?? 0) : null;
+  const shape: Figure = full?.shape ?? SHAPES.find((s) => s.name === (look.shape ?? 'player'))!;
+  const p = full ? fullParts(full) : parts(shape.name as Shape, look.far && (shape.lods?.length ?? 0) > 1 ? 1 : 0);
   const geometry = new THREE.BufferGeometry();
   for (const key of ['position', 'normal', 'skinIndex', 'skinWeight'] as const) geometry.setAttribute(key, p[key]);
   const paintwork = colours(p, look);
@@ -353,6 +427,10 @@ export function person(look: Look): Person {
   geometry.setAttribute('bodyKind', paintwork.surface);
   geometry.setAttribute('dirt', new THREE.BufferAttribute(new Float32Array(p.region.length), 1));
   geometry.setIndex(p.index);
+  if (full) {
+    geometry.setAttribute('skinUv', full.skinUv);
+    geometry.setAttribute('shirt', new THREE.BufferAttribute(Float32Array.from(paintwork.surface.array).filter((_, i) => i % 2 === 0).map((x) => (Math.abs(x - 0.86) < 0.001 ? 1 : 0)), 1));
+  }
 
   const bones = {} as Person['bones'];
   const rest = {} as Person['rest'];
@@ -378,11 +456,15 @@ export function person(look: Look): Person {
     rest[lower].setFromUnitVectors(fore, hang);
   }
 
-  if (shape.name === 'player' && look.number && !look.far) {
+  if (full) {
+    // two for the folds of the shirt, as ever, then blink, shout, grin and dismay
+    geometry.morphTargetsRelative = true;
+    geometry.morphAttributes.position = [...(look.number ? shirtFolds(p) : noFolds(p)), ...full.moods];
+  } else if (shape.name === 'player' && look.number && !look.far) {
     geometry.morphTargetsRelative = true;
     geometry.morphAttributes.position = shirtFolds(p);
   }
-  const mesh = new THREE.SkinnedMesh(geometry, skinMaterial);
+  const mesh = new THREE.SkinnedMesh(geometry, full ? athleteMaterial : skinMaterial);
   mesh.add(list[0]);
   mesh.bind(new THREE.Skeleton(list));
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -436,12 +518,31 @@ export function person(look: Look): Person {
     body.add(bib(body.geometry, body, { color: look.bib, name: look.name ?? '', number: look.number ?? 0, backY: person.chestAt.y + 0.095 }, (i) => p.region[i] === 1));
   }
   if (look.extra) accessories(person, shape, look.extra);
+  if (full) {
+    // in play, fewer triangles and a still face; close up, everything
+    root.userData.swap = (close: boolean, mood?: Mood) => {
+      const index = close ? full.index : full.far;
+      if (geometry.index !== index) geometry.setIndex(index);
+      if (mood) mesh.morphTargetInfluences!.splice(2, 4, mood.blink, mood.shout, mood.grin, mood.dismay);
+    };
+  }
   pose(person, {});
   return person;
 }
 
+const unmoving = new WeakMap<Parts, THREE.BufferAttribute[]>();
+/** Folds that do nothing, for a shirt with no number. */
+function noFolds(p: Parts) {
+  let s = unmoving.get(p);
+  if (!s) { const none = new THREE.BufferAttribute(new Float32Array(3 * p.region.length), 3); unmoving.set(p, (s = [none, none])); }
+  return s;
+}
+
+/** What `person` needs to know of a figure's build. */
+interface Figure { name: string; height: number; joints: number[][]; lods?: readonly unknown[] }
+
 /** Wrist bands, the captain's armband and ankle tape: a short sleeve round a limb. */
-function accessories(person: Person, shape: (typeof SHAPES)[number], extra: number) {
+function accessories(person: Person, shape: Figure, extra: number) {
   const at = (name: (typeof BONE_NAMES)[number], step = 0) => new THREE.Vector3(...(shape.joints[BONE_NAMES.indexOf(name) + step] as [number, number, number]));
   const band = (bone: Bone, along: number, radius: number, length: number, color: string) => {
     const limb = at(bone, 1).sub(at(bone));
@@ -468,21 +569,32 @@ export function dirty(man: Person, store: Float32Array | undefined, how?: 'fall'
 }
 
 /** Face shape, hairstyle and what is printed on the shirt, for players seen up close. */
-function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], look: Look) {
+function dressHead(person: Person, p: Parts, shape: Figure, look: Look) {
   const head = shape.joints[BONE_NAMES.indexOf('head')];
   const [wide, tall] = [[1, 1], [1.07, 0.97], [0.95, 1.07], [1.1, 1], [0.92, 1.02]][look.face ?? 0] ?? [1, 1];
-  if (FACES[look.face ?? 0]) person.bones.head.scale.set(wide, tall, (wide + 1) / 2);
-  if (look.number) {
+  const full = p.athlete; // its faces are modelled, not stretched
+  if (full) {
+    for (const e of full.eyes) {
+      const ball = eyeball(e.radius);
+      ball.position.set(e.at[0]! - head[0]!, e.at[1]! - head[1]!, e.at[2]! - head[2]!);
+      person.bones.head.add(ball);
+    }
+    if (look.extra === 1 || look.extra === 5) person.bones.head.add(headband(p, head, full.eyes[0]!.at[1]!, look.style));
+  } else if (FACES[look.face ?? 0]) person.bones.head.scale.set(wide, tall, (wide + 1) / 2);
+  if (look.number && !full) {
     if (look.style === 'Coils') person.bones.head.scale.set(1.14, 1.11, 1.1);
     else if (look.face === 4) person.bones.head.scale.set(1.02, 1.05, 1.02);
   }
   const scalp: THREE.Vector3[] = [], back = { y: person.chestAt.y + 0.08, z: 0 };
   for (let i = 0; i < p.region.length; i++) {
     const x = p.position.getX(i), y = p.position.getY(i), z = p.position.getZ(i);
-    if (p.region[i] === 5 && y > head[1] + 0.06) scalp.push(new THREE.Vector3(x - head[0], y - head[1], z - head[2]));
+    if ((full ? full.hair[i * 4]! > 230 : p.region[i] === 5) && y > head[1]! + 0.06) scalp.push(new THREE.Vector3(x - head[0], y - head[1], z - head[2]));
     if (p.region[i] === 1 && Math.abs(x) < 0.09 && Math.abs(y - back.y) < 0.09) back.z = Math.min(back.z, z);
   }
-  const hair = look.style && hairStyle(look.style, scalp);
+  // on the full figure, cropped and rounded styles grow out of the scalp; locs and braids keep their ropes
+  const grown = full && look.style && scalpHair(full, look.style, head, look.hair ?? '#140d09');
+  if (grown) person.bones.head.add(grown);
+  const hair = look.style && (!full || ['Dreadlocks', 'Braids', 'Tied locs'].includes(look.style)) && hairStyle(look.style, scalp);
   if (hair) {
     const mesh = new THREE.Mesh(hair, new THREE.MeshStandardMaterial({ color: look.hair ?? '#140d09', roughness: 0.95 }));
     mesh.castShadow = true;
@@ -497,6 +609,39 @@ function dressHead(person: Person, p: Parts, shape: (typeof SHAPES)[number], loo
       if (p.region[i] === 1 && Math.abs(p.position.getX(i) - x) < 0.035 && Math.abs(p.position.getY(i) - y) < 0.035) front = Math.max(front, p.position.getZ(i));
     if (front > -1) print(person, badge(look.team, look.shirt, look.trim ?? '#ffffff'), 0.072, 0.072, x, y, front + 0.008);
   }
+}
+
+/** A sweat band round the head, just under the hairline. */
+function headband(p: Parts, head: number[], eyes: number, style?: string) {
+  // wrapped to the skull itself: across the forehead in front and a little lower behind, over whatever hair is there
+  const STEPS = 48, HALF = 0.012, lift = ({ Afro: 0.022, Coils: 0.01, 'Short twists': 0.009, 'High top': 0.008 } as Record<string, number>)[style ?? ''] ?? 0.003;
+  const height = (angle: number) => eyes + 0.05 - 0.012 * (1 - Math.cos(angle));
+  const points: [number, number][] = [];
+  for (let i = 0; i < p.region.length; i++) {
+    const x = p.position.getX(i) - head[0]!, y = p.position.getY(i);
+    if (Math.abs(x) < 0.12 && Math.abs(y - eyes - 0.04) < 0.045) points.push([x, i]);
+  }
+  const ys = points.map(([, i]) => p.position.getY(i)), zs = points.map(([, i]) => p.position.getZ(i) - head[2]!);
+  const mid = (Math.max(...zs) + Math.min(...zs)) / 2;
+  const radius = Array.from({ length: STEPS }, () => 0);
+  points.forEach(([x], n) => {
+    const z = zs[n]! - mid, angle = Math.atan2(x, z);
+    if (Math.abs(ys[n]! - height(angle)) > HALF) return;
+    const at = (Math.round((angle / (2 * Math.PI)) * STEPS) + STEPS) % STEPS;
+    radius[at] = Math.max(radius[at]!, Math.hypot(x, z));
+  });
+  // a gap between points takes its neighbours' size
+  for (let pass = 0; pass < STEPS && radius.some((r) => !r); pass++) radius.forEach((r, k) => { if (!r) radius[k] = Math.max(radius[(k + 1) % STEPS]!, radius[(k + STEPS - 1) % STEPS]!); });
+  const position: number[] = [], index: number[] = [];
+  for (let k = 0; k <= STEPS; k++) {
+    const angle = (k / STEPS) * 2 * Math.PI, r = radius[k % STEPS]! + lift, y = height(angle) - head[1]!;
+    for (const side of [-HALF, HALF]) position.push(Math.sin(angle) * r, y + side, Math.cos(angle) * r + mid);
+    if (k < STEPS) index.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
+  }
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: '#f4f4f0', roughness: 0.9, side: THREE.DoubleSide }));
 }
 
 export interface Pose {

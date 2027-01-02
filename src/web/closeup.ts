@@ -1,29 +1,31 @@
-// Nii, the close-up player, shown from team selection in the full skin detail. He is drawn by the
-// skin test's renderer on a canvas of his own, fetched only when asked for, and freed on closing.
-// He is for looking at only: the people who play matches are the lighter figures.
-import type { CloseUp } from './skin/viewer';
+// A player seen up close from team selection, in the full skin detail: anyone in the squad, or Nii,
+// the preview player. Drawn by the skin test's renderer on a canvas of its own, fetched only when
+// asked for, and freed on closing.
+import type { CloseUp, Who } from './skin/viewer';
 
-/** The single-file build (the phone app) does not carry the player's shapes, so it offers no close-up. */
+/** The single-file build (the phone app) does not carry the detailed shapes, so it offers no close-up. */
 export const hasCloseUp = import.meta.env.MODE !== 'single';
 
 let shut: (() => void) | null = null;
 export const closeUpOpen = () => shut !== null;
 
-export function openCloseUp(behind: HTMLElement) {
+/** `player` is one of the squad; with none, it is Nii. */
+export function openCloseUp(behind: HTMLElement, player?: { name: string; who: Who }) {
   if (!hasCloseUp || shut) return;
+  const name = player?.name ?? 'Nii';
   const from = document.activeElement as HTMLElement | null;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), props);
   const box = el('div', { id: 'closeup' });
-  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Nii up close');
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', `${name} up close`);
   const canvas = el('canvas');
-  canvas.setAttribute('aria-label', '3D player. Drag to turn him.');
-  const state = el('p', { textContent: 'Painting Nii…' });
+  canvas.setAttribute('aria-label', '3D player. Drag to turn.');
+  const state = el('p', { textContent: `Painting ${name}…` });
   state.setAttribute('role', 'status');
   const back = el('button', { type: 'button', textContent: '‹ Back' });
   const face = el('button', { type: 'button', textContent: 'Face' }), body = el('button', { type: 'button', textContent: 'Full body' });
   const bar = el('div');
-  bar.append(back, el('b', { textContent: 'Nii' }), face, body);
-  box.append(bar, canvas, state, el('small', { textContent: 'Drag to turn him. A preview: he cannot be picked for a match yet.' }));
+  bar.append(back, el('b', { textContent: name }), face, body);
+  box.append(bar, canvas, state, el('small', { textContent: player ? 'Drag to turn.' : 'Drag to turn. A preview: Nii cannot be picked for a match yet.' }));
   document.body.append(box);
   behind.inert = true;
 
@@ -51,13 +53,13 @@ export function openCloseUp(behind: HTMLElement) {
     try {
       const { start } = await import('./skin/viewer');
       if (gone) return;
-      const made = await start({ canvas, say: (text) => { state.textContent = text; } });
+      const made = await start({ canvas, say: (text) => { state.textContent = text; } }, player?.who);
       if (gone) { made?.close(); return; }
       view = made;
       view?.shot(shot);
     } catch (e) {
       console.error(e);
-      state.textContent = 'Nii could not be shown. Check your connection and try again.';
+      state.textContent = `${name} could not be shown. Check your connection and try again.`;
     }
   }, 30));
 }

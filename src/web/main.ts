@@ -719,6 +719,7 @@ function showSquad() {
     out.classList.toggle('swatch', !!SWATCH[key]);
   }
   $('jersey-cloth').style.background = cloth(KITS[c.jersey]!);
+  $('closeup-open').querySelector('span')!.textContent = `See ${c.name} up close`;
   [...$('kicker-list').children].forEach((b, slot) => (b.textContent = slotName(slot)));
   [...$('roster').children].forEach((b, slot) => { b.textContent = mine[slot].name; b.setAttribute('aria-selected', String(slot === editing)); });
 }
@@ -771,13 +772,30 @@ function showPick() {
       if (place >= 0) choosing.splice(place, 1);
       else if (choosing.length < SIDE) choosing.push(i);
       showPick();
-      ($('pool').children[i] as HTMLElement).focus();
+      $('pool').children[i]!.querySelector<HTMLElement>('.pool-card')!.focus();
     });
-    return b;
-  }), ...(hasCloseUp ? [closeUpCard()] : []));
+    return poolItem(b, hasCloseUp ? upCloseButton(c) : null);
+  }), ...(hasCloseUp ? [poolItem(closeUpCard(), null)] : []));
   const left = SIDE - choosing.length;
   $('pick-note').textContent = left ? `Pick ${left} more. Tap a chosen player to drop him.` : 'The first three start a 3 a side; the sixth sits on the bench.';
   $<HTMLButtonElement>('pick-done').disabled = left > 0;
+}
+const poolItem = (card: HTMLElement, upclose: HTMLElement | null) => {
+  const item = Object.assign(document.createElement('div'), { className: 'pool-item' });
+  item.append(card, ...(upclose ? [upclose] : []));
+  return item;
+};
+/** What the detailed view needs to draw this player as they are dressed now. */
+function seeUpClose(c: Custom) {
+  const kit = KITS[c.jersey]!;
+  openCloseUp($('menu'), { name: c.name, who: { face: c.face, skin: SKIN_TONES[c.skin]!, hair: HAIR[c.hair]!, beard: c.beard, number: c.number, shirt: kit.main, second: kit.second, shorts: kit.shorts, socks: kit.socks, boots: BOOTS[c.boots]! } });
+}
+function upCloseButton(c: Custom) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'upclose' });
+  const icon = $('closeup-open').querySelector('svg')!.cloneNode(true);
+  b.append(icon, Object.assign(document.createElement('span'), { textContent: `See ${c.name} up close` }));
+  b.addEventListener('click', () => seeUpClose(c));
+  return b;
 }
 // the close-up player stands with the squad: seen here in full detail, not yet one you can pick
 function closeUpCard() {
@@ -793,7 +811,7 @@ function closeUpCard() {
   return b;
 }
 $('closeup-open').hidden = !hasCloseUp;
-$('closeup-open').addEventListener('click', () => openCloseUp($('menu')));
+$('closeup-open').addEventListener('click', () => seeUpClose(mine[editing]!));
 $('pick-open').addEventListener('click', () => { choosing = [...team]; showPick(); menu.open('pick'); });
 $('pick-clear').addEventListener('click', () => { choosing = []; showPick(); });
 $('pick-done').addEventListener('click', () => {

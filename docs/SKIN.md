@@ -69,3 +69,17 @@ for looking at only; he is not one of the squad and the single-file build leaves
 Cost on Medium quality is roughly 470,000 triangles for one still picture (mesh, shadow pass,
 hair shells, plaits), drawn only when something changes. That suits a still close-up such as team
 selection. It is far too heavy to animate for every player in a match.
+
+## Nii's look for everyone (2nd January 2027)
+
+**In matches and on the squad screen** every player is built from Nii's shape and skin instead of the
+older light heads. `scripts/athlete.mjs` (run by `scripts/build-skin.mjs`) writes
+`src/web/three/athlete/figure.json`: the sleeveless figure, a far level of detail, the seventeen
+faces and the four expressions. `render.py` (job `{"athlete": true}`) paints `skin.jpg`.
+`src/web/three/athlete.ts` loads them after the match starts and grows the hair. The `public/faces`
+heads above are no longer loaded by the game.
+
+**Up close** works for anyone in the squad ("See ... up close" in My squad and Pick your six). It is
+the same renderer and the same figure as Nii, with the player's own face (`public/skin/faces.*`,
+the differences from Nii's head), skin tone, hair, beard, number and kit colours. Their eyebrows and
+hair are drawn by rule, not strand by strand as Nii's cornrows are.

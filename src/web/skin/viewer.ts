@@ -1,6 +1,9 @@
 // The skin and face test scene. Plain WebGL2 running the shaders in ./glsl; render.py runs the
 // same ones offline for review pictures, so what one draws the other should too.
+import * as THREE from 'three';
 import scene from './scene.json';
+import { hairStyle } from '../three/hair';
+import type { Hair } from '../three/look';
 import NOISE from './glsl/noise.glsl?raw';
 import LIGHT from './glsl/light.glsl?raw';
 import MESH from './glsl/mesh.vert?raw';
@@ -24,13 +27,41 @@ interface Meta { scale: number; lods: { lo: Lod; hi: Lod }; people: Person[] }
 type Light = (typeof scene.lights)['sun'];
 type Quality = keyof typeof scene.quality;
 // the last five are only set for the close-up test player
-type Look = (typeof scene.people)[number] & { test?: boolean; thin?: number; gloss?: number; style?: number; number?: number; kit?: string[] };
+type Look = Omit<(typeof scene.people)[number], 'test' | 'thin' | 'gloss' | 'style' | 'number' | 'kit'> & { test?: boolean; thin?: number; gloss?: number; style?: number; number?: number; kit?: string[]; trim?: string[] };
+
+/** One of the squad, to be drawn in the close-up player's detail with their own face and colours. */
+export interface Who {
+  face: number; skin: string; hair: Hair; beard: number; number: number;
+  shirt: string; second: string; shorts: string; socks: string; boots: string;
+}
+
+// how each haircut is drawn here: length of the grown hair, how coiled, waves; ropes and shapes are added on top
+const CUT: Record<Hair, { long: number; fade?: number; curl: [number, number, number] }> = {
+  'Low cut': { long: 0.0022, curl: [0.5, 0, 1500] }, 'Skin fade': { long: 0.0022, fade: 1, curl: [0.5, 0, 1500] }, Waves: { long: 0.0018, curl: [0.4, 1, 1600] },
+  Afro: { long: 0.032, curl: [1, 0, 620] }, 'Short twists': { long: 0.011, curl: [1, 0, 620] }, Dreadlocks: { long: 0.002, curl: [0.5, 0, 1500] },
+  Braids: { long: 0.0015, curl: [0.5, 0, 1500] }, 'High top': { long: 0.003, fade: 0.8, curl: [0.8, 0, 900] }, 'Tied locs': { long: 0.002, curl: [0.5, 0, 1500] }, Coils: { long: 0.013, curl: [1, 0, 760] },
+};
+const ROPES: Hair[] = ['Dreadlocks', 'Braids', 'High top', 'Tied locs'];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Where the picture goes when the game shows one player close up, without the test page's panel. */
 export interface Stage { canvas: HTMLCanvasElement; say: (text: string) => void }
 export interface CloseUp { shot: (shot: 'face' | 'body') => void; close: () => void }
+
+/** New normals for the points a face has moved, copies of one point (at seams) counting as one. */
+function renormal(at: Float32Array, normal: Float32Array, index: Uint32Array, moving: Uint32Array) {
+  const sum = new Map<string, number[]>(), mine = new Map<number, string>();
+  for (const v of moving) { const k = `${at[v * 3]!.toFixed(4)},${at[v * 3 + 1]!.toFixed(4)},${at[v * 3 + 2]!.toFixed(4)}`; mine.set(v, k); sum.set(k, [0, 0, 0]); }
+  for (let i = 0; i < index.length; i += 3) {
+    const t = [index[i]!, index[i + 1]!, index[i + 2]!];
+    if (!mine.has(t[0]!) && !mine.has(t[1]!) && !mine.has(t[2]!)) continue;
+    const p = t.map((v) => [at[v * 3]!, at[v * 3 + 1]!, at[v * 3 + 2]!] as V);
+    const n = cross(sub(p[1]!, p[0]!), sub(p[2]!, p[0]!));
+    for (const v of t) { const s = sum.get(mine.get(v) ?? ''); if (s) { s[0]! += n[0]; s[1]! += n[1]; s[2]! += n[2]; } }
+  }
+  for (const [v, k] of mine) { const s = sum.get(k)!; if (Math.hypot(...s)) normal.set(norm(s), v * 3); }
+}
 
 // ---- small matrix helpers, column major as GL wants them ----
 type V = [number, number, number];
@@ -50,7 +81,7 @@ const ortho = (r: number, near: number, far: number) => [1 / r, 0, 0, 0, 0, 1 / 
 const mul = (a: number[], b: number[]) => b.map((_, i) => { const c = Math.floor(i / 4) * 4, r = i % 4; return a[r] * b[c] + a[r + 4] * b[c + 1] + a[r + 8] * b[c + 2] + a[r + 12] * b[c + 3]; });
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 
-export async function start(stage?: Stage): Promise<CloseUp | undefined> {
+export async function start(stage?: Stage, who?: Who): Promise<CloseUp | undefined> {
   const canvas = stage?.canvas ?? $<HTMLCanvasElement>('view');
   const say = stage?.say ?? ((text: string) => { $('state').textContent = text; });
   const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: false });
@@ -68,6 +99,41 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
   const i16 = (s: Span) => new Int16Array(blob, s[0], s[1]);
   const f32 = (s: Span) => new Float32Array(blob, s[0], s[1]);
   const u32 = (s: Span) => new Uint32Array(blob, s[0], s[1]);
+
+  // ---- one of the squad: the close-up player's figure with this face, skin, hair and kit ----
+  let squad: { person: Person; look: Look; move: (at: Float32Array, normal: Float32Array) => void } | null = null;
+  if (who) {
+    const [info, moves] = await Promise.all([
+      fetch('/skin/faces.json').then((r) => r.json() as Promise<{ moving: number; eyes: number[][][] }>),
+      fetch('/skin/faces.bin.gz').then(async (r) => {
+        if (!r.ok) throw new Error('faces did not load');
+        let b = await r.arrayBuffer();
+        const first = new Uint8Array(b, 0, 2);
+        if (first[0] === 0x1f && first[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+        return b;
+      }),
+    ]);
+    const nii = meta.people.find((p) => scene.people.some((s) => s.id === p.id && 'test' in s))!;
+    const face = info.eyes[who.face] ? who.face : 0, n = info.moving;
+    const moving = new Uint32Array(moves, 0, n), delta = new Int16Array(moves, n * 4 + face * n * 6, n * 3);
+    const base = scene.people.find((s) => s.id === nii.id) as Look;
+    const cut = CUT[who.hair], own = [2, 3, 4, 5, 8, 9, 11, 12, 14, 15].includes(who.face);
+    // moustache, goatee and beard, for the beard chosen (see BEARDS) or else the face's own
+    const beard = [own ? [0.0012, 0.0016, 0] : [0, 0, 0], [0, 0, 0], [0.0009, 0.0009, 0.0009], [0.0018, 0.0045, 0], [0.0022, 0.005, 0.006]][who.beard] ?? [0, 0, 0];
+    const mix = (a: string, b: string, t: number) => '#' + hex(a).map((x, i) => Math.round((x + (hex(b)[i]! - x) * t) * 255).toString(16).padStart(2, '0')).join('');
+    const look: Look = {
+      ...base, id: 'squad', tone: who.skin, lip: mix(who.skin, '#70433e', 0.5), cut: [cut.long, beard[0]!, beard[1]!, beard[2]!],
+      fade: cut.fade ?? 0.35, curl: cut.curl, thin: 0.05, number: who.number, kit: [who.shirt, who.shorts, who.socks, who.boots], trim: [who.second, who.second],
+    };
+    const person: Person = { ...nii, id: 'squad', eyes: nii.eyes.map((e, i) => ({ ...e, c: e.c.map((x, k) => x + info.eyes[face]![i]![k]!) })), strands: undefined };
+    squad = {
+      person, look,
+      move(at, normal) {
+        moving.forEach((v, i) => { for (let k = 0; k < 3; k++) at[v * 3 + k] += delta[i * 3 + k]! * meta.scale; });
+        renormal(at, normal, u32(meta.lods.hi.body), moving);
+      },
+    };
+  }
 
   // ---- programs ----
   interface Program { p: WebGLProgram; set: (name: string, value: number | number[]) => void; attrs: Map<string, number> }
@@ -138,9 +204,11 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
     let a = meshes.get(key);
     if (!a) {
       const t = top(lod), m = person[lod], p = i16(m.position), nn = i8(m.normal), ao = u8(m.ao);
+      const at = float(t.n * 3, (i) => p[i] * meta.scale), normal = float(t.n * 3, (i) => nn[Math.floor(i / 3) * 4 + (i % 3)] / 127);
+      if (squad && person === squad.person) squad.move(at, normal);
       a = [
-        ['position', buffer(float(t.n * 3, (i) => p[i] * meta.scale)), 3],
-        ['normal', buffer(float(t.n * 3, (i) => nn[Math.floor(i / 3) * 4 + (i % 3)] / 127)), 3],
+        ['position', buffer(at), 3],
+        ['normal', buffer(normal), 3],
         ['uv', t.uv, 2], ['ao', buffer(float(t.n, (i) => ao[i] / 255)), 1],
         // a sleeveless player carries his own kit weights
         ...(m.masks ? maskBuffers(u8(m.masks), t.n) : t.masks).map((b, i): Attr => ['m' + i, b, 4]),
@@ -150,6 +218,26 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
     return a;
   }
   const strands = new Map<string, { attrs: Attr[]; draw: Draw }>();
+  // the same ropes and shapes the match figure wears, set on this head
+  if (squad && who && ROPES.includes(who.hair)) {
+    const m = squad.person.hi, p = i16(m.position), masks = u8(m.masks ?? meta.lods.hi.masks), head = squad.person.head;
+    const scalp: THREE.Vector3[] = [];
+    for (let v = 0; v < meta.lods.hi.count; v++) {
+      const y = p[v * 3 + 1]! * meta.scale;
+      if (masks[v * 16 + 7]! > 230 && y > head[1]! + 0.06) scalp.push(new THREE.Vector3(p[v * 3]! * meta.scale - head[0]!, y - head[1]!, p[v * 3 + 2]! * meta.scale - head[2]!));
+    }
+    const shape = hairStyle(who.hair, scalp);
+    if (shape) {
+      const g = shape.index ? shape.toNonIndexed() : shape;
+      const position = Float32Array.from(g.getAttribute('position').array);
+      for (let i = 0; i < position.length; i++) position[i] += head[i % 3]!;
+      strands.set('squad', {
+        attrs: [['position', buffer(position), 3], ['normal', buffer(Float32Array.from(g.getAttribute('normal').array)), 3], ['along', buffer(new Float32Array(position.length / 3).fill(0.35)), 1]],
+        draw: indexed(Uint32Array.from({ length: position.length / 3 }, (_, i) => i)),
+      });
+      squad.person.strands = {} as Person['strands'];
+    }
+  }
   function locks(person: Person) {
     if (!person.strands) return null;
     let s = strands.get(person.id);
@@ -195,7 +283,7 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
   const quad: Attr[] = [['position', buffer(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0])), 3]];
   const triangle = indexed(new Uint32Array([0, 1, 2]));
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  const look = (id: string): Look => scene.people.find((p) => p.id === id)!;
+  const look = (id: string): Look => (squad && id === 'squad' ? squad.look : scene.people.find((p) => p.id === id)!);
   const maps = new Map<string, WebGLTexture[]>();
   function bake(person: Person, lod: 'lo' | 'hi', size: number) {
     const key = person.id + size;
@@ -268,7 +356,7 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
     const g = gl!, Q = scene.quality[pane.quality], lod = Q.lod as 'lo' | 'hi';
     const lt = (scene.lights as Record<string, Light>)[state.light];
     const all = state.who < 0;
-    const shown = all ? meta.people.filter((p) => !look(p.id).test) : [meta.people[state.who]];
+    const shown = squad ? [squad.person] : all ? meta.people.filter((p) => !look(p.id).test) : [meta.people[state.who]];
     const actors = shown.map((person, i) => ({ person, place: [all ? (i - 2) * 0.66 : 0, 0, 0, state.yaw], maps: bake(person, lod, state.shot === 'body' ? Math.min(Q.map, 1024) : Q.map) }));
     const height = canvas.height, aspect = pane.w / height;
     const face = state.shot === 'face' && !all;
@@ -315,7 +403,7 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
       g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, a.maps[1]);
       const each = { ...common, uPlace: a.place, uEyeL: a.person.eyes[0].c, uEyeR: a.person.eyes[1].c };
       const use = (p: Program, more: Record<string, number | number[]>) => { g.useProgram(p.p); for (const [n, v] of Object.entries({ ...each, ...more })) p.set(n, v); };
-      use(P.skin, { uShell: 0, uAlbedo: 0, uData: 1, uSss: [s.radius, s.intensity, s.transmission, s.specular], uSssColor: s.colour, uThickness: s.thickness, uSweat: pane.sweat, uTime: state.time, uKit1: hex(kit[0]), uKit2: hex(kit[1]), uKit3: hex(kit[2]), uKit4: hex(kit[3]), uIris: hex(lk.iris),
+      use(P.skin, { uShell: 0, uAlbedo: 0, uData: 1, uSss: [s.radius, s.intensity, s.transmission, s.specular], uSssColor: s.colour, uThickness: s.thickness, uSweat: pane.sweat, uTime: state.time, uKit1: hex(kit[0]), uKit2: hex(kit[1]), uKit3: hex(kit[2]), uKit4: hex(kit[3]), uTri1: hex(lk.trim?.[0] ?? kit[2]!), uTri2: hex(lk.trim?.[1] ?? kit[3]!), uIris: hex(lk.iris),
         uStyle: lk.style ?? 0, uNumber: lk.number ?? 0, uNumberY: a.person.neck[1] - 0.19, uGloss: lk.gloss ?? 0 });
       for (const [part, d] of [[0, t.body], [1, t.eyes], [2, t.lashes]] as const) { P.skin.set('uPart', part); draw(P.skin, m, d); }
       use(P.hair, { uNoBrow: lk.style ?? 0, uPart: 3, uHair: lk.cut, uFade: lk.fade, uCurl: lk.curl, uHairColor: hex(lk.hair) });
@@ -362,7 +450,7 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
   if (stage) { redraw(); return handle; }
 
   // ---- controls ----
-  const who = $('who');
+  const picker = $('who');
   const names = [...scene.people.map((p, i) => [p.name, i] as const), ['All five', -1] as const];
   const note = () => { $('note').textContent = state.who < 0 ? 'Five original players side by side.' : `${scene.people[state.who].name}: ${scene.people[state.who].note}.`; };
   for (const [name, i] of names) {
@@ -370,11 +458,11 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
     b.addEventListener('click', () => {
       state.who = i; state.yaw = 0;
       if (i < 0) { state.shot = 'body'; $<HTMLSelectElement>('shot').value = 'body'; }
-      [...who.children].forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+      [...picker.children].forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
       note(); say('Painting…'); setTimeout(redraw, 20);
     });
     b.setAttribute('aria-pressed', String(i === state.who));
-    who.append(b);
+    picker.append(b);
   }
   $('light').append(...Object.entries(scene.lights).map(([id, l]) => new Option(l.name, id)));
   $<HTMLSelectElement>('quality').value = state.quality;
@@ -384,7 +472,7 @@ export async function start(stage?: Stage): Promise<CloseUp | undefined> {
   for (const id of ['shot', 'light', 'quality', 'compare'] as const)
     $<HTMLSelectElement>(id).addEventListener('change', (e) => {
       (state as unknown as Record<string, string>)[id] = (e.target as HTMLSelectElement).value;
-      if (id === 'shot' && state.shot === 'face' && state.who < 0) (who.children[0] as HTMLButtonElement).click();
+      if (id === 'shot' && state.shot === 'face' && state.who < 0) (picker.children[0] as HTMLButtonElement).click();
       say('Painting…'); setTimeout(redraw, 20);
     });
   const sweatName = (s: number) => (s < 0.08 ? 'Dry' : s < 0.45 ? 'Sheen' : s < 0.8 ? 'Drops' : 'Exhausted');

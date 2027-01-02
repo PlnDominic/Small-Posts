@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { athlete, FACES } from './athlete.mjs';
 
 const data = path.join(process.argv[2], 'makehuman/data');
 const read = (p) => fs.readFileSync(path.join(data, p), 'utf8');
@@ -559,6 +560,37 @@ function gameHead(person, shaped, f0) {
   console.log('game head', person.id, sizes.map((s) => s[1] / 3).join('+'), 'triangles', centre.length);
 }
 
+/**
+ * How each of the game's faces differs from the close-up player's head, on the smoothed mesh, so that
+ * anyone in the squad can be seen in the same detail. Subdivision is linear, so the differences can be
+ * smoothed by themselves.
+ */
+function squadFaces(person, shaped, own) {
+  const neckY = joint(shaped, 'neck01')[1];
+  const flat = flatten(subdivide(shaped, own, loFaces).faces);
+  const eyeVerts = ['helper-l-eye', 'helper-r-eye'].map((g) => [...new Set(groups[g].flat().map((c) => c[0]))]);
+  const eyes = [], moves = [];
+  for (const list of FACES) {
+    const d = shaped.map(() => [0, 0, 0]);
+    for (const [file, amount] of list) {
+      if (!fs.existsSync(path.join(data, 'targets', file + '.target'))) continue;
+      for (const [i, x, y, z] of target(file)) {
+        if (!d[i]) continue;
+        const w = amount * smooth(neckY + 0.2, neckY + 0.65, shaped[i][1]);
+        d[i][0] += x * w; d[i][1] += y * w; d[i][2] += z * w;
+      }
+    }
+    eyes.push(eyeVerts.map((ids) => [0, 1, 2].map((k) => +(ids.reduce((s, i) => s + d[i][k], 0) / ids.length / 10).toFixed(4))));
+    const fine = subdivide(d, own, loFaces).pos;
+    moves.push(flat.vert.map((v) => fine[v].map((x) => Math.round((x / 10) * 10000))));
+  }
+  const moving = flat.vert.map((_, i) => i).filter((i) => moves.some((m) => m[i].some((x) => x !== 0)));
+  const out = Buffer.concat([Buffer.from(Uint32Array.from(moving).buffer), ...moves.map((m) => Buffer.from(Int16Array.from(moving.flatMap((i) => m[i])).buffer))]);
+  fs.writeFileSync(new URL('../public/skin/faces.bin.gz', import.meta.url), gzipSync(out, { level: 9 }));
+  fs.writeFileSync(new URL('../public/skin/faces.json', import.meta.url), JSON.stringify({ moving: moving.length, eyes }));
+  console.log('squad faces', FACES.length, 'moving', moving.length);
+}
+
 // ---- write ----
 const chunks = [];
 let at = 0;
@@ -623,6 +655,7 @@ for (const [index, person] of PEOPLE.entries()) {
     if (person.sleeveless) out[name].masks = put(bytesOf(flat, mesh.extra));
   }
   delete out.aoLo;
+  if (person.test) squadFaces(person, shaped, own);
   // the test player is for the inspection page only: the game gets no head from it
   if (!person.test) gameHead(person, shaped, f0);
   if (person.cornrows) {
@@ -648,6 +681,17 @@ for (const [index, person] of PEOPLE.entries()) {
   out.nose = tipY;
   people.push(out);
   console.log(person.id, 'height', out.height.toFixed(2), 'eye', out.eyes[0].c.map((x) => x.toFixed(3)));
+}
+// the figure that plays the matches, from the close-up player, in the game's own rest pose
+{
+  const nii = PEOPLE.find((p) => p.id === 'nii');
+  await athlete({
+    person: nii, relaxed: morph(nii.shape),
+    // seen from further off than the test view: the mouth a touch wider and the eyes opened more
+    shape: morph([...nii.shape, ['mouth/mouth-scale-horiz-incr', 0.25], ...both('eyes/?-eye-height2-incr', 0.5)]), faces: loFaces, masks: sleeveless(), vts, skeleton, weights, target,
+    exists: (f) => fs.existsSync(path.join(data, 'targets', f + '.target')), joint, smooth, clamp, boots, lipHeight, fit: FIT.nii,
+    occlusion, normals, expressions: EXPRESSIONS, groups,
+  });
 }
 fs.writeFileSync(new URL('../public/skin/people.json', import.meta.url), JSON.stringify({ scale: 1 / ROUND, lods, people }));
 fs.writeFileSync(new URL('../public/skin/people.bin.gz', import.meta.url), gzipSync(Buffer.concat(chunks), { level: 9 }));

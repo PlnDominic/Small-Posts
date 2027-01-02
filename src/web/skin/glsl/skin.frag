@@ -14,6 +14,7 @@ uniform float uStyle;     // 0: plain kit, 1: sleeveless with blended colours an
 uniform float uNumber;
 uniform float uNumberY;
 uniform float uGloss;     // oil on the skin
+uniform vec3 uTri1; uniform vec3 uTri2; // the two colours of the triangles on the vest
 out vec4 fragColor;
 
 /* tilt a normal by the slope of a height seen across neighbouring pixels */
@@ -116,7 +117,7 @@ void main() {
       vec2 tri = floor(g), in_ = fract(g);
       float id = hash13(vec3(tri, step(in_.x, in_.y)));
       float low = smoothstep(1.40, 1.04, vRest.y);
-      if (id < low * low * 0.9) col = linear(hash13(vec3(tri.yx, 5.0 + step(in_.x, in_.y))) < 0.68 ? uKit3 : uKit4);
+      if (id < low * low * 0.9) col = linear(hash13(vec3(tri.yx, 5.0 + step(in_.x, in_.y))) < 0.68 ? uTri1 : uTri2);
       vec2 at = vec2(vRest.x, vRest.y - uNumberY);
       float d = digit(at, int(uNumber));
       float front = smoothstep(0.15, 0.4, normalize(vNormal).z);

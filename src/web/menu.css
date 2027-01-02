@@ -290,7 +290,20 @@ b.swatch { display: inline-block; min-width: 36px; height: 16px; border: 1px sol
 #menu .modes .tile[id]:hover { filter: brightness(1.12); }
 
 /* Nii up close, over the team selection */
-#closeup-open { align-self: start; margin: 0 0 8px; }
+/* see a player up close: the one lit button among the quiet ones */
+.upclose { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 10px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-text); font: italic 900 17px var(--face); text-transform: uppercase; letter-spacing: .04em; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.upclose[hidden] { display: none; }
+.upclose svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
+.upclose::after { content: '›'; margin-left: auto; font-size: 24px; }
+.upclose span { margin-left: 2px; }
+.upclose:active { transform: translateY(1px); box-shadow: 0 3px 10px rgba(0,0,0,.28); }
+.upclose:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+/* the same under each card in Pick your six, outlined so the cards stay in front */
+.pool-item { display: flex; flex-direction: column; gap: 4px; }
+.pool-item .pool-card { flex: 1; }
+.pool-item .upclose { min-height: 40px; margin: 0; padding: 0 10px; gap: 7px; font-size: 13px; background: rgba(var(--tint), .06); border: 1.5px solid var(--accent); color: var(--accent); box-shadow: none; }
+.pool-item .upclose svg { width: 17px; height: 17px; }
+.pool-item .upclose::after { font-size: 18px; }
 #closeup { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #07080c; color: #fff; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 #closeup > div { display: flex; align-items: center; gap: 10px; }
 #closeup b { margin-right: auto; font-size: 20px; text-transform: uppercase; }

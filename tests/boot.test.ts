@@ -26,7 +26,9 @@ describe('the page', () => {
     click(document.getElementById('pick-open'));
     expect(screen()).toEqual(['pick']);
     click(document.getElementById('pick-clear'));
-    for (const i of [6, 7, 8, 9, 10, 11]) click(document.getElementById('pool')!.children[i]!);
+    for (const i of [6, 7, 8, 9, 10, 11]) click(document.getElementById('pool')!.children[i]!.querySelector('.pool-card'));
+    expect(document.querySelectorAll('#pool .upclose').length).toBe(12);
+    expect(document.getElementById('closeup-open')!.textContent).toMatch(/^See .+ up close$/);
     expect((document.getElementById('pick-done') as HTMLButtonElement).disabled).toBe(false);
     click(document.getElementById('pick-done'));
     expect(screen()).toEqual(['squad']);

@@ -2,7 +2,6 @@ import { ballReturn } from './returnBall';
 import { footing } from './footing';
 import { exertion } from './exertion';
 import { sandBed } from './sand';
-import { fittedKit } from './tailoring';
 import { arenas } from './arena';
 import { CORNER_COLOURS } from '../../game/corners';
 // The 3D view. It only reads the game state; the rules live in src/game.
@@ -23,7 +22,7 @@ import { props } from './props';
 import { cascades } from './shadows';
 import { CLIPS } from './motion-data';
 import { loadHeads, addHead, type Mood } from './faces';
-import { loadCast, figure, WHO, type Cast, type Figure, type Dressing } from './cast';
+import { loadAthlete } from './athlete';
 import { parks, type Park } from './park';
 import { isTown } from './places';
 import { hdrSky } from './sky';
@@ -119,37 +118,16 @@ export function buildScene(mirrors = true) {
 
   let changed = true; // something new needs its shaders prepared
   const players: Person[] = [], looks: Custom[] = [];
-  // Editable heads are local. Load the Blender cast once for the original looks.
+  // Light heads stand in until the full figure arrives.
   const heads = loadHeads();
-  let cast: Cast | null = null, fetching = false, squadOpen = false, closeUps = true;
+  let squadOpen = false, closeUps = true;
   const swap: (((on: boolean, mood?: Mood) => void) | null)[] = [];
-  const figures: (Figure | null)[] = [], dressings: Dressing[] = [];
-  const usesCast = (c: Custom, i: number) => !plainWear && !c.build && !c.beard && !c.extra && c.boots < 5 && !fittedKit(dressings[i].team);
-  /** Put one of the Blender squad in the place of a light figure, dust and all. */
-  function stand(i: number) {
-    const p = players[i], team = wearing[i]!;
-    // The fitted kits and avatar presets use the editable player mesh.
-    if (!usesCast(looks[i], i)) return;
-    const f = figure(cast!, p, WHO.flat()[ids[team * SQUAD + playing[i]!]!]!, dressings[i]!);
-    figures[i] = f; swap[i] = f.show;
-    p.root.userData.soiled = f.soil;
-    const g = (p.root.children[0] as THREE.SkinnedMesh).geometry;
-    f.soil(g.getAttribute('dirt').array as Float32Array, g.getAttribute('position').array);
-  }
   let loading: (done: number) => void = () => {};
   let arrived: () => void = () => {};
   const onCast = (fn: () => void) => { arrived = fn; };
   /** Hear how far the players have come, 0 to 1. */
   const watchLoading = (fn: (done: number) => void) => { loading = fn; };
-  function needHeads() {
-    if (fetching || !looks.some(usesCast)) return;
-    fetching = true;
-    loading(0);
-    loadCast((done) => loading(done)).then((c) => { cast = c; players.forEach((_, i) => stand(i)); changed = true; arrived(); })
-      .catch(() => { /* The editable players already have their heads. */ })
-      .finally(() => loading(1));
-  }
-  const setSquad = (on: boolean) => { squadOpen = on; if (on) needHeads(); };
+  const setSquad = (on: boolean) => { squadOpen = on; };
   const allowCloseUps = (on: boolean) => { closeUps = on; };
   /** Replays, celebrations and the squad screen show the better heads; play does not. */
   function faces(s: State) {
@@ -228,7 +206,7 @@ export function buildScene(mirrors = true) {
     looks[i] = c;
     const out = plainWear ? STREETWEAR[i % STREETWEAR.length]! : null;
     if (out) Object.assign(kit, { shirt: out.top, trim: out.top, pattern: 'plain', shorts: out.bottom, socks: '#e9e4d8' });
-    const p = person({ ...kit, wear: out ?? undefined, skin: SKIN_TONES[c.skin], shoes: out?.shoes ?? BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: out ? undefined : c.number, name, team: crest, extra: c.extra, bib: bibbed });
+    const p = person({ ...kit, wear: out ?? undefined, skin: SKIN_TONES[c.skin], shoes: out?.shoes ?? BOOTS[c.boots], style: HAIR[c.hair], face: c.face, number: out ? undefined : c.number, name, team: crest, extra: c.extra, beard: c.beard, bib: bibbed });
     const [broad, tall] = proportions(c);
     const build = squads[as]![who]!; // tall back, lean winger
     p.root.scale.set(1.2 * build.width * broad, 1.2 * build.height * tall, 1.2 * build.width * broad);
@@ -236,21 +214,22 @@ export function buildScene(mirrors = true) {
     p.root.userData.moves = true;
     scene.add(p.root); players[i] = p;
     dirty(p, stains.get(String(ids[as * SQUAD + who])));
-    dressings[i] = {
-      ...kit, boots: BOOTS[c.boots]!,
-      skin: SKIN_TONES[c.skin]!, style: HAIR[c.hair]!, hair: '#140d09', number: c.number, name, team: crest, bib: bibbed,
-    };
-    figures[i]?.dispose(); figures[i] = null;
     kitEffects[i] = exertion(p);
-    swap[i] = addHead(p, heads, c);
-    if (cast) stand(i);
-    else if (squadOpen && usesCast(c, i)) needHeads();
+    swap[i] = p.root.userData.swap ?? addHead(p, heads, c);
     changed = true;
   }
   for (const team of [0, 1]) for (let slot = 0; slot < MAX_SIDE; slot++) dress(team, slot, seats[team * SQUAD + slot]!);
+  /** Once the game has shown itself, fetch the full figure and change everyone into it. */
+  const wearFull = () => {
+    loading(0);
+    void loadAthlete().then((ok) => {
+      if (ok) { looks.forEach((c, i) => dress(Math.floor(i / MAX_SIDE), i % MAX_SIDE, c, playing[i], wearing[i])); arrived(); }
+      loading(1);
+    });
+  };
 
   /** A new match gets a street of its own; a rematch keeps the one it had. */
-  const newMatch = (next: number) => { layPitch(); retrieval.reset(); moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); needHeads(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
+  const newMatch = (next: number) => { layPitch(); retrieval.reset(); moisture.fill(0); strain.fill(0); impact.fill(0); missed = shooter = -1; sand.reset(); puff.reset(); planted.fill(0); rebuild(next, place); loose.reset(); goalsSeen = 0; stains.clear(); players.forEach((m) => dirty(m, undefined)); };
 
   /** Both sides change shirts. */
   const setKits = (mine: Kit, theirs: Kit) => {
@@ -848,7 +827,7 @@ export function buildScene(mirrors = true) {
       m.root.visible = view.intersectsSphere(round);
     }
   }
-  return { setLean, setSwapped, setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setStreet, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
+  return { wearFull, setLean, setSwapped, setPenalty, scene, camera, shade, focusOn, light, faces, setSquad, allowCloseUps, customise, setKits, setShowcase, setNames, setClothes, setStreet, setBib, setOwn, setRoster, setSixth, setDuo, watchLoading, onCast, cull, update: (s: State, dt: number, snap = false) => { tag.visible = names; marker.visible = true; update(s, dt, snap); ringSides(); if (typeof showcase === 'number') present(showcase); else if (showcase === 'lineup') lineup(); else if (replaying && showcase === null) filmed(s); else if (s.phase === 'goal' && showcase === null) celebrate(s); if (s.phase !== 'goal' || replaying) since = clock; }, setReplay, newMatch, resetProps: () => loose.reset(), heading, setAngle, setReplayView, setAspect, setBall, setZoom, setWeather, setPark, goalOff, reflectors };
 }
 
 /** Returns null when the phone cannot do WebGL; the caller then draws flat. */
@@ -948,6 +927,7 @@ export function createView3D(canvas: HTMLCanvasElement) {
   }
   world.onCast(() => { shadowsDirty = true; renderer.compileAsync?.(world.scene, world.camera).catch(() => {}); });
   setStep(step);
+  world.wearFull();
 
   return {
     setBall: world.setBall,

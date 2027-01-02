@@ -34,20 +34,42 @@ def put(prog, **u):
             if v.size == 16: m.write(v.T.tobytes())
             else: m.value = tuple(float(x) for x in v.ravel())
 
+def with_face(pos, normal, face, index):
+    """One of the game's faces on the close-up player's smoothed head (public/skin/faces.*), normals redone."""
+    info = json.load(open(os.path.join(repo, 'public/skin/faces.json')))
+    raw = gzip.decompress(open(os.path.join(repo, 'public/skin/faces.bin.gz'), 'rb').read())
+    n = info['moving']
+    moving = np.frombuffer(raw, 'u4', n)
+    pos[moving] += np.frombuffer(raw, 'i2', n * 3, n * 4 + face * n * 6).reshape(n, 3) * meta['scale']
+    _, same = np.unique(np.round(pos, 4), axis=0, return_inverse=True)
+    t = same.reshape(-1)[index.reshape(-1, 3)]
+    f = np.cross(pos[index[1::3]] - pos[index[0::3]], pos[index[2::3]] - pos[index[0::3]])
+    total = np.zeros((same.max() + 1, 3))
+    for k in range(3): np.add.at(total, t[:, k], f)
+    fresh = total[same.reshape(-1)]; fresh /= np.maximum(np.linalg.norm(fresh, axis=1, keepdims=True), 1e-12)
+    ok = moving[np.linalg.norm(total[same.reshape(-1)[moving]], axis=1) > 0]
+    normal[ok] = fresh[ok]
+    return [[e[k] + info['eyes'][face][i][k] for k in range(3)] for i, e in enumerate([x['c'] for x in people['nii']['eyes']])]
+
 class Person:
-    def __init__(self, pid, lod):
-        self.meta, self.look = people[pid], looks[pid]
+    def __init__(self, pid, lod, face=None, change=None):
+        self.meta, self.look = people[pid], dict(looks[pid], **(change or {}))
         L, m = meta['lods'][lod], self.meta[lod]
         n = L['count']
         f32 = lambda a: ctx.buffer(np.ascontiguousarray(a, 'f4').tobytes())
         masks = arr(m.get('masks', L['masks']), 'u1').reshape(n, 16) / 255
-        self.parts = [(f32(arr(m['position'], 'i2').reshape(n, 3) * meta['scale']), '3f', 'position'),
-                      (f32(arr(m['normal'], 'i1').reshape(n, 4)[:, :3] / 127), '3f', 'normal'),
+        position = arr(m['position'], 'i2').reshape(n, 3) * meta['scale']
+        normal = arr(m['normal'], 'i1').reshape(n, 4)[:, :3] / 127
+        if face is not None:
+            eyes = with_face(position, normal, face, arr(L['body'], 'u4'))
+            self.meta = dict(self.meta, eyes=[dict(e, c=c) for e, c in zip(self.meta['eyes'], eyes)])
+        self.parts = [(f32(position), '3f', 'position'),
+                      (f32(normal), '3f', 'normal'),
                       (f32(arr(L['uv'], 'f4').reshape(n, 2)), '2f', 'uv'), (f32(arr(m['ao'], 'u1') / 255), '1f', 'ao'),
                       *[(f32(masks[:, i * 4:i * 4 + 4]), '4f', f'm{i}') for i in range(4)]]
         self.ibo = {k: ctx.buffer(arr(L[k], 'u4').tobytes()) for k in ('body', 'eyes', 'lashes')}
         self.strands = None
-        if 'strands' in self.meta:
+        if 'strands' in self.meta and face is None:
             s = self.meta['strands']
             self.strands = ([(ctx.buffer(arr(s['position'], 'f4').tobytes()), '3f', 'position'), (ctx.buffer(arr(s['normal'], 'f4').tobytes()), '3f', 'normal'),
                              (ctx.buffer(arr(s['along'], 'f4').tobytes()), '1f', 'along')], ctx.buffer(arr(s['index'], 'u4').tobytes()))
@@ -111,9 +133,9 @@ def render(job):
     actors = []
     for a in job['people']:
         lod, size = Q['lod'], Q['map']
-        key = (a['id'], lod, size)
+        key = (a['id'], lod, size, a.get('face'), json.dumps(a.get('look')))
         if key not in baked:
-            person = Person(a['id'], lod); baked[key] = (person, bake(person, size))
+            person = Person(a['id'], lod, a.get('face'), a.get('look')); baked[key] = (person, bake(person, size))
         actors.append((a, *baked[key]))
     ssize = Q['shadow'] or 4
     stex = ctx.depth_texture((ssize, ssize)); stex.compare_func = ''; stex.filter = (moderngl.NEAREST, moderngl.NEAREST)
@@ -142,7 +164,7 @@ def render(job):
         u = dict(common, uPlace=place(a), uEyeL=pm['eyes'][0]['c'], uEyeR=pm['eyes'][1]['c'])
         p = P['skin']
         put(p, **u, uShell=0.0, uAlbedo=0, uData=1, uSss=(s['radius'], s['intensity'], s['transmission'], s['specular']), uSssColor=s['colour'], uThickness=s['thickness'],
-            uSweat=sw, uTime=job.get('time', 3.0), uKit1=hexc(kit[0]), uKit2=hexc(kit[1]), uKit3=hexc(kit[2]), uKit4=hexc(kit[3]), uIris=hexc(lk['iris']),
+            uSweat=sw, uTime=job.get('time', 3.0), uKit1=hexc(kit[0]), uKit2=hexc(kit[1]), uKit3=hexc(kit[2]), uKit4=hexc(kit[3]), uTri1=hexc(kit[2]), uTri2=hexc(kit[3]), uIris=hexc(lk['iris']),
             uStyle=float(lk.get('style', 0)), uNumber=float(lk.get('number', 0)), uNumberY=pm['neck'][1] - 0.19, uGloss=float(lk.get('gloss', 0)))
         for part, ib in ((0.0, 'body'), (1.0, 'eyes'), (2.0, 'lashes')):
             put(p, uPart=part); person.va(p, ib).render()
@@ -170,6 +192,12 @@ for sheet in json.load(open(jobs_file)):
         for pid in sheet['game']:
             albedo = bake(Person(pid, 'hi'), 1024, 1.0)[0]
             Image.frombytes('RGBA', (1024, 1024), albedo.read()).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB').save(os.path.join(repo, 'public', 'faces', pid + '.jpg'), quality=82)
+        continue
+    if 'athlete' in sheet:       # the skin everyone plays in: the close-up player's, bare of beard, tinted in the game
+        person = Person('nii', 'lo')
+        person.look = dict(person.look, cut=[0, 0, 0, 0], thin=0.0, marks=[person.look['marks'][0], 0.0, 0.0, person.look['marks'][3]])
+        albedo = bake(person, 2048, 1.0)[0]
+        Image.frombytes('RGBA', (2048, 2048), albedo.read()).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB').save(os.path.join(repo, 'src/web/three/athlete/skin.jpg'), quality=86)
         continue
     if 'maps' in sheet:          # write one player's texture maps out as pictures
         for pid in sheet['maps']:
