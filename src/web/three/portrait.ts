@@ -116,10 +116,10 @@ export function sculpt(look: Custom, lightweight = false) {
     const z=front?depth(x,y):(section(y,2)+section(y,3))/2-(section(y,2)-section(y,3))*.5*abs(cos(a));
     const dx=abs(x)-eye, dy=y-eyeY;
     const orbit=front?gauss(dx/21)*gauss(dy/13):0;
-    const side=front?gauss((abs(x)-10)/5)*gauss((y-5)/21):0;
+    const side=front?gauss((abs(x)-10)/7)*gauss((y-5)/23):0;
     const lowerLid = front ? gauss(dx/15)*gauss((dy+7-.009*dx*dx)/1.9) : 0;
     const philtrum = front ? gauss(x/3)*gauss((y-mouthY-10)/5) : 0;
-    const shade = 1-.11*lowerLid-.09*philtrum-.27*orbit-.12*side-.2*gauss((y+23)/4)*gauss(x/19)-.24*gauss((y+55)/4)*gauss(x/18);
+    const shade = 1-.11*lowerLid-.09*philtrum-.2*orbit-.07*side-.3*gauss((y+22)/3.5)*gauss((abs(x)-9*nose)/6)-.16*gauss((y+24)/4)*gauss(x/19)-.24*gauss((y+55)/4)*gauss(x/18);
     const tone=skin.clone().multiplyScalar(shade*(1+.035*(noise(pos.length)-.5)));
     if (front) {
       tone.lerp(colour('#cb7050'),.055*gauss((abs(x)-43)/18)*gauss((y+2)/14));
@@ -131,7 +131,7 @@ export function sculpt(look: Custom, lightweight = false) {
       const grown = look.beard === 1 ? 0 : look.beard === 2 ? line*.6 : look.beard === 3 ? chin : look.beard === 4 ? line : stubble;
       tone.lerp(ink,grown*(.91+.09*noise(pos.length)));
     }
-    const fade = smooth(y-hairline(a), -1, 2+20*smooth(abs(a),.8,1.6));
+    const fade = smooth(y-hairline(a)+5*(noise(pos.length+7)-.5), -5, 5+20*smooth(abs(a),.8,1.6));
     point(x,y,z,tone.lerp(black,fade*.98));
   });
   // A short neck insert bridges the moving jaw to the skinned collar below.
@@ -143,11 +143,11 @@ export function sculpt(look: Custom, lightweight = false) {
     // Helix, recessed concha and inner fold.
     grid(24,8,(u,v)=>{
       const a=u*PI*2, r=.005+.995*v;
-      const y=3+24*cos(a)*r, x=side*(74+12*sin(a)*r+3*cos(a)*r);
+      const y=3+21*cos(a)*r, x=side*(72+8*sin(a)*r+2*cos(a)*r);
       const rim=gauss((r-.81)/.15), fold=gauss((r-.49)/.12);
       point(x,y,8+7*rim+4*fold-3*r+4*sin(a)*r,skin.clone().multiplyScalar(.45+.62*rim+.41*fold));
     },side<0);
-    oval(side*73,2,3,11,22,6,skin);
+    oval(side*71,2,3,8,19,6,skin);
     // Nostrils and lower alar rim.
     grid(12,3,(u,v)=>{
       const x=side*(5+12*u)*nose, y=-19+2.4*sin(u*PI)+3.5*(v-.5)*sin(PI*u);
@@ -155,21 +155,21 @@ export function sculpt(look: Custom, lightweight = false) {
     },side<0);
     // The almond-shaped eye closes along the lower lid when blinking.
     function lid(t:number) {
-      const x=side*(eye+t*eyeWidth), w=pow(max(.0001,1-t*t),.67);
+      const x=side*(eye+t*eyeWidth*.86), w=pow(max(.0001,1-t*t),.67);
       const centre=eyeY+t*tilt;
-      return {x,w,low:centre-3.6*w,high:centre+lidHeight*w};
+      return {x,w,low:centre-3*w,high:centre+lidHeight*.76*w};
     }
     grid(24,8,(u,v)=>{
       const t=u*2-1,{x,w,low,high}=lid(t), y=low+(high-low)*v;
       const z=depth(x,y)+1.05+w*(1.45+1.3*sin(PI*v));
-      const pale=colour('#f6eae3').multiplyScalar((.47+.35*sin(PI*v))*(.58+.42*w)*(1-.28*v*v));
-      point(x,y,z,pale,low-y, .5+(x-side*eye)/37,.5+(y-eyeY-.5)/37);
+      const pale=colour('#e9dcd3').multiplyScalar((.46+.33*sin(PI*v))*(.55+.45*w)*(1-.42*v*v));
+      point(x,y,z,pale,low-y, .5+(x-side*eye)/31,.5+(y-eyeY-.5)/31);
     },side<0);
     for (const upper of [false,true]) {
       grid(24,5,(u,v)=>{
         const {x,w,low,high}=lid(2*u-1);
         const y=(upper?high:low)+(upper?1:-1)*v*(upper?8:5)*w;
-        const shadow=upper?[.02,.08,.64,.83,.44,.95]:[.32,.71,.86,.91,.99,1];
+        const shadow=upper?[.02,.16,.74,.9,.72,.98]:[.5,.8,.9,.95,.99,1];
         point(x,y,depth(x,y)+(1.21+w*1.45)*(1-v*v)+.55*sin(v*PI)*w,
           skin.clone().multiplyScalar(shadow[Math.round(v*5)]),upper?(low-high)*(1-v):0);
       },upper?side<0:side>0);
@@ -208,20 +208,31 @@ export function sculpt(look: Custom, lightweight = false) {
     });
   }
   // Textured scalp cap. The outline follows the temples and dips behind the ears.
-  const lift=style==='Afro'?34:curly?21:4;
+  const lift=style==='Afro'?34:curly?21:style==='Short twists'?9:4;
   grid(lightweight?32:64,lightweight?9:16,(u,v)=>{
     const a=(u-.5)*PI*2,h=hairline(a), y=h+(129.97-h)*v;
-    const k=1+lift*.008*(1-v*v)+(.009*noise(pos.length));
+    const k=1+lift*.008*(1-v*v)+(curly?.05*noise(pos.length)*smooth(v,0,.15):.009*noise(pos.length));
     const x=width(y)*sin(a), z=cos(a)>0?depth(x,y):(section(y,2)+section(y,3))/2+(section(y,2)-section(y,3))*.5*cos(a);
     point(x*k,y+lift*(2*v-v*v),z*k,blend(black,hair,noise(pos.length)),0,.02+u*.96,.012+v*.24);
   });
   if (curly && !lightweight) {
-    for(let i=0;i<510;i++){
-      const a=i*2.39996+.28*noise(i+11), t=(i+.5)/510;
-      const y=hairline(a)+5+(124-hairline(a))*t;
+    for(let i=0;i<1000;i++){
+      const a=i*2.39996+.5*noise(i+11), t=(i+.5)/1000;
+      const y=hairline(a)+1.5+(127-hairline(a))*t;
       const x=width(y)*sin(a), z=cos(a)>0?depth(x,y):(section(y,2)+section(y,3))/2+(section(y,2)-section(y,3))*.5*cos(a);
-      const k=1+lift*.008*(1-t*t), r=5.5+noise(i)*5;
-      oval(x*k,y+lift*(2*t-t*t)+3*noise(i+14),z*k,r,r*.95,r,blend(black,hair,noise(i+10)),6);
+      // the edge curls are the smallest, so the hairline reads as hair and not as a rim
+      const k=1.012+lift*.008*(1-t*t), r=(2.6+noise(i)*2.6)*(.6+.4*smooth(t,0,.14));
+      oval(x*k,y+lift*(2*t-t*t)+2*noise(i+14),z*k,r,r,r,blend(black,hair,.4+.9*noise(i+10)),4);
+    }
+  }
+  if (style === 'Short twists') { // grown from this head, so they sit on it: short strands leaning out from the scalp
+    const n=lightweight?80:520; // in play the head is small: few, larger strands
+    for(let i=0;i<n;i++){
+      const a=i*2.39996+.5*noise(i+3), t=(i+.5)/n;
+      const y=hairline(a)+3+(126-hairline(a))*t;
+      const x=width(y)*sin(a), z=cos(a)>0?depth(x,y):(section(y,2)+section(y,3))/2+(section(y,2)-section(y,3))*.5*cos(a);
+      const k=1.035+lift*.008*(1-t*t), r=(lightweight?6.5:3)+noise(i)*1.6;
+      oval(x*k,y+lift*(2*t-t*t)+2+2*noise(i+14),z*k,r,r*1.7,r,blend(black,hair,.3+.9*noise(i+10)),4);
     }
   }
   if (look.extra === 1 || look.extra === 5) { // a sweat band round the head, under the hairline at the front

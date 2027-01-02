@@ -27,19 +27,20 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
     }
   } else if (style === 'Tied locs') {
     place(new THREE.SphereGeometry(.081, 16, 10).scale(1, .77, 1.16), new THREE.Vector3(centre.x, centre.y - .027, centre.z));
-    const knot = new THREE.Vector3(centre.x, box.max.y - 0.003, centre.z - size.z * 0.31);
+    const knot = new THREE.Vector3(centre.x, box.max.y - 0.016, centre.z - size.z * 0.31);
     for (let i = 0; i < 18; i++) {
       const a = i * Math.PI / 9, x = Math.sin(a), z = Math.cos(a);
       const path = new THREE.CatmullRomCurve3([
         new THREE.Vector3(centre.x + x * size.x * 0.45, centre.y - .028, centre.z + z * size.z * 0.43),
         new THREE.Vector3(centre.x + x * size.x * 0.34, box.max.y - 0.025, centre.z + z * size.z * 0.29),
         knot.clone().add(new THREE.Vector3(x * 0.021, 0, z * 0.021)),
-        knot.clone().add(new THREE.Vector3(x * 0.04, 0.035 + rand(i) * 0.018, z * 0.04)),
-        knot.clone().add(new THREE.Vector3(x * 0.061, 0.018, z * 0.061 - 0.018)),
+        knot.clone().add(new THREE.Vector3(x * 0.032, 0.02 + rand(i) * 0.012, z * 0.032)),
+        knot.clone().add(new THREE.Vector3(x * 0.048, 0.006, z * 0.048 - 0.014)),
       ]);
-      parts.push(new THREE.TubeGeometry(path, 10, 0.009, 5));
+      parts.push(new THREE.TubeGeometry(path, 10, 0.0062, 5));
     }
-    place(new THREE.IcosahedronGeometry(0.042, 1), knot.clone().setY(knot.y + 0.028));
+    for (let i = 0; i < 40; i++) { const a = i * 2.4, t = (i + 0.5) / 40, r = Math.sqrt(1 - t * t);
+      place(new THREE.IcosahedronGeometry(0.008 + rand(i) * 0.004, 0), knot.clone().add(new THREE.Vector3(Math.cos(a) * r * 0.026, 0.006 + t * 0.022, Math.sin(a) * r * 0.026))); }
   } else if (style === 'Coils') {
     // Distribute curls over an ellipsoid instead of relying on vertex density at each LOD.
     for (let i = 0; i < 108; i++) {
@@ -88,7 +89,7 @@ export function hairStyle(style: Hair, scalp: THREE.Vector3[]): THREE.BufferGeom
         new THREE.Vector3(.045*u, .018, -.097+.018*drop),
         new THREE.Vector3(.04*u, -.04, -.078+.012*drop),
       ]);
-      parts.push(new THREE.TubeGeometry(path, 20, .0058, 6));
+      parts.push(new THREE.TubeGeometry(path, 20, .0046, 6).translate(0, -.003, 0));
     }
   }
   const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g));

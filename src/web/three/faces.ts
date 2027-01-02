@@ -60,7 +60,7 @@ export function addHead(person: Person, heads: Heads, look: Custom): (on: boolea
   head.castShadow = head.receiveShadow = true;
   const style = HAIR[look.hair];
   const hair = person.bones.head.children.find(child => child instanceof THREE.Mesh);
-  if (hair && (style === 'Coils' || style === 'Afro')) hair.visible = false;
+  if (hair && (style === 'Coils' || style === 'Afro' || style === 'Short twists')) hair.visible = false;
   person.bones.head.add(head);
   g.setIndex(cut);
   g.setAttribute('position', neck);
