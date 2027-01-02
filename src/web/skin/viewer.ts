@@ -18,12 +18,14 @@ type Span = [number, number];
 interface Mesh { position: Span; normal: Span; ao: Span }
 interface Lod { count: number; uv: Span; source: Span; masks: Span; body: Span; eyes: Span; lashes: Span }
 interface Person {
-  id: string; lo: Mesh; hi: Mesh; eyes: { c: number[] }[]; head: number[]; lip: number[]; nose: number[];
+  id: string; lo: Mesh & { masks?: Span }; hi: Mesh & { masks?: Span }; eyes: { c: number[] }[]; head: number[]; neck: number[]; lip: number[]; nose: number[];
   strands?: { position: Span; normal: Span; along: Span; index: Span };
 }
 interface Meta { scale: number; lods: { lo: Lod; hi: Lod }; people: Person[] }
 type Light = (typeof scene.lights)['sun'];
 type Quality = keyof typeof scene.quality;
+// the last five are only set for the close-up test player
+type Look = (typeof scene.people)[number] & { test?: boolean; thin?: number; gloss?: number; style?: number; number?: number; kit?: string[] };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
@@ -114,9 +116,10 @@ async function start() {
   const indexed = (data: Uint32Array): Draw => { gl.bindVertexArray(null); return { ibo: buffer(data, gl.ELEMENT_ARRAY_BUFFER), count: data.length }; };
   const float = (n: number, f: (i: number) => number) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = f(i); return a; };
 
+  const maskBuffers = (m: ArrayLike<number>, n: number) => [0, 1, 2, 3].map((k) => buffer(float(n * 4, (i) => m[Math.floor(i / 4) * 16 + k * 4 + (i % 4)] / 255)));
   const topology = (lod: 'lo' | 'hi') => {
     const L = meta.lods[lod], n = L.count, m = u8(L.masks), body = u32(L.body);
-    const masks = [0, 1, 2, 3].map((k) => buffer(float(n * 4, (i) => m[Math.floor(i / 4) * 16 + k * 4 + (i % 4)] / 255)));
+    const masks = maskBuffers(m, n);
     // only triangles that can grow hair go through the shells: brows, scalp, beard
     const hairy = (v: number) => m[v * 16 + 6] > 20 || m[v * 16 + 7] > 20 || m[v * 16 + 8] > 20 || m[v * 16 + 9] > 20 || m[v * 16 + 10] > 20;
     const some: number[] = [];
@@ -136,7 +139,8 @@ async function start() {
         ['position', buffer(float(t.n * 3, (i) => p[i] * meta.scale)), 3],
         ['normal', buffer(float(t.n * 3, (i) => nn[Math.floor(i / 3) * 4 + (i % 3)] / 127)), 3],
         ['uv', t.uv, 2], ['ao', buffer(float(t.n, (i) => ao[i] / 255)), 1],
-        ...t.masks.map((b, i): Attr => ['m' + i, b, 4]),
+        // a sleeveless player carries his own kit weights
+        ...(m.masks ? maskBuffers(u8(m.masks), t.n) : t.masks).map((b, i): Attr => ['m' + i, b, 4]),
       ];
       meshes.set(key, a);
     }
@@ -188,7 +192,7 @@ async function start() {
   const quad: Attr[] = [['position', buffer(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0])), 3]];
   const triangle = indexed(new Uint32Array([0, 1, 2]));
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  const look = (id: string) => scene.people.find((p) => p.id === id)!;
+  const look = (id: string): Look => scene.people.find((p) => p.id === id)!;
   const maps = new Map<string, WebGLTexture[]>();
   function bake(person: Person, lod: 'lo' | 'hi', size: number) {
     const key = person.id + size;
@@ -205,7 +209,7 @@ async function start() {
       g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
       const p = P.bake;
       g.useProgram(p.p);
-      for (const [n, v] of Object.entries({ uBake: 1, uPart: 0, uShell: 0, uPlace: [0, 0, 0, 0], uViewProj: identity, uLightViewProj: identity, uMap: which, uTone: hex(lk.tone), uLipTone: hex(lk.lip), uMarks: lk.marks, uSeed: lk.seed, uEyeL: person.eyes[0].c, uLip: person.lip, uNose: person.nose, uCut: lk.cut, uPainted: 0 })) p.set(n, v);
+      for (const [n, v] of Object.entries({ uBake: 1, uPart: 0, uShell: 0, uPlace: [0, 0, 0, 0], uViewProj: identity, uLightViewProj: identity, uMap: which, uTone: hex(lk.tone), uLipTone: hex(lk.lip), uThin: lk.thin ?? 0, uMarks: lk.marks, uSeed: lk.seed, uEyeL: person.eyes[0].c, uLip: person.lip, uNose: person.nose, uCut: lk.cut, uPainted: 0 })) p.set(n, v);
       draw(p, mesh(person, lod), top(lod).body);
       draw(p, mesh(person, lod), top(lod).eyes);
       g.deleteFramebuffer(f);
@@ -246,7 +250,8 @@ async function start() {
   }
 
   // ---- what is on screen ----
-  const state = { who: 0, shot: 'face', light: 'sun', quality: (Math.min(screen.width, screen.height) < 500 ? 'medium' : 'high') as Quality, compare: 'none', sweat: 0, yaw: 0, time: 0 };
+  const star = Math.max(0, scene.people.findIndex((p) => 'test' in p));
+  const state = { who: star, shot: 'face', light: 'arena', quality: (Math.min(screen.width, screen.height) < 500 ? 'medium' : 'high') as Quality, compare: 'none', sweat: 0.72, yaw: 0, time: 0 };
 
   interface Pane { x: number; w: number; quality: Quality; sweat: number; tag: string }
   function panes(): Pane[] {
@@ -260,7 +265,7 @@ async function start() {
     const g = gl!, Q = scene.quality[pane.quality], lod = Q.lod as 'lo' | 'hi';
     const lt = (scene.lights as Record<string, Light>)[state.light];
     const all = state.who < 0;
-    const shown = all ? meta.people : [meta.people[state.who]];
+    const shown = all ? meta.people.filter((p) => !look(p.id).test) : [meta.people[state.who]];
     const actors = shown.map((person, i) => ({ person, place: [all ? (i - 2) * 0.66 : 0, 0, 0, state.yaw], maps: bake(person, lod, state.shot === 'body' ? Math.min(Q.map, 1024) : Q.map) }));
     const height = canvas.height, aspect = pane.w / height;
     const face = state.shot === 'face' && !all;
@@ -297,16 +302,18 @@ async function start() {
       uFill1Dir: norm(lt.fill1[0] as number[]), uFill1Color: lt.fill1[1] as number[], uFill2Dir: norm(lt.fill2[0] as number[]), uFill2Color: lt.fill2[1] as number[],
       uExposure: lt.exposure, uShadowMap: 2, uShadowTexel: 1 / Math.max(1, shadowSize), uShadows: Q.shadow ? 1 : 0, uHigh: Q.high, uBake: 0,
     };
-    const s = scene.sss, kit = scene.kit;
+    const s = scene.sss;
     const shells = state.shot === 'body' ? Math.min(Q.shells, 8) : Q.shells;
     for (const a of actors) {
       const lk = look(a.person.id), t = top(lod), m = mesh(a.person, lod);
+      const kit = lk.kit ?? scene.kit;
       if (shadowTex) { g.activeTexture(g.TEXTURE2); g.bindTexture(g.TEXTURE_2D, shadowTex); }
       g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, a.maps[0]);
       g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, a.maps[1]);
       const each = { ...common, uPlace: a.place, uEyeL: a.person.eyes[0].c, uEyeR: a.person.eyes[1].c };
       const use = (p: Program, more: Record<string, number | number[]>) => { g.useProgram(p.p); for (const [n, v] of Object.entries({ ...each, ...more })) p.set(n, v); };
-      use(P.skin, { uShell: 0, uAlbedo: 0, uData: 1, uSss: [s.radius, s.intensity, s.transmission, s.specular], uSssColor: s.colour, uThickness: s.thickness, uSweat: pane.sweat, uTime: state.time, uKit1: hex(kit[0]), uKit2: hex(kit[1]), uKit3: hex(kit[2]), uKit4: hex(kit[3]), uIris: hex(lk.iris) });
+      use(P.skin, { uShell: 0, uAlbedo: 0, uData: 1, uSss: [s.radius, s.intensity, s.transmission, s.specular], uSssColor: s.colour, uThickness: s.thickness, uSweat: pane.sweat, uTime: state.time, uKit1: hex(kit[0]), uKit2: hex(kit[1]), uKit3: hex(kit[2]), uKit4: hex(kit[3]), uIris: hex(lk.iris),
+        uStyle: lk.style ?? 0, uNumber: lk.number ?? 0, uNumberY: a.person.neck[1] - 0.19, uGloss: lk.gloss ?? 0 });
       for (const [part, d] of [[0, t.body], [1, t.eyes], [2, t.lashes]] as const) { P.skin.set('uPart', part); draw(P.skin, m, d); }
       use(P.hair, { uPart: 3, uHair: lk.cut, uFade: lk.fade, uCurl: lk.curl, uHairColor: hex(lk.hair) });
       gl!.enable(gl!.BLEND); gl!.blendFuncSeparate(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA, gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
@@ -350,6 +357,9 @@ async function start() {
   }
   $('light').append(...Object.entries(scene.lights).map(([id, l]) => new Option(l.name, id)));
   $<HTMLSelectElement>('quality').value = state.quality;
+  $<HTMLSelectElement>('light').value = state.light;
+  $<HTMLInputElement>('sweat').value = String(state.sweat);
+  $('sweat-name').textContent = 'Drops';
   for (const id of ['shot', 'light', 'quality', 'compare'] as const)
     $<HTMLSelectElement>(id).addEventListener('change', (e) => {
       (state as unknown as Record<string, string>)[id] = (e.target as HTMLSelectElement).value;

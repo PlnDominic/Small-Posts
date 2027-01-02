@@ -10,6 +10,10 @@ uniform float uSweat;     // 0 dry .. 1 exhausted
 uniform float uTime;
 uniform vec3 uKit1; uniform vec3 uKit2; uniform vec3 uKit3; uniform vec3 uKit4;
 uniform vec3 uEyeL; uniform vec3 uEyeR; uniform vec3 uIris;
+uniform float uStyle;     // 0: plain kit, 1: sleeveless with blended colours and a number
+uniform float uNumber;
+uniform float uNumberY;
+uniform float uGloss;     // oil on the skin
 out vec4 fragColor;
 
 /* tilt a normal by the slope of a height seen across neighbouring pixels */
@@ -36,6 +40,20 @@ vec2 beads(vec3 p, float scale, float share) {
     if (k < 1.0) best = vec2(1.0, sqrt(1.0 - k * k) * r);
   }
   return best;
+}
+
+/* a rounded digit built of seven bars: distance to the nearest lit one */
+float digit(vec2 p, int n) {
+  int lit[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
+  float d = 1.0;
+  for (int i = 0; i < 7; i++) {
+    if ((lit[n] & (1 << i)) == 0) continue;
+    vec2 c = i == 0 ? vec2(0.0, 1.0) : i == 1 ? vec2(1.0, 0.5) : i == 2 ? vec2(1.0, -0.5) : i == 3 ? vec2(0.0, -1.0) : i == 4 ? vec2(-1.0, -0.5) : i == 5 ? vec2(-1.0, 0.5) : vec2(0.0);
+    vec2 h = i == 0 || i == 3 || i == 6 ? vec2(1.0, 0.0) : vec2(0.0, 0.5);
+    vec2 a = (p / vec2(0.026, 0.044)) - c;
+    d = min(d, length((a - clamp(a, -h, h)) * vec2(0.026, 0.044)));
+  }
+  return d;
 }
 
 void main() {
@@ -74,15 +92,38 @@ void main() {
   if (cloth > 0.5) {
     vec3 col = boot > 0.5 ? uKit4 : shorts > 0.5 ? uKit2 : jersey > 0.5 ? uKit1 : uKit3;
     col = linear(col);
+    if (uStyle > 0.5 && jersey > 0.5) {
+      // a printed mosaic of small triangles, thick at the hem and thinning upward, with no band or stripe
+      vec2 g = vec2(vRest.x + 0.35 * vRest.z, vRest.y) / vec2(0.034, 0.030);
+      g.x += 0.5 * floor(g.y);
+      vec2 tri = floor(g), in_ = fract(g);
+      float id = hash13(vec3(tri, step(in_.x, in_.y)));
+      float low = smoothstep(1.40, 1.04, vRest.y);
+      if (id < low * low * 0.9) col = linear(hash13(vec3(tri.yx, 5.0 + step(in_.x, in_.y))) < 0.68 ? uKit3 : uKit4);
+      vec2 at = vec2(vRest.x, vRest.y - uNumberY);
+      float d = digit(at, int(uNumber));
+      float front = smoothstep(0.15, 0.4, normalize(vNormal).z);
+      col = mix(col, linear(uKit2), front * smoothstep(0.0125, 0.0118, d));
+      col = mix(col, linear(vec3(0.94, 0.92, 0.87)), front * smoothstep(0.0095, 0.0088, d));
+    }
     float weave = vnoise(vRest * 900.0);
     col *= 0.9 + 0.2 * weave;
     // the neck and sleeve edges, stitched in the second colour
     col = mix(col, linear(uKit2), jersey * step(vM3.x, 0.62));
+    // the little holes of match cloth
+    float holes = 0.0;
+    if (uStyle > 0.5 && jersey + shorts > 0.5) {
+      vec2 g = vec2(vRest.x + vRest.z, vRest.y) * 300.0;
+      g.x += step(0.5, fract(g.y * 0.5)) * 0.5;
+      float size = fwidth(g.x) + fwidth(g.y);
+      holes = smoothstep(0.34, 0.16, length(fract(g) - 0.5)) * (1.0 - smoothstep(0.35, 0.9, size));
+      col *= 1.0 - holes * 0.45;
+    }
     float damp = smoothstep(0.35, 0.9, uSweat) * jersey * smoothstep(0.45, 0.65, fbm(vRest * 9.0) + 0.3 * smoothstep(0.06, 0.0, abs(vRest.x)) + 0.25 * smoothstep(1.25, 1.45, vRest.y));
     col *= 1.0 - damp * 0.35;
     vec3 N = boot > 0.5 ? Ng : bump(Ng, fbm(vRest * 26.0), 0.006);
     float nl = max(dot(N, L), 0.0), sh = shadowAt(vShadow, nl);
-    float r = boot > 0.5 ? 0.35 : 0.85;
+    float r = boot > 0.5 ? 0.35 : mix(0.85, 0.6, uStyle);
     vec3 hdr = col * (uSunColor * nl * sh + mix(uGround, uSky, N.y * 0.5 + 0.5) * ao + uFill1Color * max(dot(N, uFill1Dir), 0.0) + uFill2Color * max(dot(N, uFill2Dir), 0.0));
     hdr += uSunColor * ggx(N, V, L, r, 0.03) * sh * 0.5;
     fragColor = vec4(finish(hdr), 1.0); return;
@@ -132,6 +173,12 @@ void main() {
     albedo *= 1.0 - film * 0.07;
   }
 
+  // the partings between plaits are matt, or a rim light turns them silver
+  specMask *= 1.0 - vM1.w * 0.8 * step(0.001, uGloss);
+  rough = mix(rough, 0.8, vM1.w * step(0.001, uGloss));
+  rough *= 1.0 - uGloss * 0.24;
+  specMask *= 1.0 + uGloss * 0.25;
+
   // ---- light: red travels furthest under the skin, so it sees a softer surface ----
   float sss = uSss.y * uHigh;
   vec3 wrap = vec3(0.42, 0.20, 0.10) * uSss.x * uSss.y;
@@ -159,6 +206,7 @@ void main() {
   spec += uFill1Color * ggx(Nd, V, uFill1Dir, rough, f0) + uFill2Color * ggx(Nd, V, uFill2Dir, rough, f0);
   float fres = pow(1.0 - clamp(dot(Nd, V), 0.0, 1.0), 4.0);
   spec += mix(uGround, uSky, reflect(-V, Nd).y * 0.5 + 0.5) * (0.012 + 0.09 * fres) * specMask * (1.0 - rough) * ao * ao;
+  spec *= 1.0 - smoothstep(0.05, 0.6, vM1.w) * 0.9 * step(0.001, uGloss);
   hdr += spec * mix(1.0, ao, 0.6);
 
   if (water > 0.0) {                       // water sits on top: small, sharp glints, no coat

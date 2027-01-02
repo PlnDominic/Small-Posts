@@ -1,4 +1,4 @@
-// Builds the five inspection players for the skin test scene from MakeHuman's CC0 data.
+// Builds the five inspection players and one close-up test player for the skin test scene from MakeHuman's CC0 data.
 //   git clone --depth 1 https://github.com/makehumancommunity/makehuman <dir>
 //   node scripts/build-skin.mjs <dir>
 // Reads data files only (mesh, shape targets, skeleton, weights); writes public/skin/people.json and people.bin.gz.
@@ -49,6 +49,10 @@ const PEOPLE = [
   { id: 'ebo', strands: { length: 0.034, radius: 0.0036, spacing: 0.0095, droop: 0.12, ridge: 0.28, plies: 2 }, shape: [...base(0.3, 0), ['head/head-rectangular', 0.85], ['chin/chin-prominent-incr', 0.4], ...both('cheek/?-cheek-volume-decr', 0.5), ...both('ears/?-ear-wing-incr', 0.5)] },
   { id: 'kojo', strands: { length: 0.11, radius: 0.0043, spacing: 0.012, droop: 0.42, ridge: 0.12, plies: 3 }, shape: [...base(0.55, 0), ['head/head-diamond', 0.75], ['head/head-invertedtriangular', 0.35], ...both('cheek/?-cheek-bones-incr', 0.9), ...both('cheek/?-cheek-volume-decr', 0.4), ['eyebrows/eyebrows-trans-down', 0.4]].map(([f, a]) => [f, a]) },
 ];
+// the close-up test player: heavier muscle (never slimmed), sleeveless kit, cornrows
+PEOPLE.push({ id: 'nii', test: true, sleeveless: true, cornrows: { rows: 15, radius: 0.0056 }, shape: [...base(0.92, 0.1), ['head/head-square', 0.35], ['head/head-oval', 0.4], ['chin/chin-width-incr', 0.35], ['chin/chin-bones-incr', 0.4], ...both('cheek/?-cheek-bones-incr', 0.55), ...both('cheek/?-cheek-volume-decr', 0.25), ['neck/neck-scale-horiz-incr', 0.8], ['neck/neck-scale-depth-incr', 0.5],
+  ...both('armslegs/?-upperarm-muscle-incr', 0.8), ...both('armslegs/?-upperarm-shoulder-muscle-incr', 0.8), ...both('armslegs/?-lowerarm-muscle-incr', 0.6),
+  ['torso/torso-vshape-incr', 0.55], ['torso/torso-muscle-pectoral-incr', 0.8], ['torso/torso-muscle-dorsi-incr', 0.6], ['measure/measure-shoulder-dist-incr', 0.35], ['mouth/mouth-angles-up', -0.5], ['mouth/mouth-cupidsbow-incr', -0.5]] });
 // MakeHuman's starting face reads far too full in the mouth, tall in the forehead and sleepy in the eyes.
 // Each player gets his own amounts, so that no two mouths or pairs of eyes match.
 const FIT = {
@@ -58,6 +62,7 @@ const FIT = {
   kofi: { nose: { 'scale-vert-decr': 1.3, 'scale-horiz-incr': 1, 'point-up': 1.5, 'curve-concave': 1.2, 'hump-decr': 1 }, mouth: [0.25, 0.3, 0.1, 0.2, 0.4], head: [0.4, 0.15], eyes: [0.5, 0, 0.25] },
   ebo: { nose: { 'hump-incr': 2, 'scale-depth-incr': 1.1, 'width1-decr': 1.6, 'width2-decr': 1, 'point-down': 0.35, 'flaring-decr': 1 }, mouth: [0.35, 0.5, 0.2, 0.25, 0.35], head: [0.75, 0.55], eyes: [0.75, -0.05, 0.1] },
   kojo: { nose: { 'greek-incr': 1.8, 'nostrils-width-incr': 1.2, 'width2-incr': 1, 'base-down': 1.4, 'scale-depth-decr': 0.35 }, mouth: [0.4, 0.4, 0.2, 0.35, 0.65], head: [0.5, 0.3], eyes: [0.8, 0.2, -0.1] },
+  nii: { nose: { 'scale-horiz-incr': 1.1, 'flaring-incr': 0.7, 'width2-incr': 0.6, 'scale-vert-incr': 0.4 }, mouth: [0.4, 0.25, 0, 0.1, 0.2], head: [0.6, 0.35], eyes: [0.25, 0, 0] },
 };
 for (const p of PEOPLE) {
   for (const [shape, amount] of Object.entries(FIT[p.id].nose)) p.shape.push(['nose/nose-' + shape, amount * 0.55]);
@@ -67,6 +72,7 @@ for (const p of PEOPLE) {
     ...both('eyes/?-eye-height2-incr', open), ...both('eyes/?-eye-height1-incr', open * 0.5), ...both('eyes/?-eye-height3-incr', open * 0.4),
     ...both(size < 0 ? 'eyes/?-eye-scale-decr' : 'eyes/?-eye-scale-incr', Math.abs(size)), ...both(apart < 0 ? 'eyes/?-eye-trans-in' : 'eyes/?-eye-trans-out', Math.abs(apart)));
 }
+for (const p of PEOPLE) if (p.test) p.shape.push(...both('expression/units/african/eye-?-closure', 0.06).map(([f, a]) => [f.replace('eye-l-', 'eye-left-').replace('eye-r-', 'eye-right-'), a]));
 for (const p of PEOPLE) p.shape = p.shape.filter(([f]) => { const ok = fs.existsSync(path.join(data, 'targets', f + '.target')); if (!ok) console.log('missing target', f); return ok; });
 
 const joint = (pos, bone, end = 'head') => {
@@ -174,6 +180,38 @@ const masks = verts.map((_, i) => {
   else if (!headish) { jersey = edge(Math.min(collar - p[1], p[1] - waist)); shorts = edge(waist - p[1]); }
   return [lips, nose, cheek, forehead, ear, bag, brow, scalp, jaw, mustache, goatee, neck, jersey, shorts, sock, boot];
 });
+
+/** The same weights with the sleeves off: a deep armhole, a narrow strap and a lower neck. */
+function sleeveless() {
+  const s = joint(neutral, 'upperarm01.L'), sx = Math.abs(s[0]);
+  const collar = neckJoint[1] - 0.05, waist = joint(neutral, 'spine05')[1] + 0.35;
+  const edge = (d) => clamp(0.5 + d * 1.6);
+  const own = masks.map((m, i) => {
+    const out = m.slice(), p = neutral[i], bone = main[i][0], x = Math.abs(p[0]);
+    if (under(bone, 'head')) {
+      const y = p[1] - eyeY, z = p[2] - eyeZ;
+      out[7] = Math.max(out[7], smooth(-0.35, 0.1, y) * smooth(0.0, -0.4, z) * smooth(0.42, 0.6, x) * (1 - out[4]));
+      // heavier, flatter brows and a goatee that rounds off under the chin
+      const line = 0.215 + 0.035 * Math.sin(clamp((x - 0.08) / 0.5) * Math.PI) - 0.04 * smooth(0.45, 0.6, x);
+      out[6] = smooth(0.068, 0.016, Math.abs(y - line)) * smooth(0.06, 0.13, x) * smooth(0.66, 0.5, x) * smooth(-0.3, -0.05, z);
+      out[10] *= 1 - smooth(0.1, 0.3, x + 0.3 * smooth(0.25, 0.75, lipMid[1] - p[1]));
+    }
+    if (out[15] || out[14] || /upperleg|lowerleg/.test(bone) || under(bone, 'head')) return out;
+    if (/upperarm|lowerarm|wrist|finger|metacarpal/.test(bone) && x > sx + 0.15) { out[12] = 0; return out; }
+    const front = smooth(headJoint[2] - 0.5, headJoint[2] + 0.4, p[2]);
+    const neckline = collar - (0.12 + 0.42 * front) * smooth(0.75, 0.0, x);
+    const armhole = sx * 0.72 + 0.65 * smooth(s[1] - 0.5, s[1] - 1.5, p[1]) - x;
+    if (p[1] > waist - 0.3) out[12] = edge(Math.min(neckline - p[1], p[1] - waist, armhole));
+    return out;
+  });
+  const near = masks.map(() => new Set());
+  for (const f of faces) if (f.part === 0) f.v.forEach((a, k) => { const b = f.v[(k + 1) % f.v.length]; near[a].add(b); near[b].add(a); });
+  for (let pass = 0; pass < 2; pass++) {
+    const was = own.map((m) => m[12]);
+    own.forEach((m, i) => { if (near[i].size && neutral[i][1] > joint(neutral, 'spine05')[1] + 1.2) m[12] = was[i] * 0.5 + ([...near[i]].reduce((s, n) => s + was[n], 0) / near[i].size) * 0.5; });
+  }
+  return own;
+}
 
 // ---- Catmull-Clark, one level ----
 function subdivide(pos, extra, faces) {
@@ -326,6 +364,74 @@ function strands(mesh, normal, f0, o, seed, top) {
 }
 
 /**
+ * Cornrows: plaits laid flat from the hairline to the nape, each found on the scalp by looking out
+ * from the middle of the head, with bare skin between the rows.
+ */
+function cornrows(mesh, normal, tris, f0, o) {
+  const scalp = (v) => mesh.extra[v]?.[7] ?? 0;
+  const T = [];
+  for (let i = 0; i < tris.length; i += 3) {
+    const ids = [tris[i], tris[i + 1], tris[i + 2]];
+    if (ids.every((v) => scalp(v) > 0.4)) T.push({ p: ids.map((v) => M(mesh.pos[v], f0)), n: ids.map((v) => normal[v]), s: ids.map(scalp) });
+  }
+  const all = T.flatMap((t) => t.p), range = (k) => [Math.min(...all.map((p) => p[k])), Math.max(...all.map((p) => p[k]))];
+  const [y0, y1] = range(1), [z0, z1] = range(2);
+  const centre = [0, y0 + (y1 - y0) * 0.35, (z0 + z1) / 2];
+  const cast = (d) => {
+    let best = null;
+    for (const t of T) {
+      const e1 = sub(t.p[1], t.p[0]), e2 = sub(t.p[2], t.p[0]), h = cross(d, e2), det = dot(e1, h);
+      if (Math.abs(det) < 1e-12) continue;
+      const s = sub(centre, t.p[0]), u = dot(s, h) / det, q = cross(s, e1), v = dot(d, q) / det, k = dot(e2, q) / det;
+      if (u < -1e-4 || v < -1e-4 || u + v > 1.0002 || k <= 0 || (best && k <= best.k)) continue;
+      const w = [1 - u - v, u, v];
+      best = { k, p: add(centre, mul(d, k)), n: unit([0, 1, 2].map((c) => w.reduce((a, x, j) => a + x * t.n[j][c], 0))), s: w.reduce((a, x, j) => a + x * t.s[j], 0) };
+    }
+    return best;
+  };
+  const out = { position: [], normal: [], along: [], index: [] }, SIDES = 8, PITCH = 0.0085;
+  const tube = (path) => {
+    if (path.length < 6) return;
+    const first = out.position.length / 3;
+    let run = 0;
+    path.forEach((c, i) => {
+      if (i) run += Math.hypot(...sub(c.p, path[i - 1].p));
+      const t = unit(sub(path[Math.min(i + 1, path.length - 1)].p, path[Math.max(i - 1, 0)].p));
+      const side = unit(cross(t, c.n)), up = cross(side, t);
+      // a plait starts as a few fine hairs at the hairline and thickens as it is laid
+      const end = smooth(0, 16, i) * 0.82 + 0.18, tail = smooth(0, 5, path.length - 1 - i) * 0.55 + 0.45;
+      const r = o.radius * end * tail;
+      for (let k = 0; k < SIDES; k++) {
+        const ang = (k / SIDES) * Math.PI * 2, top = Math.atan2(Math.sin(ang - Math.PI / 2), Math.cos(ang - Math.PI / 2));
+        // the chevron of a plait: two strands crossing from each side
+        const phase = (run / PITCH + Math.abs(top) * 0.5 + (top > 0 ? 0.5 : 0)) * Math.PI;
+        const ridge = Math.abs(Math.sin(phase));
+        const d = add(mul(side, Math.cos(ang)), mul(up, Math.sin(ang) * 0.8));
+        out.position.push(...add(c.p, mul(d, r * (0.74 + 0.36 * ridge))));
+        out.normal.push(...unit(add(d, mul(t, -Math.cos(phase) * Math.sign(Math.sin(phase)) * 0.55))));
+        out.along.push(0.08 + 0.55 * ridge);
+      }
+    });
+    for (let i = 0; i < path.length - 1; i++) for (let k = 0; k < SIDES; k++) {
+      const q = first + i * SIDES + k, r = first + i * SIDES + ((k + 1) % SIDES);
+      out.index.push(q, r, q + SIDES, r, r + SIDES, q + SIDES);
+    }
+  };
+  for (let row = 0; row < o.rows; row++) {
+    const phi = -1.25 + (2.5 * row) / (o.rows - 1);
+    let path = [];
+    for (let t = 0.25; t < 3.75; t += 0.028) {
+      const hit = cast([Math.sin(phi), Math.cos(phi) * Math.sin(t), Math.cos(phi) * Math.cos(t)]);
+      if (hit && hit.s > 0.6) path.push({ p: add(hit.p, mul(hit.n, o.radius * 0.45 * (path.length < 16 ? 0.25 + path.length * 0.047 : 1))), n: hit.n });
+      else { tube(path); path = []; }
+    }
+    tube(path);
+  }
+  console.log('cornrow triangles', out.index.length / 3);
+  return out;
+}
+
+/**
  * A boot over each foot: every slice from heel to toe is pushed out to one rounded outline with a
  * flat sole, so the toes and the gaps between them are gone.
  */
@@ -465,6 +571,11 @@ const put = (typed) => {
 };
 const M = (p, f0) => [p[0] / 10, (p[1] - f0) / 10, p[2] / 10]; // decimetres to metres, feet on the ground
 const ROUND = 10000;
+const bytesOf = (flat, extra) => {
+  const m = new Uint8Array(flat.vert.length * 16);
+  flat.vert.forEach((v, i) => extra[v].forEach((x, k) => (m[i * 16 + k] = Math.round(clamp(x) * 255))));
+  return m;
+};
 const lods = {};
 const people = [];
 const loFaces = faces;
@@ -487,14 +598,13 @@ for (const [index, person] of PEOPLE.entries()) {
   }
   lipHeight(shaped, FIT[person.id].mouth);
   boots(shaped);
-  const hi = subdivide(shaped, masks, loFaces);
+  const own = person.sleeveless ? sleeveless() : masks;
+  const hi = subdivide(shaped, own, loFaces);
   const out = { id: person.id };
-  for (const [name, mesh, fs_] of [['lo', { pos: shaped, extra: masks }, loFaces], ['hi', hi, hi.faces]]) {
+  for (const [name, mesh, fs_] of [['lo', { pos: shaped, extra: own }, loFaces], ['hi', hi, hi.faces]]) {
     const flat = flatten(fs_);
     if (!lods[name]) {
-      const m = new Uint8Array(flat.vert.length * 16);
-      flat.vert.forEach((v, i) => mesh.extra[v].forEach((x, k) => (m[i * 16 + k] = Math.round(clamp(x) * 255))));
-      lods[name] = { count: flat.vert.length, uv: put(Float32Array.from(flat.uv.flat())), source: put(Uint32Array.from(flat.vert)), masks: put(m), body: put(Uint32Array.from(flat.index[0])), eyes: put(Uint32Array.from(flat.index[1])), lashes: put(Uint32Array.from(flat.index[2])) };
+      lods[name] = { count: flat.vert.length, uv: put(Float32Array.from(flat.uv.flat())), source: put(Uint32Array.from(flat.vert)), masks: put(bytesOf(flat, mesh.extra)), body: put(Uint32Array.from(flat.index[0])), eyes: put(Uint32Array.from(flat.index[1])), lashes: put(Uint32Array.from(flat.index[2])) };
     }
     const tris = flat.index[0].map((i) => flat.vert[i]);
     const n = normals(mesh.pos, [...tris, ...flat.index[1].map((i) => flat.vert[i])]);
@@ -510,9 +620,16 @@ for (const [index, person] of PEOPLE.entries()) {
       o[i] = Math.round(clamp(ao[v]) * 255);
     });
     out[name] = { position: put(p), normal: put(nn), ao: put(o) };
+    if (person.sleeveless) out[name].masks = put(bytesOf(flat, mesh.extra));
   }
   delete out.aoLo;
-  gameHead(person, shaped, f0);
+  // the test player is for the inspection page only: the game gets no head from it
+  if (!person.test) gameHead(person, shaped, f0);
+  if (person.cornrows) {
+    const flat = flatten(hi.faces), tris = flat.index[0].map((i) => flat.vert[i]);
+    const rows = cornrows(hi, normals(hi.pos, tris), tris, f0, person.cornrows);
+    out.strands = { position: put(Float32Array.from(rows.position)), normal: put(Float32Array.from(rows.normal)), along: put(Float32Array.from(rows.along)), index: put(Uint32Array.from(rows.index)) };
+  }
   if (person.strands) {
     const flat = flatten(hi.faces);
     const tris = [...flat.index[0], ...flat.index[1]].map((i) => flat.vert[i]);

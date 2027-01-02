@@ -40,7 +40,7 @@ class Person:
         L, m = meta['lods'][lod], self.meta[lod]
         n = L['count']
         f32 = lambda a: ctx.buffer(np.ascontiguousarray(a, 'f4').tobytes())
-        masks = arr(L['masks'], 'u1').reshape(n, 16) / 255
+        masks = arr(m.get('masks', L['masks']), 'u1').reshape(n, 16) / 255
         self.parts = [(f32(arr(m['position'], 'i2').reshape(n, 3) * meta['scale']), '3f', 'position'),
                       (f32(arr(m['normal'], 'i1').reshape(n, 4)[:, :3] / 127), '3f', 'normal'),
                       (f32(arr(L['uv'], 'f4').reshape(n, 2)), '2f', 'uv'), (f32(arr(m['ao'], 'u1') / 255), '1f', 'ao'),
@@ -71,7 +71,7 @@ def bake(person, size, painted=0.0):
         fbo.clear(0, 0, 0, 0)
         p = P['bake']
         put(p, uBake=1.0, uPart=0.0, uShell=0.0, uPlace=(0, 0, 0, 0), uViewProj=np.eye(4), uLightViewProj=np.eye(4), uMap=which,
-            uTone=hexc(lk['tone']), uLipTone=hexc(lk['lip']), uMarks=lk['marks'], uSeed=lk['seed'], uEyeL=pm['eyes'][0]['c'], uLip=pm['lip'], uNose=pm['nose'], uCut=lk['cut'], uPainted=painted)
+            uTone=hexc(lk['tone']), uLipTone=hexc(lk['lip']), uThin=float(person.look.get('thin', 0)), uMarks=lk['marks'], uSeed=lk['seed'], uEyeL=pm['eyes'][0]['c'], uLip=pm['lip'], uNose=pm['nose'], uCut=lk['cut'], uPainted=painted)
         person.va(p).render()
         maps.append(tex)
     data, albedo = maps
@@ -138,10 +138,12 @@ def render(job):
         lk, pm = person.look, person.meta
         stex.use(2); albedo.use(0); data.use(1)
         sw = a.get('sweat', sweat)
+        kit = lk.get('kit', scene['kit'])
         u = dict(common, uPlace=place(a), uEyeL=pm['eyes'][0]['c'], uEyeR=pm['eyes'][1]['c'])
         p = P['skin']
         put(p, **u, uShell=0.0, uAlbedo=0, uData=1, uSss=(s['radius'], s['intensity'], s['transmission'], s['specular']), uSssColor=s['colour'], uThickness=s['thickness'],
-            uSweat=sw, uTime=job.get('time', 3.0), uKit1=hexc(scene['kit'][0]), uKit2=hexc(scene['kit'][1]), uKit3=hexc(scene['kit'][2]), uKit4=hexc(scene['kit'][3]), uIris=hexc(lk['iris']))
+            uSweat=sw, uTime=job.get('time', 3.0), uKit1=hexc(kit[0]), uKit2=hexc(kit[1]), uKit3=hexc(kit[2]), uKit4=hexc(kit[3]), uIris=hexc(lk['iris']),
+            uStyle=float(lk.get('style', 0)), uNumber=float(lk.get('number', 0)), uNumberY=pm['neck'][1] - 0.19, uGloss=float(lk.get('gloss', 0)))
         for part, ib in ((0.0, 'body'), (1.0, 'eyes'), (2.0, 'lashes')):
             put(p, uPart=part); person.va(p, ib).render()
         p = P['hair']

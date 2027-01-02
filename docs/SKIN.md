@@ -1,6 +1,6 @@
 # Skin and face system (stage 1)
 
-Five original players in a test scene: `/skin.html` on the web build. No real person's face, photo
+Original players in a test scene: `/skin.html` on the web build. No real person's face, photo
 or likeness is used, and nothing comes from NBA 2K.
 
 ## Pieces
@@ -55,3 +55,14 @@ Each game head carries four shapes made from MakeHuman's CC0 expression units (`
 open mouth. In replays and on the squad screen the players blink. After the goal (and its replay) the
 camera goes to the scorer, who does one of four celebrations (arms up, cartwheel, backflip, jumps;
 the last three recorded, CMU takes 49_07, 88_01 and 49_02), whose side shouts and grins while the other side looks down.
+
+## Close-up test player (2nd January 2027)
+
+`/skin.html` opens on a sixth player, made to see how near a phone can get to a console close-up:
+heavier muscle, cornrows (`cornrows` in `scripts/build-skin.mjs`), moustache and goatee, match
+sweat, and a sleeveless mesh kit with a number (its own kit weights, `sleeveless`). Original face,
+no real person. It is on this page only: no head is built for the game from it.
+
+Cost on Medium quality is roughly 470,000 triangles for one still picture (mesh, shadow pass,
+hair shells, plaits), drawn only when something changes. That suits a still close-up such as team
+selection. It is far too heavy to animate for every player in a match.

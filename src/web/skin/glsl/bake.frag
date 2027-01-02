@@ -6,6 +6,7 @@ uniform vec3 uTone;        // base skin colour, sRGB
 uniform vec3 uLipTone;
 uniform vec4 uMarks;       // freckles, stubble, scar, lines (age)
 uniform float uSeed;
+uniform float uThin;       // how much scalp shows between rows of plaits
 uniform float uPainted;    // 1 for the game's heads, which have no hair shells: brows and stubble are painted solid
 uniform vec4 uCut;         // length of the hair on the scalp, moustache, goatee and beard; 0 is shaved
 uniform vec3 uEyeL;
@@ -38,7 +39,7 @@ void main() {
   vec3 lipBase = mix(uTone, uLipTone, 0.6);
   vec3 lip = mix(lipBase * 0.86, lipBase * vec3(1.02, 1.0, 1.0), lower) * (0.93 + 0.14 * ridge);
   col = mix(col, lip, lips * 0.75);
-  col *= 1.0 - lipLine * 0.4;
+  col *= 1.0 - lipLine * (0.4 - 0.3 * step(0.001, uThin));
   // the fold of the upper lid
   float fromEye = pm.x - uEyeL.x;
   float fold_ = smoothstep(0.0022, 0.0, abs(p.y - (uEyeL.y + 0.0112 - 14.0 * fromEye * fromEye))) * smoothstep(0.021, 0.013, abs(fromEye)) * step(uEyeL.z, p.z);
@@ -81,7 +82,11 @@ void main() {
   // a soft shadow of colour under any grown hair, so its edges fade into the skin
   float grown = max(vM2.x * step(0.00001, uCut.y), max(vM2.y * step(0.00001, uCut.z), vM2.z * step(0.00001, uCut.w))) * (1.0 - lips);
   col = mix(col, vec3(0.05, 0.038, 0.032), smoothstep(0.1, 0.95, grown) * mix(mix(0.6, 0.35, step(max(vM2.x, vM2.z), vM2.y)), 0.2 + 0.45 * dots, uPainted));
-  col = mix(col, vec3(0.045, 0.034, 0.030), smoothstep(0.15, 0.95, scalp + (vnoise(q * 300.0) - 0.5) * 0.15) * (0.7 + 0.3 * vnoise(q * 900.0)));
+  col = mix(col, vec3(0.045, 0.034, 0.030), smoothstep(0.15, 0.95, scalp + (vnoise(q * 300.0) - 0.5) * 0.15) * (0.7 + 0.3 * vnoise(q * 900.0)) * (1.0 - uThin * (0.6 + 0.4 * smoothstep(0.35, 0.7, vnoise(q * 1100.0))))
+    * mix(1.0, 0.25 + 0.75 * smoothstep(uEyeL.y - 0.02, uEyeL.y + 0.085, p.y + 0.5 * max(-p.z, 0.0)), step(0.001, uThin)));
+  // the faded sides: cropped hair, thicker toward the rows above
+  float crop = step(0.001, uThin) * smoothstep(uEyeL.y - 0.015, uEyeL.y + 0.06, p.y) * smoothstep(uEyeL.z - 0.012, uEyeL.z - 0.04, p.z) * smoothstep(0.04, 0.058, abs(p.x)) * (1.0 - ear);
+  col = mix(col, vec3(0.06, 0.045, 0.038), crop * (0.42 + 0.48 * smoothstep(0.4, 0.75, vnoise(q * 900.0))));
 
   float rough = 0.66;
   rough = mix(rough, 0.63, forehead);
